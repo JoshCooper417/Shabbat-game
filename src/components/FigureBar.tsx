@@ -40,6 +40,7 @@ export function FigureBar({ state, onPickSnackHelper, onInspectCard }: FigureBar
           return (
             <div
               key={id}
+              data-testid={`helper-seat-${id}`}
               className={`helper-seat-card ${isActive ? 'active' : ''} ${
                 isSummonTarget ? 'summon-target' : ''
               }`}
@@ -118,6 +119,7 @@ export function FigureBar({ state, onPickSnackHelper, onInspectCard }: FigureBar
                   {isSummonTarget && (
                     <button
                       type="button"
+                      data-testid={`helper-summon-btn-${id}`}
                       className="btn btn-gold btn-sm helper-summon-btn"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -136,6 +138,7 @@ export function FigureBar({ state, onPickSnackHelper, onInspectCard }: FigureBar
                     <button
                       key={errand.id}
                       type="button"
+                      data-testid={`carried-errand-${id}-${errand.id}`}
                       className="carried-errand-chip"
                       onClick={() =>
                         onInspectCard({

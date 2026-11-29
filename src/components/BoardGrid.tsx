@@ -178,6 +178,10 @@ export function BoardGrid({
               <div
                 role={isClickable ? 'button' : undefined}
                 tabIndex={isClickable ? 0 : undefined}
+                data-testid={`room-slot-${room.slotIndex}`}
+                data-room-state={room.state}
+                data-room-zone={room.card.zone}
+                data-clickable={isClickable ? 'true' : 'false'}
                 className={tileClasses}
                 onClick={handleTileClick}
                 onKeyDown={(e) => {
@@ -195,6 +199,7 @@ export function BoardGrid({
                     <button
                       type="button"
                       className="room-inspect-btn"
+                      data-testid={`room-inspect-${room.slotIndex}`}
                       title={`Inspect ${room.card.name} full card`}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -287,6 +292,8 @@ export function BoardGrid({
                           <div
                             key={hid}
                             data-idx={idx}
+                            data-testid={`board-figurine-${hid}`}
+                            data-slot={room.slotIndex}
                             role={isSummonableFigurine ? 'button' : undefined}
                             tabIndex={isSummonableFigurine ? 0 : undefined}
                             className={`figurine-piece ${isActive ? 'is-active' : ''} ${
@@ -353,6 +360,7 @@ export function BoardGrid({
                     <button
                       type="button"
                       className="room-quick-act-btn"
+                      data-testid={`room-quick-tidy-${room.slotIndex}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         onClickBoardAction(directRoomAction.id);

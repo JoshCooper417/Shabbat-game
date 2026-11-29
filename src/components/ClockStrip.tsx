@@ -42,6 +42,9 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
             <button
               key={card.id}
               type="button"
+              data-testid={`clock-card-${idx}`}
+              data-flipped={card.flipped ? 'true' : 'false'}
+              data-shielded={isShielded ? 'true' : 'false'}
               className={`clock-slot ${card.flipped ? 'flipped' : ''} ${
                 isNext ? 'next-up' : ''
               } ${isShielded ? 'shielded' : ''}`}
@@ -80,6 +83,7 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
       <div className="clock-strip-badges">
         <span
           className="clock-events-pill"
+          data-testid="clock-events-count"
           title={`${state.eventDeck.length} cards left in Friday Events Deck · ${state.eventDiscard.length} in Event Discard (reshuffles when empty)`}
         >
           Events: <strong>{state.eventDeck.length}</strong>
@@ -89,6 +93,7 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
           <button
             type="button"
             className="clock-shield-badge"
+            data-testid="clock-shield-badge"
             onClick={() =>
               onInspectCard({
                 title: state.clockShields[0].title,

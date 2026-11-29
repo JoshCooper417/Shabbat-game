@@ -69,7 +69,7 @@ export function ActionPanel({
             />
           </div>
           <div>
-            <h2 className="turn-helper-title">{activeDef.name}’s Turn</h2>
+            <h2 className="turn-helper-title" data-testid="turn-helper-title">{activeDef.name}’s Turn</h2>
             <div className="turn-helper-sub">
               Round {state.round} · Turn {state.turnInRound} of 4 · In {activeRoom.card.name}
             </div>
@@ -104,7 +104,9 @@ export function ActionPanel({
             <span className="action-pips-label">Actions Left:</span>
             <span className={`action-pip ${state.actionsRemaining >= 1 ? 'ready' : 'spent'}`} />
             <span className={`action-pip ${state.actionsRemaining >= 2 ? 'ready' : 'spent'}`} />
-            <strong className="action-pips-count">{state.actionsRemaining}/2</strong>
+            <strong className="action-pips-count" data-testid="actions-remaining" data-count={state.actionsRemaining}>
+              {state.actionsRemaining}/2
+            </strong>
           </div>
           {state.activeHelperId === 'MOMMY' && (
             <span
@@ -128,7 +130,7 @@ export function ActionPanel({
       {coachEnabled && <CoachBanner state={state} legalMoves={legalMoves} />}
 
       {state.lastActionNote && state.phase !== 'SUBSTEP' && (
-        <div className="action-note-banner">{state.lastActionNote}</div>
+        <div className="action-note-banner" data-testid="action-note-banner">{state.lastActionNote}</div>
       )}
 
       {/* STEP 1: TAKE 2 ACTIONS (ANY ORDER, REPEATS ALLOWED + FREE HANDOFF / MOMMY FREE ERRAND) */}
@@ -139,6 +141,8 @@ export function ActionPanel({
               <button
                 key={action.id}
                 type="button"
+                data-testid={`action-btn-${action.id}`}
+                data-action-type={action.type}
                 className={`action-btn-card ${action.isFree ? 'free-action-card' : ''}`}
                 onClick={() => onAction(action.id)}
               >
@@ -181,6 +185,7 @@ export function ActionPanel({
                           <button
                             key={move.targetSlot}
                             type="button"
+                            data-testid={`move-btn-${move.targetSlot}`}
                             className="move-quick-btn"
                             onClick={() => onMove(move.targetSlot)}
                           >
@@ -206,6 +211,7 @@ export function ActionPanel({
                         <button
                           key={move.targetSlot}
                           type="button"
+                          data-testid={`move-btn-${move.targetSlot}`}
                           className="move-quick-btn"
                           onClick={() => onMove(move.targetSlot)}
                         >
@@ -223,6 +229,7 @@ export function ActionPanel({
 
             <button
               type="button"
+              data-testid="end-actions-btn"
               className={state.actionsRemaining === 0 ? 'btn btn-gold' : 'btn btn-secondary'}
               onClick={onEndActions}
             >
@@ -233,7 +240,7 @@ export function ActionPanel({
           </div>
 
           {disabledHints.length > 0 && (
-            <details className="disabled-hints-details">
+            <details className="disabled-hints-details" data-testid="disabled-hints-details">
               <summary>Why can’t I do other actions here? ({disabledHints.length})</summary>
               <ul className="disabled-hints-list">
                 {disabledHints.map((hint, idx) => (
@@ -249,7 +256,7 @@ export function ActionPanel({
 
       {/* TOOL SUBSTEPS */}
       {state.phase === 'SUBSTEP' && sub && (
-        <div className="substep-box">
+        <div className="substep-box" data-testid="substep-panel" data-substep-kind={sub.kind}>
           {sub.kind === 'ICE_COFFEE_PICK' && (
             <>
               <strong>
@@ -262,6 +269,7 @@ export function ActionPanel({
                     <button
                       key={slotIdx}
                       type="button"
+                      data-testid={`ice-coffee-slot-${slotIdx}`}
                       className={`btn btn-sm ${selected ? 'btn-gold' : 'btn-secondary'}`}
                       onClick={() =>
                         onSubstepChoice({ type: 'TOGGLE_ICE_COFFEE_SLOT', slotIndex: slotIdx })
@@ -276,6 +284,7 @@ export function ActionPanel({
               <div className="start-cta-row">
                 <button
                   type="button"
+                  data-testid="ice-coffee-confirm"
                   className="btn btn-primary btn-sm"
                   disabled={sub.selectedSlots.length === 0}
                   onClick={() => onSubstepChoice({ type: 'CONFIRM_ICE_COFFEE' })}
@@ -284,6 +293,7 @@ export function ActionPanel({
                 </button>
                 <button
                   type="button"
+                  data-testid="substep-cancel"
                   className="btn btn-ghost btn-sm"
                   onClick={() => onSubstepChoice({ type: 'CANCEL_SUBSTEP' })}
                 >
@@ -305,6 +315,7 @@ export function ActionPanel({
                     <button
                       key={hid}
                       type="button"
+                      data-testid={`snack-pick-${hid}`}
                       className="action-btn-card"
                       onClick={() => onSubstepChoice({ type: 'PICK_SNACK_HELPER', helperId: hid })}
                     >
@@ -326,6 +337,7 @@ export function ActionPanel({
               </div>
               <button
                 type="button"
+                data-testid="substep-cancel"
                 className="btn btn-ghost btn-sm"
                 onClick={() => onSubstepChoice({ type: 'CANCEL_SUBSTEP' })}
               >
@@ -341,6 +353,7 @@ export function ActionPanel({
         <div className="event-deck-box ready-glow">
           <button
             type="button"
+            data-testid="flip-event-deck-btn"
             className="physical-deck-stack clickable-deck"
             onClick={onFlipEvent}
             title="Click the Event Deck to flip the top card!"
@@ -359,7 +372,7 @@ export function ActionPanel({
                 {state.eventDiscard.length} in Event Discard
               </div>
             </div>
-            <button type="button" className="btn btn-gold" onClick={onFlipEvent}>
+            <button type="button" data-testid="flip-event-btn" className="btn btn-gold" onClick={onFlipEvent}>
               Flip 1 Event Card <kbd className="kbd-hint">Space</kbd>
             </button>
           </div>
@@ -368,9 +381,9 @@ export function ActionPanel({
 
       {/* STEP 2B: EVENT RESOLVED -> NEXT HELPER / END OF ROUND CLOCK FLIP */}
       {state.phase === 'EVENT_RESOLVED' && state.lastEvent && (
-        <div className="action-list">
+        <div className="action-list" data-testid="event-reveal-box">
           {state.lastEvent.reshuffledDiscard && (
-            <div className="action-note-banner">
+            <div className="action-note-banner" data-testid="event-reshuffled-banner">
               Event Deck was empty — reshuffled the Event Discard Pile (Slow-Downs + spent Reusable
               Tools) into a fresh deck!
             </div>
@@ -402,7 +415,7 @@ export function ActionPanel({
               <div className="event-notes-list">
                 <strong>{state.lastEvent.drawnCard.card.title}</strong>
                 {state.lastEvent.notes.map((note, idx) => (
-                  <div key={idx} className={`event-note-pill ${note.kind}`}>
+                  <div key={idx} className={`event-note-pill ${note.kind}`} data-note-kind={note.kind}>
                     {note.text}
                   </div>
                 ))}
@@ -411,14 +424,14 @@ export function ActionPanel({
           ) : (
             <div className="event-notes-list">
               {state.lastEvent.notes.map((note, idx) => (
-                <div key={idx} className={`event-note-pill ${note.kind}`}>
+                <div key={idx} className={`event-note-pill ${note.kind}`} data-note-kind={note.kind}>
                   {note.text}
                 </div>
               ))}
             </div>
           )}
 
-          <button type="button" className="btn btn-primary" onClick={onAdvanceTurn}>
+          <button type="button" data-testid="advance-turn-btn" className="btn btn-primary" onClick={onAdvanceTurn}>
             {isFinalTurn
               ? state.clockShields.length > 0
                 ? `End Round ${state.round} (Cousin Aviel Shields Clock! · ${state.clockShields.length} Shield${state.clockShields.length > 1 ? 's' : ''})`

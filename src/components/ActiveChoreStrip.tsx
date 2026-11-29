@@ -57,6 +57,8 @@ export function ActiveChoreStrip({ state, onPlayAction, onInspectCard }: ActiveC
               <button
                 key={chore.id}
                 type="button"
+                data-testid={`mission-chip-${chore.id}`}
+                data-playable={playable ? 'true' : 'false'}
                 className={`chore-chip ${playable ? 'playable' : ''}`}
                 title={
                   playable

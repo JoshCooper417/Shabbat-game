@@ -39,7 +39,7 @@ export function CardGalleryModal({ open, onClose, onInspect }: CardGalleryModalP
       : GALLERY_ITEMS.filter((item) => item.category === category);
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="72-Card Deck Gallery">
+    <div className="modal-backdrop" data-testid="gallery-modal" onClick={onClose} role="dialog" aria-modal="true" aria-label="72-Card Deck Gallery">
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
@@ -48,7 +48,7 @@ export function CardGalleryModal({ open, onClose, onInspect }: CardGalleryModalP
               Click any card to inspect full-size (and flip double-sided Rooms &amp; backs!)
             </div>
           </div>
-          <button type="button" className="modal-close-btn" onClick={onClose}>
+          <button type="button" className="modal-close-btn" data-testid="modal-close-btn" onClick={onClose}>
             Close
           </button>
         </div>

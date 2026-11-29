@@ -12,6 +12,7 @@ import { HistoryLogModal } from './components/HistoryLogModal';
 import { StartScreen } from './components/StartScreen';
 import { TableCardsPanel } from './components/TableCardsPanel';
 import { assetUrl, DIFFICULTY_CONFIGS, HELPER_DEFS, SEAT_ORDER, TABLE_WOOD_IMAGE } from './data/cards';
+import { countAllPhysicalCards } from './engine/helpers';
 import { getLegalMoves } from './engine/movement';
 import {
   applyAction,
@@ -23,6 +24,24 @@ import {
 } from './engine/reducer';
 import { createInitialGameState } from './engine/setup';
 import { DifficultyId, GameState } from './engine/types';
+
+declare global {
+  interface Window {
+    __SHABBAT_E2E__?: {
+      getState: () => GameState | null;
+      getUndoDepth: () => number;
+      countCards: () => ReturnType<typeof countAllPhysicalCards> | null;
+      loadScenario: (nextState: GameState) => void;
+    };
+  }
+}
+
+function getSeedFromUrl(): number | undefined {
+  const raw = new URLSearchParams(window.location.search).get('seed');
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
 
 export default function App() {
   const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyId>('BEGINNER');
@@ -37,6 +56,27 @@ export default function App() {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [inspectedCard, setInspectedCard] = useState<InspectedCard | null>(null);
+
+  // Lightweight browser-test inspection & deterministic scenario harness (zero UI side-effects)
+  useEffect(() => {
+    window.__SHABBAT_E2E__ = {
+      getState: () => gameState,
+      getUndoDepth: () => undoStack.length,
+      countCards: () => (gameState ? countAllPhysicalCards(gameState) : null),
+      loadScenario: (nextState: GameState) => {
+        setGameState(nextState);
+        setUndoStack([]);
+        setBookletOpen(false);
+        setGalleryOpen(false);
+        setLogOpen(false);
+        setInspectedCard(null);
+        setMobileMenuOpen(false);
+      },
+    };
+    return () => {
+      delete window.__SHABBAT_E2E__;
+    };
+  }, [gameState, undoStack]);
 
   const screenKey = gameState ? `game-${gameState.seed}` : 'menu';
   useEffect(() => {
@@ -57,7 +97,7 @@ export default function App() {
   }, [gameState]);
 
   const startNewGame = (diff = selectedDifficulty) => {
-    const fresh = createInitialGameState({ difficulty: diff });
+    const fresh = createInitialGameState({ difficulty: diff, seed: getSeedFromUrl() });
     setGameState(fresh);
     setUndoStack([]);
     setMobileMenuOpen(false);
@@ -167,19 +207,26 @@ export default function App() {
       : null;
 
   // When a Tool substep (Strategic Snack Summons / Ice Coffee Boost) opens from the lower
-  // Family Toolbox, ensure the substep picker is smoothly brought into view so it is never off-screen.
+  // Family Toolbox, ensure the substep picker is reliably brought into view after click focus settles.
   useEffect(() => {
     if (!substepKey) return;
-    const raf = window.requestAnimationFrame(() => {
+    const scrollBoxIntoView = () => {
       const box = document.querySelector('.substep-box');
       if (!box) return;
       const rect = box.getBoundingClientRect();
       const inView = rect.top >= 64 && rect.bottom <= window.innerHeight - 24;
       if (!inView) {
-        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const targetY = Math.max(
+          0,
+          window.scrollY + rect.top - Math.max(72, (window.innerHeight - rect.height) / 2),
+        );
+        window.scrollTo({ top: targetY, behavior: 'auto' });
       }
-    });
-    return () => window.cancelAnimationFrame(raf);
+    };
+    const timer = window.setTimeout(() => {
+      window.requestAnimationFrame(scrollBoxIntoView);
+    }, 30);
+    return () => window.clearTimeout(timer);
   }, [substepKey]);
 
   const scrollToActions = () => {
@@ -223,10 +270,10 @@ export default function App() {
             {gameState && cfg && (
               <div className="topbar-stats">
                 <span className="stat-chip stat-chip-desktop">{cfg.name}</span>
-                <span className="stat-chip">
+                <span className="stat-chip" data-testid="topbar-round-chip">
                   R{gameState.round} · T{gameState.turnInRound}/4
                 </span>
-                <span className="stat-chip gold">
+                <span className="stat-chip gold" data-testid="topbar-done-chip">
                   ✓ {gameState.doneChores.length}/{cfg.totalChores}
                 </span>
               </div>
@@ -239,6 +286,7 @@ export default function App() {
               <button
                 type="button"
                 className="nav-btn"
+                data-testid="undo-btn-mobile"
                 disabled={undoStack.length === 0}
                 onClick={handleUndo}
                 aria-label="Undo last action"
@@ -249,6 +297,7 @@ export default function App() {
             <button
               type="button"
               className={`nav-btn ${mobileMenuOpen ? 'active' : ''}`}
+              data-testid="mobile-menu-toggle"
               aria-expanded={mobileMenuOpen}
               aria-label="Toggle menu"
               onClick={() => setMobileMenuOpen((v) => !v)}
@@ -267,6 +316,7 @@ export default function App() {
               <button
                 type="button"
                 className="nav-btn nav-btn-desktop-undo"
+                data-testid="undo-btn-desktop"
                 disabled={undoStack.length === 0}
                 onClick={handleUndo}
               >
@@ -275,6 +325,7 @@ export default function App() {
               <button
                 type="button"
                 className={`nav-btn ${coachEnabled ? 'active' : ''}`}
+                data-testid="nav-coach-btn"
                 onClick={() => {
                   setCoachEnabled((v) => !v);
                   setMobileMenuOpen(false);
@@ -285,6 +336,7 @@ export default function App() {
               <button
                 type="button"
                 className="nav-btn"
+                data-testid="nav-log-btn"
                 onClick={() => {
                   setLogOpen(true);
                   setMobileMenuOpen(false);
@@ -294,15 +346,16 @@ export default function App() {
               </button>
             </>
           )}
-          <button type="button" className="nav-btn" onClick={() => openBooklet(15)}>
+          <button type="button" className="nav-btn" data-testid="nav-howto-btn" onClick={() => openBooklet(15)}>
             How to Play
           </button>
-          <button type="button" className="nav-btn" onClick={() => openBooklet(1)}>
+          <button type="button" className="nav-btn" data-testid="nav-rulebook-btn" onClick={() => openBooklet(1)}>
             Rulebook (16p)
           </button>
           <button
             type="button"
             className="nav-btn"
+            data-testid="nav-gallery-btn"
             onClick={() => {
               setGalleryOpen(true);
               setMobileMenuOpen(false);
@@ -314,6 +367,7 @@ export default function App() {
             <button
               type="button"
               className="nav-btn"
+              data-testid="nav-menu-btn"
               onClick={() => {
                 setGameState(null);
                 setUndoStack([]);

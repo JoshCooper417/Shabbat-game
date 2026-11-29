@@ -79,6 +79,7 @@ export function StartScreen({
                   type="button"
                   role="radio"
                   aria-checked={difficulty === id}
+                  data-testid={`diff-${id}`}
                   className={`diff-card ${difficulty === id ? 'selected' : ''}`}
                   onClick={() => onSelectDifficulty(id)}
                 >
@@ -104,6 +105,7 @@ export function StartScreen({
             <label className="coach-checkbox">
               <input
                 type="checkbox"
+                data-testid="coach-toggle"
                 checked={coachEnabled}
                 onChange={(e) => onToggleCoach(e.target.checked)}
               />
@@ -112,13 +114,13 @@ export function StartScreen({
           </div>
 
           <div className="start-cta-row">
-            <button type="button" className="btn btn-gold" onClick={onStartGame}>
+            <button type="button" className="btn btn-gold" data-testid="start-game-btn" onClick={onStartGame}>
               Start Game ({DIFFICULTY_CONFIGS[difficulty].name})
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onOpenBooklet(1)}>
+            <button type="button" className="btn btn-secondary" data-testid="start-rulebook-btn" onClick={() => onOpenBooklet(1)}>
               Read 16-Page Rulebook
             </button>
-            <button type="button" className="btn btn-secondary" onClick={onOpenGallery}>
+            <button type="button" className="btn btn-secondary" data-testid="start-gallery-btn" onClick={onOpenGallery}>
               Browse All 72 Cards
             </button>
           </div>

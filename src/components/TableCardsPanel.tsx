@@ -96,6 +96,7 @@ export function TableCardsPanel({
                 return (
                   <div
                     key={chore.id}
+                    data-testid={`mission-card-${chore.id}`}
                     className={`table-card-shell ${playableAction ? 'playable' : ''}`}
                   >
                     <button
@@ -129,6 +130,7 @@ export function TableCardsPanel({
                         {playableAction ? (
                           <button
                             type="button"
+                            data-testid={`mission-play-${chore.id}`}
                             className="card-play-btn"
                             onClick={() => onPlayAction(playableAction.id)}
                           >
@@ -146,6 +148,7 @@ export function TableCardsPanel({
                         )}
                         <button
                           type="button"
+                          data-testid={`mission-inspect-${chore.id}`}
                           className="card-inspect-inline-btn"
                           title={`Inspect ${chore.title}`}
                           onClick={() => onInspectCard(inspectObj)}
@@ -189,6 +192,8 @@ export function TableCardsPanel({
               return (
                 <div
                   key={tool.id}
+                  data-testid={`tool-card-${tool.kind}`}
+                  data-tool-id={tool.id}
                   className={`tool-card-shell ${playableAction ? 'playable' : ''} ${
                     isActiveSubstepTool ? 'active-substep' : ''
                   }`}
@@ -222,6 +227,7 @@ export function TableCardsPanel({
                       {isActiveSubstepTool ? (
                         <button
                           type="button"
+                          data-testid={`tool-cancel-${tool.kind}`}
                           className="card-play-btn active-cancel-btn"
                           onClick={onCancelSubstep}
                         >
@@ -230,6 +236,7 @@ export function TableCardsPanel({
                       ) : playableAction ? (
                         <button
                           type="button"
+                          data-testid={`tool-use-${tool.kind}`}
                           className="card-play-btn"
                           onClick={() => onPlayAction(playableAction.id)}
                         >

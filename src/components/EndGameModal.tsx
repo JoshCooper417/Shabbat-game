@@ -15,10 +15,19 @@ export function EndGameModal({ state, onPlayAgain, onBackToMenu }: EndGameModalP
   const img = won ? COVER_IMAGE : 'assets/cards/clock_72_shabbat_begins_QTY1.webp';
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={won ? 'Shabbat Shalom! You Won!' : 'Shabbat Begins!'}>
+    <div
+      className="modal-backdrop"
+      data-testid="endgame-modal"
+      data-outcome={won ? 'WON' : 'LOST'}
+      role="dialog"
+      aria-modal="true"
+      aria-label={won ? 'Shabbat Shalom! You Won!' : 'Shabbat Begins!'}
+    >
       <div className="modal-card narrow">
         <div className="modal-header">
-          <h2 className="modal-title">{won ? 'Shabbat Shalom — You Did It!' : 'Shabbat Begins!'}</h2>
+          <h2 className="modal-title" data-testid="endgame-title">
+            {won ? 'Shabbat Shalom — You Did It!' : 'Shabbat Begins!'}
+          </h2>
         </div>
         <div className="modal-body">
           <div className="end-game-hero">
@@ -27,7 +36,7 @@ export function EndGameModal({ state, onPlayAgain, onBackToMenu }: EndGameModalP
               alt={won ? 'Cooper Family Shabbat victory' : 'Shabbat Begins! card'}
               className="end-game-art"
             />
-            <p className="start-lead">
+            <p className="start-lead" data-testid="endgame-lead">
               {won
                 ? `Amazing teamwork! Abba, Nael, Mommy, and Mekimi finished all ${cfg.totalChores} Missions before sunset on ${cfg.name} difficulty!`
                 : state.lossReason ??
@@ -52,10 +61,10 @@ export function EndGameModal({ state, onPlayAgain, onBackToMenu }: EndGameModalP
             </div>
 
             <div className="start-cta-row">
-              <button type="button" className="btn btn-gold" onClick={onPlayAgain}>
+              <button type="button" className="btn btn-gold" data-testid="play-again-btn" onClick={onPlayAgain}>
                 Play Again ({cfg.name})
               </button>
-              <button type="button" className="btn btn-secondary" onClick={onBackToMenu}>
+              <button type="button" className="btn btn-secondary" data-testid="endgame-menu-btn" onClick={onBackToMenu}>
                 Change Mode / Menu
               </button>
             </div>

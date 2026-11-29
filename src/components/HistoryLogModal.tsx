@@ -20,11 +20,11 @@ export function HistoryLogModal({ open, log, onClose }: HistoryLogModalProps) {
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Turn and Event Log">
+    <div className="modal-backdrop" data-testid="log-modal" onClick={onClose} role="dialog" aria-modal="true" aria-label="Turn and Event Log">
       <div className="modal-card narrow" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Turn &amp; Event Log ({log.length})</h2>
-          <button type="button" className="modal-close-btn" onClick={onClose}>
+          <button type="button" className="modal-close-btn" data-testid="modal-close-btn" onClick={onClose}>
             Close
           </button>
         </div>

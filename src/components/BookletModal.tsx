@@ -36,6 +36,7 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
   return (
     <div
       className="modal-backdrop"
+      data-testid="booklet-modal"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -45,11 +46,11 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
         <div className="modal-header">
           <div>
             <h2 className="modal-title">Official 16-Page Family Rulebook</h2>
-            <div style={{ fontSize: '0.78rem', color: '#fcd37d', marginTop: 2 }}>
+            <div style={{ fontSize: '0.78rem', color: '#fcd37d', marginTop: 2 }} data-testid="booklet-page-label">
               Page {current.page} of {BOOKLET_PAGES.length} — {current.title}
             </div>
           </div>
-          <button type="button" className="modal-close-btn" onClick={onClose}>
+          <button type="button" className="modal-close-btn" data-testid="modal-close-btn" onClick={onClose}>
             Close
           </button>
         </div>
@@ -94,6 +95,7 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
               <div className="booklet-nav-bar">
                 <button
                   type="button"
+                  data-testid="booklet-prev-btn"
                   className="btn btn-secondary btn-sm"
                   disabled={pageIdx === 0}
                   onClick={() => setPageIdx((p) => Math.max(0, p - 1))}
@@ -116,6 +118,7 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
                 </button>
                 <button
                   type="button"
+                  data-testid="booklet-next-btn"
                   className="btn btn-primary btn-sm"
                   disabled={pageIdx === BOOKLET_PAGES.length - 1}
                   onClick={() => setPageIdx((p) => Math.min(BOOKLET_PAGES.length - 1, p + 1))}

@@ -1,0 +1,227 @@
+import { expect, test } from '@playwright/test';
+import { CHORE_DECK } from '../src/data/cards';
+import {
+  assertGameInvariants,
+  assertInViewport,
+  attachHealthMonitors,
+  buildScenario,
+  getState,
+  getUndoDepth,
+  loadScenario,
+} from './helpers/browserAgent';
+
+const ERRAND_1 = CHORE_DECK.find((c) => c.type === 'ERRAND')!;
+const FILLER_CHORES = CHORE_DECK.filter((c) => c.id !== ERRAND_1.id);
+
+const STANDARD_9_ROOMS = [
+  { zone: 'KITCHEN' as const, state: 'CLEAR' as const },
+  { zone: 'KITCHEN' as const, state: 'CLUTTERED' as const },
+  { zone: 'DOWNSTAIRS' as const, state: 'CLUTTERED' as const },
+  { zone: 'TABLE' as const, state: 'CLUTTERED' as const },
+  { zone: 'DOWNSTAIRS' as const, state: 'BLOCKED' as const },
+  { zone: 'DOWNSTAIRS' as const, state: 'CLEAR' as const },
+  { zone: 'TABLE' as const, state: 'CLEAR' as const },
+  { zone: 'UPSTAIRS' as const, state: 'CLEAR' as const },
+  { zone: 'UPSTAIRS' as const, state: 'CLEAR' as const },
+];
+
+test.describe('02 · All 3 Household Tools, Substeps & Mobile Viewport Ergonomics', () => {
+  test('Strategic Snack Summons: Toolbox click scrolls picker in-view, Cancel cleans undo, and all 3 pick targets (Board Figurine, Helper Seat, Substep Button) work', async ({
+    page,
+  }) => {
+    const tracker = attachHealthMonitors(page);
+    await page.goto('/?seed=21');
+    await page.getByTestId('start-game-btn').click();
+
+    const makeSnackScenario = () =>
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS,
+        choreRowIds: [FILLER_CHORES[0].id, FILLER_CHORES[1].id, FILLER_CHORES[2].id, FILLER_CHORES[3].id],
+        choreDeckIds: [FILLER_CHORES[4].id],
+        readyToolKinds: ['SNACK_SUMMONS'],
+        activeHelperId: 'ABBA',
+        actionsRemaining: 2,
+        helpers: {
+          ABBA: { slotIndex: 0, carriedIds: [] },
+          NAEL: { slotIndex: 2, carriedIds: [ERRAND_1.id] },
+          MOMMY: { slotIndex: 8, carriedIds: [] },
+          MEKIMI: { slotIndex: 6, carriedIds: [] },
+        },
+      });
+
+    // PATH A: Click Use from Family Toolbox -> substep MUST scroll into visible viewport -> Cancel cleans state & undo!
+    await loadScenario(page, makeSnackScenario());
+    await page.getByTestId('tool-use-SNACK_SUMMONS').click();
+
+    const substepPanel = page.getByTestId('substep-panel');
+    await expect(substepPanel).toHaveAttribute('data-substep-kind', 'SNACK_SUMMONS_PICK');
+    await assertInViewport(page, substepPanel);
+
+    // Toolbox button swaps to ✕ Cancel while substep active
+    await expect(page.getByTestId('tool-cancel-SNACK_SUMMONS')).toBeVisible();
+    await page.getByTestId('tool-cancel-SNACK_SUMMONS').click();
+
+    let s = await getState(page);
+    expect(s.phase).toBe('TURN');
+    expect(s.actionsRemaining).toBe(2);
+    expect(await getUndoDepth(page)).toBe(0);
+
+    // PATH B: Click Strategic Snack Summons -> click glowing NAEL figurine DIRECTLY on the 3x3 House!
+    await page.getByTestId('tool-use-SNACK_SUMMONS').click();
+    await page.getByTestId('board-figurine-NAEL').click();
+
+    s = await getState(page);
+    expect(s.phase).toBe('TURN');
+    expect(s.actionsRemaining).toBe(1);
+    expect(s.helpers.NAEL.slotIndex).toBe(0); // Joined Abba!
+    expect(s.helpers.NAEL.carriedErrands.map((e) => e.id)).toContain(ERRAND_1.id); // Carried Errands travel with teammate!
+    expect(s.readyTools).toHaveLength(0);
+    expect(s.eventDiscard.some((e) => e.category === 'TOOL' && e.card.kind === 'SNACK_SUMMONS')).toBe(true);
+    await expect(page.getByTestId('board-figurine-NAEL')).toHaveAttribute('data-slot', '0');
+    await assertGameInvariants(page, tracker);
+
+    // PATH C: Summon MOMMY via highlighted Helper Seat card button!
+    await loadScenario(page, makeSnackScenario());
+    await page.getByTestId('tool-use-SNACK_SUMMONS').click();
+    await page.getByTestId('helper-summon-btn-MOMMY').click();
+
+    s = await getState(page);
+    expect(s.helpers.MOMMY.slotIndex).toBe(0);
+    expect(s.actionsRemaining).toBe(1);
+
+    // PATH D: Summon MEKIMI via ActionPanel Substep button!
+    await loadScenario(page, makeSnackScenario());
+    await page.getByTestId('tool-use-SNACK_SUMMONS').click();
+    await page.getByTestId('snack-pick-MEKIMI').click();
+
+    s = await getState(page);
+    expect(s.helpers.MEKIMI.slotIndex).toBe(0);
+    expect(s.actionsRemaining).toBe(1);
+
+    // EDGE CASE: All teammates already in active room -> Snack Summons NOT playable, hint shown!
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS,
+        readyToolKinds: ['SNACK_SUMMONS'],
+        activeHelperId: 'ABBA',
+        actionsRemaining: 2,
+        helpers: { ABBA: { slotIndex: 0 }, NAEL: { slotIndex: 0 }, MOMMY: { slotIndex: 0 }, MEKIMI: { slotIndex: 0 } },
+      }),
+    );
+    await expect(page.getByTestId('tool-use-SNACK_SUMMONS')).toHaveCount(0);
+    await expect(page.getByTestId('disabled-hints-details')).toBeVisible();
+    await assertGameInvariants(page, tracker);
+  });
+
+  test('Ice Coffee Boost: picks up to 2 Cluttered rooms on board (excludes Blocked), rotates 3rd pick, clears both to Event Discard, and disables when 0 Cluttered', async ({
+    page,
+  }) => {
+    const tracker = attachHealthMonitors(page);
+    await page.goto('/?seed=22');
+    await page.getByTestId('start-game-btn').click();
+
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS, // Slots 1, 2, 3 are CLUTTERED; slot 4 is BLOCKED
+        readyToolKinds: ['ICE_COFFEE'],
+        activeHelperId: 'ABBA',
+        actionsRemaining: 2,
+      }),
+    );
+
+    await page.getByTestId('tool-use-ICE_COFFEE').click();
+    const substep = page.getByTestId('substep-panel');
+    await expect(substep).toHaveAttribute('data-substep-kind', 'ICE_COFFEE_PICK');
+    await assertInViewport(page, substep);
+
+    // Blocked slot 4 is NOT an eligible Ice Coffee target!
+    await expect(page.getByTestId('room-slot-4')).toHaveAttribute('data-clickable', 'false');
+    await expect(page.getByTestId('ice-coffee-confirm')).toBeDisabled();
+
+    // Pick slots 1, 2, then 3 on the 3x3 House -> rotating max-2 keeps [2, 3]!
+    await page.getByTestId('room-slot-1').click();
+    await page.getByTestId('room-slot-2').click();
+    await page.getByTestId('room-slot-3').click();
+
+    let s = await getState(page);
+    expect(s.pendingSubstep?.kind === 'ICE_COFFEE_PICK' ? s.pendingSubstep.selectedSlots : []).toEqual([2, 3]);
+
+    await page.getByTestId('ice-coffee-confirm').click();
+
+    s = await getState(page);
+    expect(s.phase).toBe('TURN');
+    expect(s.actionsRemaining).toBe(1);
+    expect(s.rooms[1].state).toBe('CLUTTERED');
+    expect(s.rooms[2].state).toBe('CLEAR');
+    expect(s.rooms[3].state).toBe('CLEAR');
+    expect(s.rooms[4].state).toBe('BLOCKED'); // Untouched!
+    expect(s.readyTools).toHaveLength(0);
+    expect(s.eventDiscard.some((e) => e.category === 'TOOL' && e.card.kind === 'ICE_COFFEE')).toBe(true);
+    await assertGameInvariants(page, tracker);
+
+    // Edge case: 0 Cluttered rooms -> Ice Coffee Boost disabled!
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS.map((r) => ({ ...r, state: r.state === 'CLUTTERED' ? 'CLEAR' : r.state })),
+        readyToolKinds: ['ICE_COFFEE'],
+        activeHelperId: 'ABBA',
+        actionsRemaining: 2,
+      }),
+    );
+    await expect(page.getByTestId('tool-use-ICE_COFFEE')).toHaveCount(0);
+    await expect(page.getByTestId('disabled-hints-details')).toBeVisible();
+    await assertGameInvariants(page, tracker);
+  });
+
+  test('Cousin Aviel Drops By!: stacks 2 shields on Shabbat Clock and blocks end-of-round flip (boxing 1 spent shield)', async ({
+    page,
+  }) => {
+    const tracker = attachHealthMonitors(page);
+    await page.goto('/?seed=23');
+    await page.getByTestId('start-game-btn').click();
+
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS,
+        readyToolKinds: ['EARLY_PREP', 'EARLY_PREP'],
+        clockShieldCount: 0,
+        clockFlippedCount: 0,
+        activeHelperId: 'MEKIMI',
+        turnInRound: 4,
+        actionsRemaining: 2,
+        eventDeckSpec: [{ category: 'TOOL', kind: 'SNACK_SUMMONS' }],
+      }),
+    );
+
+    // Play 1st Cousin Aviel Shield
+    await page.getByTestId('tool-use-EARLY_PREP').first().click();
+    await expect(page.getByTestId('clock-shield-badge')).toContainText('Cousin Aviel');
+    await expect(page.getByTestId('clock-card-0')).toHaveAttribute('data-shielded', 'true');
+
+    // Play 2nd Cousin Aviel Shield (stackable!) -> spends 2nd Action -> EVENT_READY
+    await page.getByTestId('tool-use-EARLY_PREP').first().click();
+    await expect(page.getByTestId('clock-shield-badge')).toContainText('×2');
+    await expect(page.getByTestId('clock-card-1')).toHaveAttribute('data-shielded', 'true');
+
+    let s = await getState(page);
+    expect(s.clockShields).toHaveLength(2);
+    expect(s.phase).toBe('EVENT_READY');
+
+    // Flip Event (draws Snack Summons tool) -> Advance End of Round 1!
+    await page.getByTestId('flip-event-btn').click();
+    await expect(page.getByTestId('advance-turn-btn')).toContainText('Cousin Aviel Shields Clock!');
+    await page.getByTestId('advance-turn-btn').click();
+
+    s = await getState(page);
+    expect(s.round).toBe(2);
+    expect(s.activeHelperId).toBe('ABBA');
+    expect(s.clockRow.filter((c) => c.flipped)).toHaveLength(0); // Shield blocked the flip!
+    expect(s.clockShields).toHaveLength(1); // 1 shield left!
+    expect(s.boxedTools.some((t) => t.kind === 'EARLY_PREP')).toBe(true); // Spent shield boxed!
+    await assertGameInvariants(page, tracker);
+  });
+});
