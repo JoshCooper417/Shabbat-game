@@ -13,16 +13,36 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
   const safeFlipsLeft = Math.max(0, unflippedCount - 1);
   const shieldCount = state.clockShields.length;
 
+  const isFinalRound = safeFlipsLeft === 0;
+
   return (
-    <section className="clock-strip" aria-label="Shabbat Clock">
+    <section
+      className={`clock-strip living-zone area-clock ${isFinalRound ? 'is-final-round' : ''}`}
+      aria-label="Shabbat Clock"
+      data-final-round={isFinalRound ? 'true' : 'false'}
+    >
       <div className="clock-strip-head">
-        <span className="clock-strip-title">Shabbat Clock</span>
-        <span className={`clock-strip-sub ${safeFlipsLeft === 0 ? 'urgent' : ''}`}>
-          {safeFlipsLeft === 0
+        <div className="clock-title-row">
+          {isFinalRound && (
+            <div className="shabbat-candles-pair" data-testid="shabbat-candles" aria-hidden="true">
+              <span className="shabbat-candle">
+                <span className="candle-flame" />
+                <span className="candle-wax" />
+              </span>
+              <span className="shabbat-candle">
+                <span className="candle-flame" />
+                <span className="candle-wax" />
+              </span>
+            </div>
+          )}
+          <span className="clock-strip-title">Shabbat Clock</span>
+        </div>
+        <span className={`clock-strip-sub ${isFinalRound ? 'urgent' : ''}`}>
+          {isFinalRound
             ? shieldCount > 0
               ? `FINAL ROUND (+${shieldCount} shielded by Cousin Aviel!)`
               : 'FINAL ROUND — Next flip is Shabbat Begins!'
-            : `${safeFlipsLeft} safe flip${safeFlipsLeft === 1 ? '' : 's'} left before Shabbat Begins!${
+            : `${safeFlipsLeft} safe flip${safeFlipsLeft === 1 ? '' : 's'} left${
                 shieldCount > 0 ? ` (+${shieldCount} shielded)` : ''
               }`}
         </span>
@@ -31,11 +51,10 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
       <div className="clock-cards-row">
         {state.clockRow.map((card, idx) => {
           const isNext = idx === nextUnflippedIdx;
-          const isShielded =
-            !card.flipped &&
-            nextUnflippedIdx >= 0 &&
-            idx >= nextUnflippedIdx &&
-            idx < nextUnflippedIdx + shieldCount;
+          const shieldIdx =
+            !card.flipped && nextUnflippedIdx >= 0 ? idx - nextUnflippedIdx : -1;
+          const isShielded = shieldIdx >= 0 && shieldIdx < shieldCount;
+          const shieldTool = isShielded ? state.clockShields[shieldIdx] : null;
           const img = card.flipped ? card.frontImage : SHARED_BACKS.clock;
 
           return (
@@ -74,7 +93,15 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
               <img
                 src={assetUrl(img)}
                 alt={card.flipped ? card.title : 'Face-down Shabbat Clock card'}
+                className="clock-card-img"
               />
+              {shieldTool && (
+                <img
+                  src={assetUrl(shieldTool.frontImage)}
+                  alt="Cousin Aviel Shield perched on Clock"
+                  className="clock-shield-overlay"
+                />
+              )}
             </button>
           );
         })}

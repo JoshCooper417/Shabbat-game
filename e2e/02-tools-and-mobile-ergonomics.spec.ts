@@ -224,4 +224,47 @@ test.describe('02 · All 3 Household Tools, Substeps & Mobile Viewport Ergonomic
     expect(s.boxedTools.some((t) => t.kind === 'EARLY_PREP')).toBe(true); // Spent shield boxed!
     await assertGameInvariants(page, tracker);
   });
+
+  test('Living Shabbat Table: Tap-Sightlines highlight matching rooms + banner, and Final Round triggers Shabbat candlelight glow', async ({
+    page,
+  }) => {
+    const tracker = attachHealthMonitors(page);
+    await page.goto('/?seed=24');
+    await page.getByTestId('start-game-btn').click();
+
+    const tableTeam = CHORE_DECK.find((c) => c.type === 'TEAM_CHORE' && c.zone === 'TABLE')!;
+    const fillers = CHORE_DECK.filter((c) => c.id !== tableTeam.id);
+
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS,
+        choreRowIds: [tableTeam.id, fillers[0].id, fillers[1].id, fillers[2].id],
+        choreDeckIds: [fillers[3].id],
+        clockLength: 6,
+        clockFlippedCount: 5, // Final Round!
+        activeHelperId: 'ABBA',
+        actionsRemaining: 2,
+        helpers: { ABBA: { slotIndex: 0 }, NAEL: { slotIndex: 2 }, MOMMY: { slotIndex: 8 }, MEKIMI: { slotIndex: 6 } },
+      }),
+    );
+
+    // Final Round triggers twilight sunset glow + twin Shabbat candles!
+    await expect(page.locator('.app-shell')).toHaveAttribute('data-sunset-phase', 'twilight');
+    await expect(page.getByTestId('shabbat-candles')).toBeVisible();
+
+    // Tap non-playable Table Team Chore -> highlights both Table rooms (slots 3 & 6) + shows readable banner!
+    await page.getByTestId(`mission-chip-${tableTeam.id}`).click();
+    await expect(page.getByTestId('sightline-banner')).toBeVisible();
+    await expect(page.getByTestId('sightline-banner')).toContainText(tableTeam.title);
+    await expect(page.getByTestId('room-slot-3')).toHaveAttribute('data-sightline', 'true');
+    await expect(page.getByTestId('room-slot-6')).toHaveAttribute('data-sightline', 'true');
+    await expect(page.getByTestId('room-slot-0')).toHaveAttribute('data-sightline', 'false');
+
+    // Clear Sightline banner cleanly
+    await page.getByTestId('clear-sightline-btn').click();
+    await expect(page.getByTestId('sightline-banner')).toHaveCount(0);
+    await expect(page.getByTestId('room-slot-3')).toHaveAttribute('data-sightline', 'false');
+    await assertGameInvariants(page, tracker);
+  });
 });

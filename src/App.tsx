@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActionPanel } from './components/ActionPanel';
-import { ActiveChoreStrip } from './components/ActiveChoreStrip';
-import { BoardGrid } from './components/BoardGrid';
+import { BoardGrid, SightlineTarget } from './components/BoardGrid';
 import { BookletModal } from './components/BookletModal';
 import { CardGalleryModal } from './components/CardGalleryModal';
 import { CardInspectModal, InspectedCard } from './components/CardInspectModal';
@@ -9,8 +8,9 @@ import { ClockStrip } from './components/ClockStrip';
 import { EndGameModal } from './components/EndGameModal';
 import { FigureBar } from './components/FigureBar';
 import { HistoryLogModal } from './components/HistoryLogModal';
+import { MissionRowZone } from './components/MissionRowZone';
 import { StartScreen } from './components/StartScreen';
-import { TableCardsPanel } from './components/TableCardsPanel';
+import { ToolboxEventsZone } from './components/ToolboxEventsZone';
 import { assetUrl, DIFFICULTY_CONFIGS, HELPER_DEFS, SEAT_ORDER, TABLE_WOOD_IMAGE } from './data/cards';
 import { countAllPhysicalCards } from './engine/helpers';
 import { getLegalMoves } from './engine/movement';
@@ -50,6 +50,8 @@ export default function App() {
 
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
+  const [lockedSightline, setLockedSightline] = useState<SightlineTarget | null>(null);
+  const [hoverSightline, setHoverSightline] = useState<SightlineTarget | null>(null);
 
   const [bookletOpen, setBookletOpen] = useState(false);
   const [bookletPage, setBookletPage] = useState(1);
@@ -66,6 +68,8 @@ export default function App() {
       loadScenario: (nextState: GameState) => {
         setGameState(nextState);
         setUndoStack([]);
+        setLockedSightline(null);
+        setHoverSightline(null);
         setBookletOpen(false);
         setGalleryOpen(false);
         setLogOpen(false);
@@ -100,6 +104,8 @@ export default function App() {
     const fresh = createInitialGameState({ difficulty: diff, seed: getSeedFromUrl() });
     setGameState(fresh);
     setUndoStack([]);
+    setLockedSightline(null);
+    setHoverSightline(null);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   };
@@ -107,6 +113,8 @@ export default function App() {
   const transition = (next: GameState) => {
     if (!gameState || next === gameState) return;
     setUndoStack((prev) => [...prev, gameState]);
+    setLockedSightline(null);
+    setHoverSightline(null);
     setGameState(next);
   };
 
@@ -114,6 +122,8 @@ export default function App() {
     if (undoStack.length === 0) return;
     const prev = undoStack[undoStack.length - 1];
     setUndoStack((stack) => stack.slice(0, -1));
+    setLockedSightline(null);
+    setHoverSightline(null);
     setGameState(prev);
   };
 
@@ -242,15 +252,41 @@ export default function App() {
       ].name
     : '';
 
+  // Subtle Friday afternoon -> Golden Hour -> Shabbat Candlelight lighting on the honey-oak table
+  const unflippedClock = gameState ? gameState.clockRow.filter((c) => !c.flipped).length : 6;
+  const safeFlipsLeft = Math.max(0, unflippedClock - 1);
+  const sunsetWarmth = !gameState
+    ? 0.08
+    : safeFlipsLeft === 0
+      ? 0.62
+      : safeFlipsLeft === 1
+        ? 0.42
+        : safeFlipsLeft === 2
+          ? 0.24
+          : 0.08;
+  const sunsetDark = !gameState
+    ? 0
+    : safeFlipsLeft === 0
+      ? 0.36
+      : safeFlipsLeft === 1
+        ? 0.16
+        : 0;
+  const isTwilight = Boolean(gameState && safeFlipsLeft === 0);
+  const activeSightline = hoverSightline ?? lockedSightline;
+
   return (
     <div
-      className="app-shell tabletop-surface"
+      className={`app-shell tabletop-surface ${isTwilight ? 'is-twilight' : ''}`}
+      data-sunset-phase={isTwilight ? 'twilight' : safeFlipsLeft <= 2 ? 'golden' : 'afternoon'}
       style={
         {
           '--table-wood-url': `url("${new URL(assetUrl(TABLE_WOOD_IMAGE), document.baseURI).href}")`,
+          '--sunset-warmth': sunsetWarmth,
+          '--sunset-dark': sunsetDark,
         } as React.CSSProperties
       }
     >
+      <div className="sunset-candle-overlay" aria-hidden="true" />
       <header className="topbar">
         <div className="topbar-row-primary">
           <div className="topbar-brand">
@@ -392,57 +428,65 @@ export default function App() {
           onInspectCard={setInspectedCard}
         />
       ) : (
-        <main className="game-container">
+        <main className="game-container living-table-grid">
           <ClockStrip state={gameState} onInspectCard={setInspectedCard} />
 
-          <ActiveChoreStrip
+          <MissionRowZone
             state={gameState}
+            lockedSightline={lockedSightline}
             onPlayAction={handleAction}
+            onToggleSightline={setLockedSightline}
+            onHoverSightline={setHoverSightline}
             onInspectCard={setInspectedCard}
           />
 
-          <div className="game-main-grid">
-            <div className="board-column">
-              <BoardGrid
-                state={gameState}
-                legalMoves={legalMoves}
-                onClickMoveSlot={handleMove}
-                onClickBoardAction={handleAction}
-                onClickSubstepSlot={handleBoardSubstepClick}
-                onPickSnackHelper={(helperId) =>
-                  handleSubstepChoice({ type: 'PICK_SNACK_HELPER', helperId })
-                }
-                onInspectCard={setInspectedCard}
-              />
-              <FigureBar
-                state={gameState}
-                onPickSnackHelper={(helperId) =>
-                  handleSubstepChoice({ type: 'PICK_SNACK_HELPER', helperId })
-                }
-                onInspectCard={setInspectedCard}
-              />
-            </div>
-            <div className="control-column" id="turn-actions-panel">
-              <ActionPanel
-                state={gameState}
-                legalMoves={legalMoves}
-                coachEnabled={coachEnabled}
-                onMove={handleMove}
-                onAction={handleAction}
-                onEndActions={handleEndActions}
-                onSubstepChoice={handleSubstepChoice}
-                onFlipEvent={handleFlipEvent}
-                onAdvanceTurn={handleAdvanceTurn}
-                onInspectCard={setInspectedCard}
-              />
-              <TableCardsPanel
-                state={gameState}
-                onPlayAction={handleAction}
-                onCancelSubstep={() => handleSubstepChoice({ type: 'CANCEL_SUBSTEP' })}
-                onInspectCard={setInspectedCard}
-              />
-            </div>
+          <BoardGrid
+            state={gameState}
+            legalMoves={legalMoves}
+            activeSightline={activeSightline}
+            lockedSightline={lockedSightline}
+            onClearSightline={() => setLockedSightline(null)}
+            onClickMoveSlot={handleMove}
+            onClickBoardAction={handleAction}
+            onClickSubstepSlot={handleBoardSubstepClick}
+            onPickSnackHelper={(helperId) =>
+              handleSubstepChoice({ type: 'PICK_SNACK_HELPER', helperId })
+            }
+            onInspectCard={setInspectedCard}
+          />
+
+          <div className="area-actions" id="turn-actions-panel">
+            <ActionPanel
+              state={gameState}
+              legalMoves={legalMoves}
+              coachEnabled={coachEnabled}
+              onMove={handleMove}
+              onAction={handleAction}
+              onEndActions={handleEndActions}
+              onSubstepChoice={handleSubstepChoice}
+              onFlipEvent={handleFlipEvent}
+              onAdvanceTurn={handleAdvanceTurn}
+              onInspectCard={setInspectedCard}
+            />
           </div>
+
+          <ToolboxEventsZone
+            state={gameState}
+            onPlayAction={handleAction}
+            onCancelSubstep={() => handleSubstepChoice({ type: 'CANCEL_SUBSTEP' })}
+            onFlipEvent={handleFlipEvent}
+            onInspectCard={setInspectedCard}
+          />
+
+          <FigureBar
+            state={gameState}
+            onPlayAction={handleAction}
+            onPickSnackHelper={(helperId) =>
+              handleSubstepChoice({ type: 'PICK_SNACK_HELPER', helperId })
+            }
+            onHoverSightline={setHoverSightline}
+            onInspectCard={setInspectedCard}
+          />
         </main>
       )}
 

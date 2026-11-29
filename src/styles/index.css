@@ -3820,5 +3820,862 @@ img {
   border-left: 4px solid #b91c1c;
 }
 
+/* ============================================================================
+   TREATMENT 1+ · LIVING SHABBAT TABLE (MOBILE-FIRST + BOOKLET PAGE 5 DESKTOP)
+   + SUBTLE FRIDAY-TO-SHABBAT SUNSET CANDLELIGHT GLOW
+   ============================================================================ */
+
+.app-shell.tabletop-surface {
+  position: relative;
+}
+
+.sunset-candle-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 85% 60% at 50% 18%, rgba(255, 166, 48, calc(var(--sunset-warmth, 0.08) * 0.28)), transparent 70%),
+    radial-gradient(ellipse 110% 95% at 50% 45%, transparent 45%, rgba(11, 18, 48, calc(var(--sunset-dark, 0) * 0.72)) 100%);
+  transition: background 0.55s ease;
+}
+
+.app-shell.is-twilight .sunset-candle-overlay {
+  animation: twilightCandlePulse 3.6s ease-in-out infinite;
+}
+
+@keyframes twilightCandlePulse {
+  0%, 100% { opacity: 0.84; }
+  50% { opacity: 1; }
+}
+
+.app-shell > header,
+.app-shell > main,
+.app-shell > .mobile-turn-dock {
+  position: relative;
+  z-index: 2;
+}
+
+/* Named CSS Grid Areas: Mobile Table-in-Hand -> Desktop Booklet Page 5 */
+.living-table-grid {
+  display: grid;
+  width: 100%;
+  max-width: 1460px;
+  margin: 0 auto;
+  padding: 10px 14px 24px;
+  gap: 10px;
+  grid-template-columns: 244px minmax(0, 1fr) 304px;
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-areas:
+    'clock clock clock'
+    'missions board actions'
+    'toolbox board actions'
+    'helpers helpers helpers';
+  align-items: start;
+}
+
+.area-clock { grid-area: clock; }
+.area-missions { grid-area: missions; }
+.area-board { grid-area: board; }
+.area-actions { grid-area: actions; }
+.area-toolbox { grid-area: toolbox; }
+.area-helpers { grid-area: helpers; }
+
+.mobile-only { display: none; }
+.desktop-only { display: inline-flex; }
+
+/* Debossed honey-oak physical table zone */
+.living-zone {
+  background: rgba(24, 13, 4, 0.28);
+  border: 1.5px dashed rgba(255, 232, 185, 0.38);
+  border-radius: 14px;
+  padding: 9px 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 238, 200, 0.14), 0 8px 20px rgba(18, 9, 2, 0.18);
+  backdrop-filter: blur(2px);
+}
+
+.living-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+  flex-wrap: wrap;
+}
+
+.living-zone-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.living-zone-title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fde68a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+.living-zone-hint {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: rgba(254, 243, 199, 0.85);
+}
+
+.living-zone-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.living-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.45);
+  color: #fef3c7;
+  border: 1px solid rgba(255, 232, 185, 0.28);
+  white-space: nowrap;
+}
+
+.living-pill.done {
+  background: rgba(6, 78, 59, 0.78);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.living-empty-msg {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #fef3c7;
+  padding: 8px 4px;
+  text-align: center;
+}
+
+/* Clock Strip in Living Shabbat Table style + Twin Animated Candles + Aviel Overlay */
+.clock-strip.living-zone {
+  background: rgba(24, 13, 4, 0.32);
+  border: 1.5px dashed rgba(255, 232, 185, 0.42);
+  border-radius: 14px;
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.clock-strip.living-zone.is-final-round {
+  border-color: rgba(251, 191, 36, 0.78);
+  box-shadow: 0 0 22px rgba(245, 158, 11, 0.34), inset 0 1px 0 rgba(255, 238, 200, 0.25);
+}
+
+.clock-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.clock-strip.living-zone .clock-strip-title {
+  color: #fde68a;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.clock-strip.living-zone .clock-strip-sub {
+  color: rgba(254, 243, 199, 0.9);
+  font-size: 0.74rem;
+}
+
+.clock-strip.living-zone .clock-strip-sub.urgent {
+  color: #fde047;
+  font-weight: 800;
+}
+
+.clock-strip.living-zone .clock-slot {
+  overflow: visible;
+  width: 42px;
+}
+
+.clock-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.clock-shield-overlay {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  width: 28px;
+  border-radius: 5px;
+  border: 1.5px solid #fde047;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.48);
+  transform: rotate(12deg);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.shabbat-candles-pair {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.shabbat-candle {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.candle-flame {
+  width: 6px;
+  height: 10px;
+  border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+  background: radial-gradient(circle at 50% 70%, #fffbeb, #fde047 50%, #f97316 95%);
+  box-shadow: 0 0 9px 2px rgba(251, 191, 36, 0.85);
+  animation: candleFlameFlicker 1.35s ease-in-out infinite alternate;
+}
+
+.shabbat-candle:nth-child(2) .candle-flame {
+  animation-delay: 0.35s;
+}
+
+.candle-wax {
+  width: 5px;
+  height: 11px;
+  background: #fffbeb;
+  border-radius: 1.5px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes candleFlameFlicker {
+  0% { transform: scaleY(1) rotate(-3deg); opacity: 0.9; }
+  100% { transform: scaleY(1.16) rotate(3deg); opacity: 1; }
+}
+
+/* Physical Mission Row + Family Toolbox Cards */
+.living-mission-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.living-phys-card {
+  position: relative;
+  border-radius: 9px;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.living-phys-card:hover {
+  transform: translateY(-3px);
+  z-index: 15;
+}
+
+.living-card-face-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  position: relative;
+  border-radius: 9px;
+}
+
+.living-card-face-btn img {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 5px 12px rgba(15, 8, 2, 0.38);
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.living-phys-card.is-playable .living-card-face-btn img {
+  border-color: #10b981;
+  box-shadow: 0 0 0 2.5px rgba(16, 185, 129, 0.82), 0 8px 18px rgba(6, 95, 70, 0.45);
+}
+
+.living-phys-card.is-sight-locked .living-card-face-btn img,
+.living-phys-card.is-active-tool .living-card-face-btn img {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 3px #fbbf24, 0 8px 18px rgba(245, 158, 11, 0.5);
+}
+
+.living-card-cta {
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #10b981, #047857);
+  color: #fff;
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #fff;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.38);
+  z-index: 3;
+}
+
+.living-card-cta.gold {
+  background: linear-gradient(180deg, #fbbf24, #d97706);
+  color: #111827;
+}
+
+.living-card-zoom-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 0.58rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  z-index: 4;
+}
+
+.living-card-zoom-btn:hover {
+  background: #1b316b;
+}
+
+/* Stacked Physical Decks */
+.living-deck-footer {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 232, 185, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.living-deck-mini-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.living-deck-stack {
+  position: relative;
+  width: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.living-deck-stack img {
+  width: 100%;
+  height: auto;
+  border-radius: 7px;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+}
+
+.living-deck-stack.stack-thick img {
+  box-shadow:
+    0 2px 0 #ebe4d5,
+    0 4px 0 #d5cbb8,
+    0 6px 0 #bfa988,
+    0 10px 16px rgba(15, 8, 2, 0.48);
+}
+
+.living-deck-stack.stack-med img {
+  box-shadow:
+    0 2px 0 #ebe4d5,
+    0 4px 0 #c9bda6,
+    0 8px 12px rgba(15, 8, 2, 0.42);
+}
+
+.living-deck-stack.stack-empty .empty-pile-img {
+  opacity: 0.28;
+  filter: grayscale(1);
+}
+
+.living-deck-stack.ready-pulse img {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 3px #fbbf24, 0 8px 20px rgba(245, 158, 11, 0.6);
+}
+
+.living-deck-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #1b316b;
+  color: #ffd670;
+  border: 1.5px solid #fff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.living-deck-badge.muted {
+  background: #475569;
+  color: #f8fafc;
+}
+
+.living-deck-caption {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  color: #fef3c7;
+  font-size: 0.68rem;
+}
+
+.living-deck-caption span {
+  opacity: 0.8;
+  font-size: 0.64rem;
+}
+
+.living-done-box {
+  background: rgba(6, 78, 59, 0.72);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  border-radius: 10px;
+  padding: 5px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+  color: #6ee7b7;
+  font-size: 0.74rem;
+}
+
+.living-done-box span {
+  font-size: 0.62rem;
+  color: #d1fae5;
+}
+
+/* Events & Family Toolbox Layout */
+.living-toolbox-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.living-events-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.living-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* Board Sightline Highlights & Banner */
+.playmat-turn-pill {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #fff;
+  padding: 2px 9px;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  white-space: nowrap;
+}
+
+.sightline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #1b316b;
+  color: #fffbeb;
+  border: 1.5px solid #fbbf24;
+  border-radius: 10px;
+  padding: 5px 9px;
+  margin-bottom: 8px;
+  font-size: 0.74rem;
+  box-shadow: 0 4px 12px rgba(17, 32, 74, 0.25);
+}
+
+.sightline-banner-text {
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.sightline-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.sightline-banner-btn {
+  background: #fbbf24;
+  color: #0f172a;
+  border: none;
+  border-radius: 7px;
+  padding: 3px 7px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sightline-banner-btn.close {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.room-tile.is-sightline {
+  border-color: var(--sight-color, #10b981) !important;
+  box-shadow:
+    0 0 0 3px var(--sight-color, #10b981),
+    0 0 18px rgba(251, 191, 36, 0.62) !important;
+  transform: translateY(-2px);
+  z-index: 12;
+}
+
+.room-move-banner.sightline {
+  color: #fff;
+  animation: sightPulse 1.3s ease-in-out infinite;
+}
+
+@keyframes sightPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+/* Bottom 4 Cooper Helper Power Cards with Physically Tucked Errands */
+.living-helpers-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.living-helper-card {
+  position: relative;
+  background: rgba(255, 253, 249, 0.94);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 12px;
+  padding: 7px 8px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.living-helper-card.active {
+  background: #fffdf9;
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.45), 0 8px 20px rgba(15, 8, 2, 0.28);
+}
+
+.living-helper-card.summon-target {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.65), 0 8px 20px rgba(180, 83, 9, 0.35);
+  cursor: pointer;
+}
+
+.tucked-errands-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: -17px;
+  margin-bottom: 5px;
+}
+
+.tucked-errand-pill {
+  background: #fde68a;
+  color: #451a03;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tucked-errand-pill.deliverable {
+  background: #059669;
+  color: #fff;
+  animation: sightPulse 1.2s ease-in-out infinite;
+}
+
+.living-helper-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.living-helper-card-thumb {
+  width: 38px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.living-helper-card-thumb img {
+  width: 100%;
+  height: auto;
+  border-radius: 5px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.22);
+}
+
+.living-helper-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.living-helper-loc {
+  font-size: 0.72rem;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.living-helper-power {
+  font-size: 0.66rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================================================================
+   MOBILE-FIRST LIVING SHABBAT TABLE (< 1060px · PRIMARY 390x844 VIEWPORT!)
+   ============================================================================ */
+@media (max-width: 1059px) {
+  .mobile-only { display: inline-flex; }
+  .desktop-only { display: none !important; }
+
+  .living-table-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      'clock'
+      'missions'
+      'board'
+      'actions'
+      'toolbox'
+      'helpers';
+    padding: 6px 6px 74px;
+    gap: 7px;
+  }
+
+  .living-zone {
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+
+  .living-zone-head {
+    margin-bottom: 5px;
+  }
+
+  .clock-strip.living-zone {
+    padding: 5px 8px;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .clock-strip.living-zone .clock-strip-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .clock-strip.living-zone .clock-strip-title {
+    font-size: 0.68rem;
+  }
+
+  .clock-strip.living-zone .clock-strip-sub {
+    font-size: 0.62rem;
+  }
+
+  .clock-strip.living-zone .clock-cards-row {
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .clock-strip.living-zone .clock-slot {
+    width: 26px;
+  }
+
+  .clock-shield-overlay {
+    width: 20px;
+    top: -4px;
+    right: -4px;
+  }
+
+  .clock-strip.living-zone .clock-events-pill {
+    display: none;
+  }
+
+  .clock-strip-badges {
+    display: contents;
+  }
+
+  .clock-strip.living-zone .clock-shield-badge {
+    padding: 2px 6px;
+    font-size: 0.62rem;
+  }
+
+  /* 4 REAL PHYSICAL MISSION CARDS SIDE-BY-SIDE RIGHT ABOVE THE 3x3 HOUSE! */
+  .living-mission-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .living-card-cta {
+    font-size: 0.56rem;
+    padding: 1.5px 5px;
+    bottom: 3px;
+  }
+
+  .living-card-zoom-btn {
+    width: 17px;
+    height: 17px;
+    top: 2px;
+    right: 2px;
+    font-size: 0.5rem;
+  }
+
+  /* Compact Hero 3x3 Cooper House so Clock + 4 Missions + House fit on ONE phone screen! */
+  .linen-playmat.area-board {
+    padding: 7px 6px;
+  }
+
+  .linen-playmat .playmat-header {
+    margin-bottom: 6px;
+    gap: 4px;
+  }
+
+  .linen-playmat .playmat-title {
+    font-size: 0.85rem;
+  }
+
+  .linen-playmat .playmat-prompt {
+    font-size: 0.68rem;
+  }
+
+  .linen-playmat .house-grid {
+    gap: 5px;
+  }
+
+  .linen-playmat .room-tile {
+    padding: 3px;
+    border-radius: 9px;
+  }
+
+  .linen-playmat .room-art-box,
+  .linen-playmat .room-blocked-cover {
+    aspect-ratio: auto;
+    height: 68px;
+  }
+
+  .linen-playmat .figurine-sprite {
+    height: 44px;
+  }
+
+  .linen-playmat .figurine-piece.is-mekimi .figurine-sprite {
+    height: 36px;
+  }
+
+  .linen-playmat .figurine-plate {
+    font-size: 0.56rem;
+    padding: 0.5px 5px;
+  }
+
+  .linen-playmat .room-footer {
+    padding: 3px 3px 1px;
+  }
+
+  .linen-playmat .room-name {
+    font-size: 0.64rem;
+  }
+
+  /* Compact Turn Actions Bar directly below 3x3 House (hide redundant Walk grid since board is right above!) */
+  .area-actions .action-panel {
+    padding: 9px 10px;
+    gap: 7px;
+  }
+
+  .area-actions .move-section-block {
+    display: none;
+  }
+
+  /* Horizontal physical Events + Toolbox strip */
+  .living-toolbox-layout {
+    flex-direction: row;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .living-events-pair {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .living-deck-stack {
+    width: 38px;
+  }
+
+  .living-tools-grid {
+    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(56px, 76px));
+    gap: 5px;
+  }
+
+  /* Compact 2x2 Helper Power Cards with tucked Errands */
+  .living-helpers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .living-helper-card {
+    padding: 5px 6px;
+  }
+
+  .living-helper-card-thumb {
+    width: 30px;
+  }
+
+  .living-helper-loc {
+    font-size: 0.66rem;
+  }
+
+  .living-helper-power {
+    font-size: 0.58rem;
+  }
+}
+
 
 

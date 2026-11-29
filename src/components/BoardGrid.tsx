@@ -1,12 +1,24 @@
 import { assetUrl, HELPER_DEFS, ZONE_META } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
 import { getHelpersInSlot } from '../engine/helpers';
-import { GameState, HelperId, LegalMove } from '../engine/types';
+import { GameState, HelperId, LegalMove, ZoneId } from '../engine/types';
 import { InspectedCard } from './CardInspectModal';
+
+export interface SightlineTarget {
+  id: string;
+  startZone: ZoneId | null;
+  endZone: ZoneId | null;
+  label: string;
+  detail: string;
+  inspectCard?: InspectedCard;
+}
 
 interface BoardGridProps {
   state: GameState;
   legalMoves: LegalMove[];
+  activeSightline?: SightlineTarget | null;
+  lockedSightline?: SightlineTarget | null;
+  onClearSightline?: () => void;
   onClickMoveSlot: (slotIndex: number) => void;
   onClickBoardAction: (actionId: string) => void;
   onClickSubstepSlot: (slotIndex: number) => void;
@@ -27,28 +39,28 @@ function getBoardPrompt(state: GameState): string {
     if (state.actionsRemaining > 0) {
       const actionNum = 3 - state.actionsRemaining;
       return state.activeHelperId === 'MEKIMI'
-        ? `Action ${actionNum}/2: Click any room to Turbo Crawl, or pick an action`
-        : `Action ${actionNum}/2: Click a blue room to Walk, or pick an action`;
+        ? `Action ${actionNum}/2: Tap any room to Turbo Crawl`
+        : `Action ${actionNum}/2: Tap a blue room to Walk`;
     }
-    return `0 Actions left — take a FREE bonus action or flip 1 Event`;
+    return `0 Actions left — take a FREE bonus or flip 1 Event`;
   }
   if (state.phase === 'SUBSTEP' && sub) {
     switch (sub.kind) {
       case 'ICE_COFFEE_PICK':
-        return 'Select 1 or 2 tilted Cluttered rooms to Clear';
+        return 'Tap 1 or 2 tilted Cluttered rooms to Clear';
       case 'SNACK_SUMMONS_PICK':
-        return `Click a teammate on the board to summon into ${activeRoomName}`;
+        return `Tap a glowing teammate to join ${activeRoomName}`;
     }
   }
   if (state.phase === 'EVENT_READY') {
-    return 'Click the Friday Events Deck to flip 1 card';
+    return 'Flip 1 Friday Event card';
   }
   if (state.phase === 'EVENT_RESOLVED') {
     return state.turnInRound === 4
       ? state.clockShields.length > 0
-        ? `Review the Event, then end Round ${state.round} (Cousin Aviel shields the Clock!)`
-        : `Review the Event, then end Round ${state.round} & flip the Clock`
-      : `Review the Event, then pass the turn after ${activeName}`;
+        ? `Review Event → Cousin Aviel shields Round ${state.round}!`
+        : `Review Event → End Round ${state.round} & flip Clock`
+      : `Review Event → pass turn after ${activeName}`;
   }
   if (state.phase === 'WON') return 'Shabbat Shalom — all Missions complete!';
   return 'Shabbat Begins!';
@@ -57,6 +69,9 @@ function getBoardPrompt(state: GameState): string {
 export function BoardGrid({
   state,
   legalMoves,
+  activeSightline = null,
+  lockedSightline = null,
+  onClearSightline,
   onClickMoveSlot,
   onClickBoardAction,
   onClickSubstepSlot,
@@ -79,17 +94,23 @@ export function BoardGrid({
 
   const isIceCoffeePick = state.phase === 'SUBSTEP' && sub?.kind === 'ICE_COFFEE_PICK';
   const isSnackSummonsPick = state.phase === 'SUBSTEP' && sub?.kind === 'SNACK_SUMMONS_PICK';
+  const activeHelperDef = HELPER_DEFS[state.activeHelperId];
 
   return (
     <section className="linen-playmat area-board" aria-label="The 3 by 3 House on the Shabbat Table">
       <div className="playmat-header">
         <div className="playmat-title-group">
           <h2 className="playmat-title">The 3×3 House</h2>
-          <span className="playmat-legend">
-            Upright = Clear · Tilted = Cluttered · Red = Blocked
-          </span>
+          {state.phase !== 'WON' && state.phase !== 'LOST' && (
+            <span
+              className="playmat-turn-pill"
+              style={{ backgroundColor: activeHelperDef.accent }}
+            >
+              {activeHelperDef.name} · {state.actionsRemaining}/2
+            </span>
+          )}
           <details className="room-states-help">
-            <summary>? Room States</summary>
+            <summary>? States</summary>
             <div className="room-states-popover">
               <div className="rs-row rs-clear">
                 <strong>Clear (Upright):</strong> Everything works! Team Chores, Errands, Handoffs, Tools.
@@ -107,6 +128,36 @@ export function BoardGrid({
         </div>
         <span className="playmat-prompt">{getBoardPrompt(state)}</span>
       </div>
+
+      {/* Readable 1-line Sightline Banner when a player taps a Mission or Carried Errand */}
+      {lockedSightline && (
+        <div className="sightline-banner" data-testid="sightline-banner">
+          <div className="sightline-banner-text">
+            <strong>✨ {lockedSightline.label}:</strong> {lockedSightline.detail}
+          </div>
+          <div className="sightline-banner-actions">
+            {lockedSightline.inspectCard && (
+              <button
+                type="button"
+                className="sightline-banner-btn"
+                onClick={() => onInspectCard(lockedSightline.inspectCard!)}
+              >
+                🔍 Card
+              </button>
+            )}
+            {onClearSightline && (
+              <button
+                type="button"
+                data-testid="clear-sightline-btn"
+                className="sightline-banner-btn close"
+                onClick={onClearSightline}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="house-grid">
         {state.rooms.map((room) => {
@@ -131,6 +182,22 @@ export function BoardGrid({
           const isActiveRoom =
             room.slotIndex === activeSlot && state.phase !== 'WON' && state.phase !== 'LOST';
 
+          // Sightline cross-highlighting (Tap or Hover Mission / Carried Errand!)
+          let sightBadge = '';
+          let isSightline = false;
+          if (activeSightline) {
+            if (activeSightline.startZone === room.card.zone && activeSightline.endZone) {
+              isSightline = true;
+              sightBadge = '1. Start';
+            } else if (activeSightline.endZone === room.card.zone) {
+              isSightline = true;
+              sightBadge = '2. Deliver';
+            } else if (activeSightline.startZone === room.card.zone && !activeSightline.endZone) {
+              isSightline = true;
+              sightBadge = '★ Zone';
+            }
+          }
+
           const isClickable = Boolean(move || isIceCoffeeTarget || isSnackTarget);
           const isUnreachableDuringPick =
             (isIceCoffeePick && !isIceCoffeeTarget) ||
@@ -146,7 +213,7 @@ export function BoardGrid({
                 onPickSnackHelper(eligibleSnackOccupants[0]);
               } else {
                 const el = document.querySelector('.substep-box');
-                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (el) el.scrollIntoView({ behavior: 'auto', block: 'center' });
               }
             }
           };
@@ -159,6 +226,7 @@ export function BoardGrid({
             isUnreachableDuringPick ? 'dimmed-non-target' : '',
             isIceCoffeeSelected ? 'selected-substep' : '',
             isEventHit ? 'event-hit' : '',
+            isSightline ? 'is-sightline' : '',
             !isClickable && isActiveRoom ? 'active-room' : '',
           ]
             .filter(Boolean)
@@ -182,7 +250,9 @@ export function BoardGrid({
                 data-room-state={room.state}
                 data-room-zone={room.card.zone}
                 data-clickable={isClickable ? 'true' : 'false'}
+                data-sightline={isSightline ? 'true' : 'false'}
                 className={tileClasses}
+                style={{ '--sight-color': zone.color } as React.CSSProperties}
                 onClick={handleTileClick}
                 onKeyDown={(e) => {
                   if (isClickable && (e.key === 'Enter' || e.key === ' ')) {
@@ -234,25 +304,29 @@ export function BoardGrid({
                       className="room-art-img"
                     />
 
-                    {/* Top-left action/move badge */}
-                    {move && (
-                      <span className="room-move-banner">{getShortMoveLabel(move)}</span>
-                    )}
-                    {isIceCoffeeTarget && (
+                    {/* Top-left action/move/sightline badge */}
+                    {sightBadge ? (
+                      <span
+                        className="room-move-banner sightline"
+                        style={{ backgroundColor: zone.color }}
+                      >
+                        {sightBadge}
+                      </span>
+                    ) : isIceCoffeeTarget ? (
                       <span className="room-move-banner substep">
                         {isIceCoffeeSelected ? '✓ Selected' : 'Select'}
                       </span>
-                    )}
-                    {isSnackTarget && (
+                    ) : isSnackTarget ? (
                       <span className="room-move-banner substep">
                         {eligibleSnackOccupants.length === 1
                           ? `Summon ${HELPER_DEFS[eligibleSnackOccupants[0]].name}`
                           : 'Click Helper'}
                       </span>
-                    )}
-                    {isSnackSummonsPick && isActiveRoom && (
+                    ) : isSnackSummonsPick && isActiveRoom ? (
                       <span className="room-move-banner destination">Destination</span>
-                    )}
+                    ) : move ? (
+                      <span className="room-move-banner">{getShortMoveLabel(move)}</span>
+                    ) : null}
 
                     {/* Top-right room state / just-hit badge */}
                     <div className="room-art-right-badges">
