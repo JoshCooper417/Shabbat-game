@@ -1,7 +1,7 @@
 import { assetUrl, HELPER_DEFS, ZONE_META } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
 import { getHelpersInSlot } from '../engine/helpers';
-import { GameState, LegalMove } from '../engine/types';
+import { GameState, HelperId, LegalMove } from '../engine/types';
 import { InspectedCard } from './CardInspectModal';
 
 interface BoardGridProps {
@@ -10,6 +10,7 @@ interface BoardGridProps {
   onClickMoveSlot: (slotIndex: number) => void;
   onClickBoardAction: (actionId: string) => void;
   onClickSubstepSlot: (slotIndex: number) => void;
+  onPickSnackHelper: (helperId: HelperId) => void;
   onInspectCard: (card: InspectedCard) => void;
 }
 
@@ -36,7 +37,7 @@ function getBoardPrompt(state: GameState): string {
       case 'ICE_COFFEE_PICK':
         return 'Select 1 or 2 tilted Cluttered rooms to Clear';
       case 'SNACK_SUMMONS_PICK':
-        return `Pick a teammate to summon into ${activeRoomName}`;
+        return `Click a teammate on the board to summon into ${activeRoomName}`;
     }
   }
   if (state.phase === 'EVENT_READY') {
@@ -59,6 +60,7 @@ export function BoardGrid({
   onClickMoveSlot,
   onClickBoardAction,
   onClickSubstepSlot,
+  onPickSnackHelper,
   onInspectCard,
 }: BoardGridProps) {
   const moveBySlot = new Map(legalMoves.map((m) => [m.targetSlot, m]));
@@ -76,6 +78,7 @@ export function BoardGrid({
   );
 
   const isIceCoffeePick = state.phase === 'SUBSTEP' && sub?.kind === 'ICE_COFFEE_PICK';
+  const isSnackSummonsPick = state.phase === 'SUBSTEP' && sub?.kind === 'SNACK_SUMMONS_PICK';
 
   return (
     <section className="linen-playmat area-board" aria-label="The 3 by 3 House on the Shabbat Table">
@@ -119,17 +122,32 @@ export function BoardGrid({
           const isIceCoffeeSelected =
             isIceCoffeePick && sub.selectedSlots.includes(room.slotIndex);
 
-          const isClickable = Boolean(move || isIceCoffeeTarget);
-          const isUnreachableDuringPick = isIceCoffeePick && !isIceCoffeeTarget;
+          const eligibleSnackOccupants = isSnackSummonsPick
+            ? occupants.filter((hid) => sub.eligibleHelpers.includes(hid))
+            : [];
+          const isSnackTarget = eligibleSnackOccupants.length > 0;
+
           const isEventHit = highlightedEventSlots.has(room.slotIndex);
           const isActiveRoom =
             room.slotIndex === activeSlot && state.phase !== 'WON' && state.phase !== 'LOST';
+
+          const isClickable = Boolean(move || isIceCoffeeTarget || isSnackTarget);
+          const isUnreachableDuringPick =
+            (isIceCoffeePick && !isIceCoffeeTarget) ||
+            (isSnackSummonsPick && !isSnackTarget && !isActiveRoom);
 
           const handleTileClick = () => {
             if (move) {
               onClickMoveSlot(room.slotIndex);
             } else if (isIceCoffeeTarget) {
               onClickSubstepSlot(room.slotIndex);
+            } else if (isSnackTarget) {
+              if (eligibleSnackOccupants.length === 1) {
+                onPickSnackHelper(eligibleSnackOccupants[0]);
+              } else {
+                const el = document.querySelector('.substep-box');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
             }
           };
 
@@ -220,6 +238,16 @@ export function BoardGrid({
                         {isIceCoffeeSelected ? '✓ Selected' : 'Select'}
                       </span>
                     )}
+                    {isSnackTarget && (
+                      <span className="room-move-banner substep">
+                        {eligibleSnackOccupants.length === 1
+                          ? `Summon ${HELPER_DEFS[eligibleSnackOccupants[0]].name}`
+                          : 'Click Helper'}
+                      </span>
+                    )}
+                    {isSnackSummonsPick && isActiveRoom && (
+                      <span className="room-move-banner destination">Destination</span>
+                    )}
 
                     {/* Top-right room state / just-hit badge */}
                     <div className="room-art-right-badges">
@@ -246,6 +274,8 @@ export function BoardGrid({
                           state.phase !== 'WON' &&
                           state.phase !== 'LOST';
                         const isMekimi = hid === 'MEKIMI';
+                        const isSummonableFigurine =
+                          isSnackSummonsPick && sub.eligibleHelpers.includes(hid);
                         const errandTooltip =
                           hState.carriedErrands.length > 0
                             ? `Carrying: ${hState.carriedErrands
@@ -257,11 +287,36 @@ export function BoardGrid({
                           <div
                             key={hid}
                             data-idx={idx}
+                            role={isSummonableFigurine ? 'button' : undefined}
+                            tabIndex={isSummonableFigurine ? 0 : undefined}
                             className={`figurine-piece ${isActive ? 'is-active' : ''} ${
                               isMekimi ? 'is-mekimi' : ''
-                            }`}
+                            } ${isSummonableFigurine ? 'summon-target' : ''}`}
                             style={{ '--helper-color': def.accent } as React.CSSProperties}
-                            title={errandTooltip}
+                            title={
+                              isSummonableFigurine
+                                ? `Click to summon ${def.name}`
+                                : errandTooltip
+                            }
+                            onClick={
+                              isSummonableFigurine
+                                ? (e) => {
+                                    e.stopPropagation();
+                                    onPickSnackHelper(hid);
+                                  }
+                                : undefined
+                            }
+                            onKeyDown={
+                              isSummonableFigurine
+                                ? (e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      onPickSnackHelper(hid);
+                                    }
+                                  }
+                                : undefined
+                            }
                           >
                             <div className="figurine-token-socket" />
                             <div className="figurine-sprite-wrap">

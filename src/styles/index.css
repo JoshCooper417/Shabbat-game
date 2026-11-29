@@ -2728,6 +2728,70 @@ img {
   transform: translateY(-2px);
 }
 
+.tool-card-shell.active-substep {
+  border-color: var(--gold);
+  background: #fffbeb;
+  box-shadow:
+    0 0 0 3px rgba(229, 151, 11, 0.55),
+    0 10px 20px rgba(229, 151, 11, 0.26);
+  transform: translateY(-2px);
+}
+
+.card-play-btn.active-cancel-btn {
+  background: #fff1f2;
+  color: #b91c1c;
+  border: 1.5px solid #fca5a5;
+}
+
+.card-play-btn.active-cancel-btn:hover {
+  background: #ffe4e6;
+}
+
+.room-move-banner.destination {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1.5px solid #f59e0b;
+}
+
+.figurine-piece.summon-target {
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.figurine-piece.summon-target .figurine-plate {
+  background: #f59e0b;
+  color: #111827;
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.7), 0 4px 10px rgba(0, 0, 0, 0.28);
+}
+
+.figurine-piece.summon-target:hover {
+  transform: translateY(-4px) scale(1.08);
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.85));
+}
+
+.helper-seat-card.summon-target {
+  cursor: pointer;
+  border-color: var(--gold);
+  background: #fffbeb;
+  box-shadow:
+    0 0 0 2.5px rgba(229, 151, 11, 0.5),
+    0 8px 18px rgba(229, 151, 11, 0.22);
+  transform: translateY(-1px);
+}
+
+.helper-seat-card.summon-target:hover {
+  box-shadow:
+    0 0 0 3px rgba(229, 151, 11, 0.75),
+    0 10px 22px rgba(229, 151, 11, 0.3);
+}
+
+.helper-summon-btn {
+  margin-top: 4px;
+  align-self: flex-start;
+}
+
 .table-card-shell .table-card-item {
   box-shadow: none;
   border-radius: 8px;

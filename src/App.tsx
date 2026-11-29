@@ -161,9 +161,30 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  const substepKey =
+    gameState?.phase === 'SUBSTEP' && gameState.pendingSubstep
+      ? `${gameState.pendingSubstep.kind}:${gameState.pendingSubstep.toolId}`
+      : null;
+
+  // When a Tool substep (Strategic Snack Summons / Ice Coffee Boost) opens from the lower
+  // Family Toolbox, ensure the substep picker is smoothly brought into view so it is never off-screen.
+  useEffect(() => {
+    if (!substepKey) return;
+    const raf = window.requestAnimationFrame(() => {
+      const box = document.querySelector('.substep-box');
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      const inView = rect.top >= 64 && rect.bottom <= window.innerHeight - 24;
+      if (!inView) {
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [substepKey]);
+
   const scrollToActions = () => {
-    const el = document.getElementById('turn-actions-panel');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const el = document.querySelector('.substep-box') ?? document.getElementById('turn-actions-panel');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const cfg = gameState ? DIFFICULTY_CONFIGS[gameState.difficulty] : null;
@@ -334,9 +355,18 @@ export default function App() {
                 onClickMoveSlot={handleMove}
                 onClickBoardAction={handleAction}
                 onClickSubstepSlot={handleBoardSubstepClick}
+                onPickSnackHelper={(helperId) =>
+                  handleSubstepChoice({ type: 'PICK_SNACK_HELPER', helperId })
+                }
                 onInspectCard={setInspectedCard}
               />
-              <FigureBar state={gameState} onInspectCard={setInspectedCard} />
+              <FigureBar
+                state={gameState}
+                onPickSnackHelper={(helperId) =>
+                  handleSubstepChoice({ type: 'PICK_SNACK_HELPER', helperId })
+                }
+                onInspectCard={setInspectedCard}
+              />
             </div>
             <div className="control-column" id="turn-actions-panel">
               <ActionPanel
@@ -354,6 +384,7 @@ export default function App() {
               <TableCardsPanel
                 state={gameState}
                 onPlayAction={handleAction}
+                onCancelSubstep={() => handleSubstepChoice({ type: 'CANCEL_SUBSTEP' })}
                 onInspectCard={setInspectedCard}
               />
             </div>
@@ -413,7 +444,9 @@ export default function App() {
             )}
             {gameState.phase === 'SUBSTEP' && (
               <button type="button" className="btn btn-gold btn-sm" onClick={scrollToActions}>
-                Finish Tool ↓
+                {gameState.pendingSubstep?.kind === 'SNACK_SUMMONS_PICK'
+                  ? 'Pick Teammate ↑'
+                  : 'Confirm Rooms ↑'}
               </button>
             )}
             {gameState.phase === 'EVENT_READY' && (

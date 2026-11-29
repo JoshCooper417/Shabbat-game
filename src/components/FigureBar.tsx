@@ -1,13 +1,18 @@
 import { assetUrl, HELPER_DEFS, SEAT_ORDER, SHARED_BACKS, ZONE_META } from '../data/cards';
-import { GameState } from '../engine/types';
+import { GameState, HelperId } from '../engine/types';
 import { InspectedCard } from './CardInspectModal';
 
 interface FigureBarProps {
   state: GameState;
+  onPickSnackHelper: (helperId: HelperId) => void;
   onInspectCard: (card: InspectedCard) => void;
 }
 
-export function FigureBar({ state, onInspectCard }: FigureBarProps) {
+export function FigureBar({ state, onPickSnackHelper, onInspectCard }: FigureBarProps) {
+  const sub = state.phase === 'SUBSTEP' ? state.pendingSubstep : null;
+  const snackEligible = sub?.kind === 'SNACK_SUMMONS_PICK' ? sub.eligibleHelpers : [];
+  const activeRoomName = state.rooms[state.helpers[state.activeHelperId].slotIndex].card.name;
+
   return (
     <section
       className="player-seats-tray area-helpers"
@@ -16,7 +21,9 @@ export function FigureBar({ state, onInspectCard }: FigureBarProps) {
       <div className="panel-header-row">
         <h2 className="panel-title">Helper Cards Around the Table</h2>
         <span className="panel-hint">
-          Clockwise order: Abba → Nael → Mommy → Mekimi
+          {snackEligible.length > 0
+            ? `Click a highlighted Helper to summon into ${activeRoomName}`
+            : 'Clockwise order: Abba → Nael → Mommy → Mekimi'}
         </span>
       </div>
 
@@ -27,12 +34,28 @@ export function FigureBar({ state, onInspectCard }: FigureBarProps) {
           const room = state.rooms[hs.slotIndex];
           const isActive =
             state.activeHelperId === id && state.phase !== 'WON' && state.phase !== 'LOST';
+          const isSummonTarget = snackEligible.includes(id);
           const wentThisRound = idx + 1 < state.turnInRound;
 
           return (
             <div
               key={id}
-              className={`helper-seat-card ${isActive ? 'active' : ''}`}
+              className={`helper-seat-card ${isActive ? 'active' : ''} ${
+                isSummonTarget ? 'summon-target' : ''
+              }`}
+              role={isSummonTarget ? 'button' : undefined}
+              tabIndex={isSummonTarget ? 0 : undefined}
+              onClick={isSummonTarget ? () => onPickSnackHelper(id) : undefined}
+              onKeyDown={
+                isSummonTarget
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onPickSnackHelper(id);
+                      }
+                    }
+                  : undefined
+              }
               style={
                 {
                   '--helper-color': def.accent,
@@ -51,14 +74,15 @@ export function FigureBar({ state, onInspectCard }: FigureBarProps) {
                     type="button"
                     className="seat-mini-card-btn"
                     title={`Inspect ${def.name}'s Helper Card`}
-                    onClick={() =>
+                    onClick={(e) => {
+                      e.stopPropagation();
                       onInspectCard({
                         title: `${def.name} — Helper Power Card`,
                         subtitle: `2 Actions/Turn · ${def.powers.map((p) => p.name).join(' & ')}`,
                         frontImage: def.cardImage,
                         backImage: SHARED_BACKS.helpers,
-                      })
-                    }
+                      });
+                    }}
                   >
                     <img src={assetUrl(def.cardImage)} alt={`${def.name} card`} />
                   </button>
@@ -91,6 +115,18 @@ export function FigureBar({ state, onInspectCard }: FigureBarProps) {
                       </div>
                     ))}
                   </div>
+                  {isSummonTarget && (
+                    <button
+                      type="button"
+                      className="btn btn-gold btn-sm helper-summon-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onPickSnackHelper(id);
+                      }}
+                    >
+                      ▶ Summon {def.name} to {activeRoomName}
+                    </button>
+                  )}
                 </div>
               </div>
 

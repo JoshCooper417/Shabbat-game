@@ -6,10 +6,16 @@ import { InspectedCard } from './CardInspectModal';
 interface TableCardsPanelProps {
   state: GameState;
   onPlayAction: (actionId: string) => void;
+  onCancelSubstep: () => void;
   onInspectCard: (card: InspectedCard) => void;
 }
 
-export function TableCardsPanel({ state, onPlayAction, onInspectCard }: TableCardsPanelProps) {
+export function TableCardsPanel({
+  state,
+  onPlayAction,
+  onCancelSubstep,
+  onInspectCard,
+}: TableCardsPanelProps) {
   const cfg = DIFFICULTY_CONFIGS[state.difficulty];
   const { legal } = state.phase === 'TURN' ? getActionEvaluation(state) : { legal: [] };
 
@@ -172,6 +178,8 @@ export function TableCardsPanel({ state, onPlayAction, onInspectCard }: TableCar
           <div className="tools-mini-grid">
             {state.readyTools.map((tool) => {
               const playableAction = toolKindActionMap.get(tool.kind);
+              const isActiveSubstepTool =
+                state.phase === 'SUBSTEP' && state.pendingSubstep?.toolId === tool.id;
               const inspectObj: InspectedCard = {
                 title: tool.title,
                 subtitle: tool.badge,
@@ -181,18 +189,25 @@ export function TableCardsPanel({ state, onPlayAction, onInspectCard }: TableCar
               return (
                 <div
                   key={tool.id}
-                  className={`tool-card-shell ${playableAction ? 'playable' : ''}`}
+                  className={`tool-card-shell ${playableAction ? 'playable' : ''} ${
+                    isActiveSubstepTool ? 'active-substep' : ''
+                  }`}
                 >
                   <button
                     type="button"
                     className="tool-mini-card"
                     title={
-                      playableAction
-                        ? `Click to use ${tool.title}`
-                        : `${tool.title} — click to inspect`
+                      isActiveSubstepTool
+                        ? 'Currently active — pick a target above or click Cancel'
+                        : playableAction
+                          ? `Click to use ${tool.title}`
+                          : `${tool.title} — click to inspect`
                     }
                     onClick={() => {
-                      if (playableAction) {
+                      if (isActiveSubstepTool) {
+                        const el = document.querySelector('.substep-box');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      } else if (playableAction) {
                         onPlayAction(playableAction.id);
                       } else {
                         onInspectCard(inspectObj);
@@ -204,7 +219,15 @@ export function TableCardsPanel({ state, onPlayAction, onInspectCard }: TableCar
                   <div className="tool-card-caption">
                     <span className="tool-card-title">{tool.title}</span>
                     <div className="table-card-caption-actions">
-                      {playableAction ? (
+                      {isActiveSubstepTool ? (
+                        <button
+                          type="button"
+                          className="card-play-btn active-cancel-btn"
+                          onClick={onCancelSubstep}
+                        >
+                          ✕ Cancel
+                        </button>
+                      ) : playableAction ? (
                         <button
                           type="button"
                           className="card-play-btn"
