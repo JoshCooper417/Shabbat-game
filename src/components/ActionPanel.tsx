@@ -129,7 +129,7 @@ export function ActionPanel({
 
       {coachEnabled && <CoachBanner state={state} legalMoves={legalMoves} />}
 
-      {state.lastActionNote && state.phase !== 'SUBSTEP' && (
+      {state.lastActionNote && (state.phase === 'TURN' || state.phase === 'EVENT_READY') && (
         <div className="action-note-banner" data-testid="action-note-banner">{state.lastActionNote}</div>
       )}
 

@@ -267,4 +267,156 @@ test.describe('02 · All 3 Household Tools, Substeps & Mobile Viewport Ergonomic
     await expect(page.getByTestId('room-slot-3')).toHaveAttribute('data-sightline', 'false');
     await assertGameInvariants(page, tracker);
   });
+
+  test('Blind-playtest regressions: fixed mobile dock & auto-scroll, ? States popover bounds/dismiss, crowded figurines, unclipped errand destination, Next/Later tags, and Coach non-redundancy', async ({
+    page,
+  }, testInfo) => {
+    const tracker = attachHealthMonitors(page);
+    const isMobile = testInfo.project.name === 'mobile';
+    await page.goto('/?seed=25');
+
+    // 1. Mobile Start Screen CTA is near/above the fold (< 860px, down from 1477px)
+    const startBtn = page.getByTestId('start-game-btn');
+    await expect(startBtn).toBeVisible();
+    if (isMobile) {
+      const startBox = await startBtn.boundingBox();
+      expect(startBox).not.toBeNull();
+      expect(startBox!.y).toBeLessThan(820);
+    }
+
+    await startBtn.click();
+
+    // Load scenario with 3 Helpers in Room 0 (Kitchen), Abba carrying an Errand -> Table,
+    // plus an Upstairs Errand pickable in Room 7 & Room 8 (for Coach non-redundancy check on Mekimi/Abba)
+    const kitchenErrand = CHORE_DECK.find((c) => c.type === 'ERRAND' && c.zone === 'KITCHEN')!;
+    const tableDestErrand = CHORE_DECK.find(
+      (c) => c.type === 'ERRAND' && c.endZone === 'TABLE' && c.id !== kitchenErrand.id,
+    )!;
+    const fillers = CHORE_DECK.filter(
+      (c) => c.id !== kitchenErrand.id && c.id !== tableDestErrand.id && c.zone !== 'KITCHEN',
+    );
+
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: [
+          { zone: 'KITCHEN', state: 'CLEAR' },
+          { zone: 'KITCHEN', state: 'CLEAR' },
+          { zone: 'DOWNSTAIRS', state: 'CLEAR' },
+          { zone: 'TABLE', state: 'CLEAR' },
+          { zone: 'DOWNSTAIRS', state: 'BLOCKED' },
+          { zone: 'DOWNSTAIRS', state: 'CLEAR' },
+          { zone: 'TABLE', state: 'CLEAR' },
+          { zone: 'UPSTAIRS', state: 'CLEAR' },
+          { zone: 'UPSTAIRS', state: 'CLEAR' },
+        ],
+        choreRowIds: [kitchenErrand.id, fillers[0].id, fillers[1].id, fillers[2].id],
+        choreDeckIds: [fillers[3].id],
+        activeHelperId: 'ABBA',
+        turnInRound: 1,
+        actionsRemaining: 2,
+        helpers: {
+          ABBA: { slotIndex: 0, carriedIds: [tableDestErrand.id] },
+          NAEL: { slotIndex: 0, carriedIds: [] },
+          MOMMY: { slotIndex: 0, carriedIds: [] },
+          MEKIMI: { slotIndex: 8, carriedIds: [] },
+        },
+        eventDeckSpec: [{ category: 'TOOL', kind: 'SNACK_SUMMONS' }],
+      }),
+    );
+
+    // 2. ? States popover stays 100% inside viewport AND closes via Escape, outside click, and ✕ button
+    const statesToggle = page.getByTestId('room-states-toggle');
+    await statesToggle.click();
+    const popover = page.getByTestId('room-states-popover');
+    await expect(popover).toBeVisible();
+
+    const popBounds = await popover.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, vw: window.innerWidth };
+    });
+    expect(popBounds.left).toBeGreaterThanOrEqual(0);
+    expect(popBounds.right).toBeLessThanOrEqual(popBounds.vw + 1);
+
+    // Dismiss with Escape
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+
+    // Re-open and dismiss by clicking outside
+    await statesToggle.click();
+    await expect(popover).toBeVisible();
+    await page.locator('.playmat-title').click();
+    await expect(popover).toHaveCount(0);
+
+    // Re-open and dismiss with explicit ✕ button
+    await statesToggle.click();
+    await expect(popover).toBeVisible();
+    await page.getByTestId('room-states-close').click();
+    await expect(popover).toHaveCount(0);
+
+    // 3. Mobile 3-Helper crowded room: figurines NEVER overlap top Zone pill!
+    if (isMobile) {
+      const overlapCheck = await page.evaluate(() => {
+        const slot = document.querySelector('[data-testid="room-slot-0"]')!;
+        const pill = slot.querySelector('.zone-pill')!.getBoundingClientRect();
+        const figs = Array.from(slot.querySelectorAll('.figurine-piece')).map((el) =>
+          el.getBoundingClientRect(),
+        );
+        return { pillBottom: pill.bottom, minFigTop: Math.min(...figs.map((f) => f.top)) };
+      });
+      expect(overlapCheck.minFigTop).toBeGreaterThanOrEqual(overlapCheck.pillBottom - 2);
+    }
+
+    // 4. Carried Errand pill destination ("→ Table") is ALWAYS 100% visible (not clipped behind ellipsis!)
+    const destSpan = page.getByTestId(`carried-errand-dest-ABBA-${tableDestErrand.id}`);
+    await expect(destSpan).toBeVisible();
+    await expect(destSpan).toContainText('→ Table');
+    const destFit = await destSpan.evaluate((el) => {
+      const dr = el.getBoundingClientRect();
+      const pr = el.parentElement!.getBoundingClientRect();
+      return { destWidth: dr.width, destRight: dr.right, pillRight: pr.right };
+    });
+    expect(destFit.destWidth).toBeGreaterThan(24);
+    expect(destFit.destRight).toBeLessThanOrEqual(destFit.pillRight + 2);
+
+    // 5. Turn-order badges: only immediate next helper (Nael) shows "Next"; Mommy & Mekimi show "Later"
+    await expect(page.getByTestId('helper-seat-NAEL').locator('.seat-status-tag')).toHaveText('Next');
+    await expect(page.getByTestId('helper-seat-MOMMY').locator('.seat-status-tag')).toHaveText('Later');
+    await expect(page.getByTestId('helper-seat-MEKIMI').locator('.seat-status-tag')).toHaveText('Later');
+
+    // 6. CoachBanner does NOT suggest walking from Kitchen slot 0 -> Kitchen slot 1 for the SAME Kitchen errand!
+    const coachTips = await page.locator('.coach-tips-list li').allTextContents();
+    expect(coachTips.some((t) => t.startsWith('Right here:') && t.includes(kitchenErrand.title))).toBe(true);
+    expect(coachTips.some((t) => t.startsWith('Move →') && t.includes(kitchenErrand.title))).toBe(false);
+
+    // 7. Mobile sticky bottom dock is genuinely position: fixed at bottom of viewport & drives Flip -> Next Helper -> scroll to top!
+    if (isMobile) {
+      const dock = page.getByTestId('mobile-turn-dock');
+      await expect(dock).toBeVisible();
+      const dockMetrics = await dock.evaluate((el) => {
+        const s = window.getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return { position: s.position, bottom: r.bottom, top: r.top, vh: window.innerHeight };
+      });
+      expect(dockMetrics.position).toBe('fixed');
+      expect(dockMetrics.bottom).toBeLessThanOrEqual(dockMetrics.vh + 2);
+      expect(dockMetrics.top).toBeGreaterThanOrEqual(dockMetrics.vh - 96);
+
+      // End actions early -> Flip Event from fixed bottom dock -> stale action-note-banner hides during Event Reveal
+      await page.getByTestId('end-actions-btn').click();
+      await expect(page.getByTestId('mobile-dock-flip-btn')).toBeVisible();
+      await page.getByTestId('mobile-dock-flip-btn').click();
+      await expect(page.getByTestId('event-reveal-box')).toBeVisible();
+      await expect(page.getByTestId('action-note-banner')).toHaveCount(0);
+
+      // Advance to Nael via fixed bottom dock -> smoothly scrolls back to top (3x3 House in view!)
+      await page.getByTestId('mobile-dock-advance-btn').click();
+      await expect.poll(async () => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(12);
+      const s = await getState(page);
+      expect(s.activeHelperId).toBe('NAEL');
+    }
+
+    await assertGameInvariants(page, tracker);
+  });
 });
+

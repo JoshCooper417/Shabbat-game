@@ -152,6 +152,7 @@ export function StartScreen({
                 <button
                   type="button"
                   className="showcase-card-btn"
+                  aria-label={`Inspect ${h.name} Helper Card`}
                   onClick={() =>
                     onInspectCard({
                       title: `${h.name} — Helper Power Card`,

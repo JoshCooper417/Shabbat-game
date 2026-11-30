@@ -74,7 +74,9 @@ export function MissionRowZone({
 
       {state.choreRow.length === 0 ? (
         <div className="living-empty-msg">
-          Mission Row empty — deliver remaining carried Errands to win!
+          {state.phase === 'WON'
+            ? 'Shabbat Shalom — all Missions complete!'
+            : 'Mission Row empty — deliver remaining carried Errands to win!'}
         </div>
       ) : (
         <div className="living-mission-grid">

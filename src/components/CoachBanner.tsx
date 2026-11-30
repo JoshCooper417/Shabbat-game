@@ -46,6 +46,7 @@ export function CoachBanner({ state, legalMoves }: CoachBannerProps) {
           a.type === 'TIDY_BLOCKED' ||
           a.type === 'PICK_UP_ERRAND',
       );
+      const immediateIds = new Set(immediateWins.map((a) => a.id));
       if (immediateWins.length > 0) {
         tips.push(`Right here: ${immediateWins[0].label}`);
       }
@@ -67,10 +68,11 @@ export function CoachBanner({ state, legalMoves }: CoachBannerProps) {
           const simEval = getActionEvaluation(simulated);
           const hit = simEval.legal.find(
             (a) =>
-              a.type === 'DELIVER_ERRAND' ||
-              a.type === 'TEAM_CHORE' ||
-              a.type === 'TIDY_BLOCKED' ||
-              a.type === 'PICK_UP_ERRAND',
+              !immediateIds.has(a.id) &&
+              (a.type === 'DELIVER_ERRAND' ||
+                a.type === 'TEAM_CHORE' ||
+                a.type === 'TIDY_BLOCKED' ||
+                a.type === 'PICK_UP_ERRAND'),
           );
           if (hit) {
             const roomName = state.rooms[move.targetSlot].card.name;

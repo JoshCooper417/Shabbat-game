@@ -70,10 +70,10 @@ img {
     radial-gradient(ellipse at 25% 0%, rgba(255, 244, 214, 0.22), transparent 55%),
     radial-gradient(ellipse at 50% 100%, rgba(56, 30, 8, 0.28), transparent 65%),
     var(--table-wood-url);
-  background-size: cover, cover, cover;
-  background-position: center, center, center;
-  background-repeat: no-repeat, no-repeat, no-repeat;
-  background-attachment: scroll, scroll, fixed;
+  background-size: cover, cover, 100% auto;
+  background-position: center top, center bottom, center top;
+  background-repeat: no-repeat, no-repeat, repeat-y;
+  background-attachment: scroll, scroll, scroll;
 }
 
 /* ============================================================================
@@ -947,7 +947,7 @@ img {
   position: absolute;
   top: 6px;
   left: 6px;
-  z-index: 3;
+  z-index: 15;
   background: rgba(27, 49, 107, 0.94);
   color: #fff;
   font-size: 0.67rem;
@@ -1493,7 +1493,8 @@ img {
   color: var(--teal);
 }
 
-.seat-status-tag.resting {
+.seat-status-tag.resting,
+.seat-status-tag.later {
   background: var(--bg-subtle);
   color: var(--ink-muted);
 }
@@ -2634,7 +2635,7 @@ img {
   position: absolute;
   top: 6px;
   right: 6px;
-  z-index: 4;
+  z-index: 15;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2932,7 +2933,7 @@ img {
   font-family: inherit;
   font-size: 0.84rem;
   font-weight: 600;
-  padding: 7px 10px;
+  padding: 7px 28px 7px 10px;
   border-radius: 8px;
   border: 1.5px solid var(--border-strong);
   background: #fff;
@@ -3433,9 +3434,10 @@ img {
   margin-left: 4px;
 }
 
-/* Red Blocked Room: keep "ROOM BLOCKED" & rule text clear of 2-4 standing figurines */
+/* Red Blocked Room: keep full card warning text unclipped inside the red frame */
 .room-blocked-cover .room-art-img {
-  object-position: center 30%;
+  object-fit: contain;
+  object-position: center center;
 }
 
 .room-tile.blocked .figurines-stage {
@@ -3757,8 +3759,7 @@ img {
   display: inline-block;
 }
 
-.room-states-help summary {
-  list-style: none;
+.room-states-trigger {
   cursor: pointer;
   font-size: 0.72rem;
   font-weight: 800;
@@ -3771,11 +3772,7 @@ img {
   white-space: nowrap;
 }
 
-.room-states-help summary::-webkit-details-marker {
-  display: none;
-}
-
-.room-states-help[open] summary {
+.room-states-help.open .room-states-trigger {
   background: var(--bg-navy);
   color: #fff;
   border-color: var(--bg-navy);
@@ -3785,7 +3782,7 @@ img {
   position: absolute;
   left: 0;
   top: calc(100% + 6px);
-  z-index: 40;
+  z-index: 70;
   width: min(360px, 84vw);
   background: #fffdf8;
   border: 2px solid var(--bg-navy);
@@ -3795,6 +3792,37 @@ img {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.rs-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 2px;
+  font-size: 0.78rem;
+  color: var(--bg-navy);
+}
+
+.rs-close-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: #f2ead9;
+  color: var(--bg-navy);
+  font-size: 0.76rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.rs-close-btn:hover {
+  background: var(--bg-navy);
+  color: #fff;
+  border-color: var(--bg-navy);
 }
 
 .rs-row {
@@ -3833,7 +3861,7 @@ img {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 1;
+  z-index: 0;
   background:
     radial-gradient(ellipse 85% 60% at 50% 18%, rgba(255, 166, 48, calc(var(--sunset-warmth, 0.08) * 0.28)), transparent 70%),
     radial-gradient(ellipse 110% 95% at 50% 45%, transparent 45%, rgba(11, 18, 48, calc(var(--sunset-dark, 0) * 0.72)) 100%);
@@ -3849,11 +3877,8 @@ img {
   50% { opacity: 1; }
 }
 
-.app-shell > header,
-.app-shell > main,
-.app-shell > .mobile-turn-dock {
+.app-shell > main {
   position: relative;
-  z-index: 2;
 }
 
 /* Named CSS Grid Areas: Mobile Table-in-Hand -> Desktop Booklet Page 5 */
@@ -4084,16 +4109,19 @@ img {
 .living-card-face-btn {
   display: block;
   width: 100%;
+  aspect-ratio: 5 / 7;
   padding: 0;
   border: none;
-  background: transparent;
+  background: rgba(255, 250, 238, 0.22);
   position: relative;
   border-radius: 9px;
+  overflow: hidden;
 }
 
 .living-card-face-btn img {
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
   border-radius: 8px;
   border: 1.5px solid rgba(255, 255, 255, 0.72);
   box-shadow: 0 5px 12px rgba(15, 8, 2, 0.38);
@@ -4402,18 +4430,33 @@ img {
 }
 
 .tucked-errand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   background: #fde68a;
   color: #451a03;
   border: 1.5px solid #fff;
   border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 0.66rem;
+  padding: 2px 7px;
+  font-size: 0.65rem;
   font-weight: 800;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
   max-width: 100%;
   overflow: hidden;
+  white-space: nowrap;
+}
+
+.tucked-errand-title {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tucked-errand-dest {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-weight: 900;
 }
 
 .tucked-errand-pill.deliverable {
@@ -4475,6 +4518,16 @@ img {
   .mobile-only { display: inline-flex; }
   .desktop-only { display: none !important; }
 
+  .room-states-popover {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    top: 64px;
+    width: auto;
+    max-width: calc(100vw - 20px);
+    z-index: 70;
+  }
+
   .living-table-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
@@ -4485,7 +4538,7 @@ img {
       'actions'
       'toolbox'
       'helpers';
-    padding: 6px 6px 74px;
+    padding: 6px 6px 76px;
     gap: 7px;
   }
 
@@ -4561,11 +4614,11 @@ img {
   }
 
   .living-card-zoom-btn {
-    width: 17px;
-    height: 17px;
+    width: 24px;
+    height: 24px;
     top: 2px;
     right: 2px;
-    font-size: 0.5rem;
+    font-size: 0.6rem;
   }
 
   /* Compact Hero 3x3 Cooper House so Clock + 4 Missions + House fit on ONE phone screen! */
@@ -4595,10 +4648,58 @@ img {
     border-radius: 9px;
   }
 
+  .linen-playmat .room-top-bar {
+    padding: 3px 4px;
+    gap: 3px;
+  }
+
+  .linen-playmat .zone-pill {
+    font-size: 0.56rem;
+    padding: 1.5px 5px;
+    max-width: calc(100% - 26px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .linen-playmat .room-inspect-btn {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0 3px;
+    font-size: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
   .linen-playmat .room-art-box,
   .linen-playmat .room-blocked-cover {
     aspect-ratio: auto;
     height: 68px;
+  }
+
+  .linen-playmat .figurines-stage {
+    bottom: 4px;
+    left: 2px;
+    right: 2px;
+    gap: 2px;
+  }
+
+  .linen-playmat .figurines-stage.solo {
+    justify-content: center;
+    padding-right: 0;
+  }
+
+  .linen-playmat .figurines-stage.duo {
+    justify-content: space-between;
+    gap: 2px;
+    padding: 0 3px;
+  }
+
+  .linen-playmat .figurines-stage.duo .figurine-plate {
+    font-size: 0.46rem;
+    padding: 0.5px 3px;
+    border-width: 1.2px;
   }
 
   .linen-playmat .figurine-sprite {
@@ -4609,13 +4710,65 @@ img {
     height: 36px;
   }
 
+  .linen-playmat .room-tile.blocked .figurine-sprite {
+    height: 40px;
+  }
+
+  .linen-playmat .room-tile.blocked .figurine-piece.is-mekimi .figurine-sprite {
+    height: 32px;
+  }
+
   .linen-playmat .figurine-plate {
-    font-size: 0.56rem;
-    padding: 0.5px 5px;
+    font-size: 0.52rem;
+    padding: 0.5px 4px;
+    bottom: -7px;
+  }
+
+  .linen-playmat .figurine-errand-pip {
+    font-size: 0.48rem;
+    padding: 0.5px 3px;
+  }
+
+  /* Keep 3-4 crowded Helpers neatly inside the lower room photo — never overlapping Zone pills! */
+  .linen-playmat .figurines-stage.crowd {
+    justify-content: space-evenly;
+    gap: 0;
+    padding: 0 2px;
+  }
+
+  .linen-playmat .figurines-stage.crowd .figurine-piece {
+    margin: 0 -2px;
+    transform: none !important;
+  }
+
+  .linen-playmat .figurines-stage.crowd .figurine-sprite {
+    height: 34px;
+  }
+
+  .linen-playmat .figurines-stage.crowd .figurine-piece.is-mekimi .figurine-sprite {
+    height: 28px;
+  }
+
+  .linen-playmat .figurines-stage.crowd .figurine-token-socket {
+    width: 24px;
+    height: 8px;
+  }
+
+  .linen-playmat .figurines-stage.crowd .figurine-plate {
+    top: auto !important;
+    bottom: -7px !important;
+    font-size: 0.44rem;
+    padding: 0.5px 2.5px;
+    border-width: 1.2px;
+  }
+
+  .linen-playmat .figurines-stage.crowd .figurine-piece.is-active .figurine-sprite-wrap {
+    transform: translateY(-2px) scale(1.03);
+    animation: none;
   }
 
   .linen-playmat .room-footer {
-    padding: 3px 3px 1px;
+    padding: 4px 3px 1px;
   }
 
   .linen-playmat .room-name {
@@ -4676,6 +4829,148 @@ img {
     font-size: 0.58rem;
   }
 }
+
+@media (max-width: 767px) {
+  .topbar-mobile-quick .nav-btn {
+    min-width: 34px;
+    min-height: 32px;
+    padding: 4px 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Compact Mobile Start Screen so Start Game CTA sits right near/above the fold! */
+  .start-screen {
+    padding: 10px 10px 36px;
+    gap: 16px;
+  }
+
+  .start-hero {
+    padding: 14px 12px;
+    gap: 12px;
+    outline-offset: -5px;
+  }
+
+  .start-cover-frame {
+    max-width: 100%;
+    width: 100%;
+    padding: 8px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+
+  .start-cover-img-wrap {
+    max-height: 146px;
+    border-radius: 10px;
+  }
+
+  .start-cover-img {
+    height: 146px;
+    object-fit: cover;
+    object-position: center 46%;
+  }
+
+  .start-config {
+    gap: 10px;
+  }
+
+  .start-heading {
+    font-size: 1.55rem;
+  }
+
+  .start-lead {
+    font-size: 0.83rem;
+    line-height: 1.42;
+  }
+
+  .newcomer-strip {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+
+  .newcomer-item {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 0.72rem;
+    line-height: 1.3;
+  }
+
+  .newcomer-num {
+    flex-shrink: 0;
+  }
+
+  .diff-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .diff-card {
+    padding: 8px 6px;
+    gap: 2px;
+    border-radius: 10px;
+  }
+
+  .diff-name {
+    font-size: 0.82rem;
+  }
+
+  .diff-tagline {
+    font-size: 0.65rem;
+    line-height: 1.2;
+  }
+
+  .diff-meta {
+    font-size: 0.62rem;
+    line-height: 1.22;
+    margin-top: 2px;
+  }
+
+  .start-options-row {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .start-cta-row {
+    gap: 7px;
+  }
+
+  .start-config .start-cta-row [data-testid='start-game-btn'] {
+    width: 100%;
+  }
+
+  .start-config .start-cta-row .btn-secondary {
+    flex: 1 1 calc(50% - 4px);
+    padding: 8px 10px;
+    font-size: 0.78rem;
+  }
+
+  /* Crisp Mobile End-Game Modal */
+  .end-stats-grid {
+    gap: 6px;
+  }
+
+  .end-stat-box {
+    padding: 8px 5px;
+  }
+
+  .end-stat-val {
+    font-size: 1.05rem;
+    white-space: nowrap;
+  }
+
+  .end-game-hero .start-cta-row {
+    width: 100%;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .end-game-hero .start-cta-row .btn {
+    width: 100%;
+  }
+}
+
 
 
 

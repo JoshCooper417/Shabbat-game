@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { assetUrl, HELPER_DEFS, ZONE_META } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
 import { getHelpersInSlot } from '../engine/helpers';
@@ -78,6 +79,33 @@ export function BoardGrid({
   onPickSnackHelper,
   onInspectCard,
 }: BoardGridProps) {
+  const [statesOpen, setStatesOpen] = useState(false);
+  const statesRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!statesOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setStatesOpen(false);
+      }
+    };
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (statesRef.current && target && !statesRef.current.contains(target)) {
+        setStatesOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [statesOpen]);
+
   const moveBySlot = new Map(legalMoves.map((m) => [m.targetSlot, m]));
   const sub = state.pendingSubstep;
   const activeSlot = state.helpers[state.activeHelperId].slotIndex;
@@ -97,7 +125,11 @@ export function BoardGrid({
   const activeHelperDef = HELPER_DEFS[state.activeHelperId];
 
   return (
-    <section className="linen-playmat area-board" aria-label="The 3 by 3 House on the Shabbat Table">
+    <section
+      id="house-board-section"
+      className="linen-playmat area-board"
+      aria-label="The 3 by 3 House on the Shabbat Table"
+    >
       <div className="playmat-header">
         <div className="playmat-title-group">
           <h2 className="playmat-title">The 3×3 House</h2>
@@ -109,22 +141,51 @@ export function BoardGrid({
               {activeHelperDef.name} · {state.actionsRemaining}/2
             </span>
           )}
-          <details className="room-states-help">
-            <summary>? States</summary>
-            <div className="room-states-popover">
-              <div className="rs-row rs-clear">
-                <strong>Clear (Upright):</strong> Everything works! Team Chores, Errands, Handoffs, Tools.
+          <div className={`room-states-help ${statesOpen ? 'open' : ''}`} ref={statesRef}>
+            <button
+              type="button"
+              className="room-states-trigger"
+              data-testid="room-states-toggle"
+              aria-expanded={statesOpen}
+              aria-controls="room-states-popover"
+              onClick={() => setStatesOpen((v) => !v)}
+            >
+              ? States
+            </button>
+            {statesOpen && (
+              <div
+                id="room-states-popover"
+                className="room-states-popover"
+                data-testid="room-states-popover"
+                role="dialog"
+                aria-label="Room states guide"
+              >
+                <div className="rs-popover-head">
+                  <strong>Room States Guide</strong>
+                  <button
+                    type="button"
+                    className="rs-close-btn"
+                    data-testid="room-states-close"
+                    aria-label="Close room states guide"
+                    onClick={() => setStatesOpen(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="rs-row rs-clear">
+                  <strong>Clear (Upright):</strong> Everything works! Team Chores, Errands, Handoffs, Tools.
+                </div>
+                <div className="rs-row rs-cluttered">
+                  <strong>Cluttered (Tilted):</strong> Walk in/out, Tidy (1 Helper), Free Handoff, Tools.
+                  <em> Team Chores need Nael; Errands need Mommy.</em>
+                </div>
+                <div className="rs-row rs-blocked">
+                  <strong>Red Blocked:</strong> Walk in/out, Free Handoff, Tools. No Team Chores or Errands!
+                  <em> Fix with 2+ Helpers together (or Abba alone).</em>
+                </div>
               </div>
-              <div className="rs-row rs-cluttered">
-                <strong>Cluttered (Tilted):</strong> Walk in/out, Tidy (1 Helper), Free Handoff, Tools.
-                <em> Team Chores need Nael; Errands need Mommy.</em>
-              </div>
-              <div className="rs-row rs-blocked">
-                <strong>Red Blocked:</strong> Walk in/out, Free Handoff, Tools. No Team Chores or Errands!
-                <em> Fix with 2+ Helpers together (or Abba alone).</em>
-              </div>
-            </div>
-          </details>
+            )}
+          </div>
         </div>
         <span className="playmat-prompt">{getBoardPrompt(state)}</span>
       </div>

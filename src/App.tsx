@@ -170,12 +170,33 @@ export default function App() {
 
   const handleFlipEvent = () => {
     if (!gameState) return;
-    transition(applyEventFlip(gameState));
+    const next = applyEventFlip(gameState);
+    transition(next);
+    if (window.innerWidth < 1060 && next.phase === 'EVENT_RESOLVED') {
+      window.setTimeout(() => {
+        window.requestAnimationFrame(() => {
+          const reveal = document.querySelector('[data-testid="event-reveal-box"]');
+          if (!reveal) return;
+          const rect = reveal.getBoundingClientRect();
+          const inView = rect.top >= 56 && rect.bottom <= window.innerHeight - 64;
+          if (!inView) {
+            const targetY = Math.max(0, window.scrollY + rect.top - 72);
+            window.scrollTo({ top: targetY, behavior: 'auto' });
+          }
+        });
+      }, 25);
+    }
   };
 
   const handleAdvanceTurn = () => {
     if (!gameState) return;
-    transition(applyAdvanceTurn(gameState));
+    const next = applyAdvanceTurn(gameState);
+    transition(next);
+    if (window.innerWidth < 1060 && next.phase !== 'WON' && next.phase !== 'LOST') {
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      });
+    }
   };
 
   const openBooklet = (page = 1) => {
@@ -239,9 +260,17 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [substepKey]);
 
+  const scrollToBoard = () => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+  };
+
   const scrollToActions = () => {
     const el = document.querySelector('.substep-box') ?? document.getElementById('turn-actions-panel');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const targetY = Math.max(0, window.scrollY + rect.top - 64);
+      window.scrollTo({ top: targetY, behavior: 'smooth' });
+    }
   };
 
   const cfg = gameState ? DIFFICULTY_CONFIGS[gameState.difficulty] : null;
@@ -492,12 +521,18 @@ export default function App() {
 
       {/* Sticky Mobile-First Bottom Turn Dock (visible on screens < 1060px during active play) */}
       {gameState && activeHelperDef && gameState.phase !== 'WON' && gameState.phase !== 'LOST' && (
-        <div className="mobile-turn-dock" role="region" aria-label="Quick Turn Controls">
+        <div
+          className="mobile-turn-dock"
+          data-testid="mobile-turn-dock"
+          role="region"
+          aria-label="Quick Turn Controls"
+        >
           <button
             type="button"
             className="mobile-dock-helper"
-            onClick={scrollToActions}
-            aria-label={`Jump to ${activeHelperDef.name}'s turn actions`}
+            data-testid="mobile-dock-board-btn"
+            onClick={scrollToBoard}
+            aria-label="Jump to top of Shabbat table and 3 by 3 House"
           >
             <img
               src={assetUrl(activeHelperDef.avatarImage)}
@@ -525,14 +560,16 @@ export default function App() {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
+                  data-testid="mobile-dock-actions-btn"
                   onClick={scrollToActions}
                 >
-                  Actions ↓
+                  Actions
                 </button>
                 {gameState.actionsRemaining === 0 && (
                   <button
                     type="button"
                     className="btn btn-gold btn-sm"
+                    data-testid="mobile-dock-end-actions-btn"
                     onClick={handleEndActions}
                   >
                     Flip Event →
@@ -540,15 +577,43 @@ export default function App() {
                 )}
               </>
             )}
-            {gameState.phase === 'SUBSTEP' && (
-              <button type="button" className="btn btn-gold btn-sm" onClick={scrollToActions}>
-                {gameState.pendingSubstep?.kind === 'SNACK_SUMMONS_PICK'
-                  ? 'Pick Teammate ↑'
-                  : 'Confirm Rooms ↑'}
+            {gameState.phase === 'SUBSTEP' && gameState.pendingSubstep?.kind === 'ICE_COFFEE_PICK' && (
+              <button
+                type="button"
+                className={`btn btn-sm ${
+                  gameState.pendingSubstep.selectedSlots.length > 0 ? 'btn-gold' : 'btn-secondary'
+                }`}
+                data-testid="mobile-dock-substep-btn"
+                onClick={() => {
+                  if (gameState.pendingSubstep?.kind === 'ICE_COFFEE_PICK' && gameState.pendingSubstep.selectedSlots.length > 0) {
+                    handleSubstepChoice({ type: 'CONFIRM_ICE_COFFEE' });
+                  } else {
+                    scrollToBoard();
+                  }
+                }}
+              >
+                {gameState.pendingSubstep.selectedSlots.length > 0
+                  ? `Clear Selected (${gameState.pendingSubstep.selectedSlots.length})`
+                  : 'Tap 1–2 Cluttered'}
+              </button>
+            )}
+            {gameState.phase === 'SUBSTEP' && gameState.pendingSubstep?.kind === 'SNACK_SUMMONS_PICK' && (
+              <button
+                type="button"
+                className="btn btn-gold btn-sm"
+                data-testid="mobile-dock-substep-btn"
+                onClick={scrollToActions}
+              >
+                Pick Teammate
               </button>
             )}
             {gameState.phase === 'EVENT_READY' && (
-              <button type="button" className="btn btn-gold btn-sm" onClick={handleFlipEvent}>
+              <button
+                type="button"
+                className="btn btn-gold btn-sm"
+                data-testid="mobile-dock-flip-btn"
+                onClick={handleFlipEvent}
+              >
                 Flip 1 Event
               </button>
             )}
@@ -556,6 +621,7 @@ export default function App() {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
+                data-testid="mobile-dock-advance-btn"
                 onClick={handleAdvanceTurn}
               >
                 {gameState.turnInRound === 4

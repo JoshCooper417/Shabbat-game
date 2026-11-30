@@ -52,6 +52,7 @@ export function FigureBar({
             state.activeHelperId === id && state.phase !== 'WON' && state.phase !== 'LOST';
           const isSummonTarget = snackEligible.includes(id);
           const wentThisRound = idx + 1 < state.turnInRound;
+          const isUpNext = !isActive && !wentThisRound && idx === state.turnInRound;
 
           return (
             <div
@@ -119,8 +120,12 @@ export function FigureBar({
                           }
                         }}
                       >
-                        <span>
-                          📦 {errand.title} → {endShort}
+                        <span className="tucked-errand-title">📦 {errand.title}</span>
+                        <span
+                          className="tucked-errand-dest"
+                          data-testid={`carried-errand-dest-${id}-${errand.id}`}
+                        >
+                          → {endShort}
                           {deliverAct ? ' ▶' : ''}
                         </span>
                       </button>
@@ -154,14 +159,22 @@ export function FigureBar({
                     </span>
                     <span
                       className={`seat-status-tag ${
-                        isActive ? 'active' : wentThisRound ? 'resting' : 'ready'
+                        isActive
+                          ? 'active'
+                          : wentThisRound
+                            ? 'resting'
+                            : isUpNext
+                              ? 'ready'
+                              : 'later'
                       }`}
                     >
                       {isActive
                         ? `${state.actionsRemaining}★`
                         : wentThisRound
                           ? 'Done'
-                          : 'Next'}
+                          : isUpNext
+                            ? 'Next'
+                            : 'Later'}
                     </span>
                   </div>
                   <div className="living-helper-loc">

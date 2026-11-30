@@ -38,13 +38,17 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
           <span className="clock-strip-title">Shabbat Clock</span>
         </div>
         <span className={`clock-strip-sub ${isFinalRound ? 'urgent' : ''}`}>
-          {isFinalRound
-            ? shieldCount > 0
-              ? `FINAL ROUND (+${shieldCount} shielded by Cousin Aviel!)`
-              : 'FINAL ROUND — Next flip is Shabbat Begins!'
-            : `${safeFlipsLeft} safe flip${safeFlipsLeft === 1 ? '' : 's'} left${
-                shieldCount > 0 ? ` (+${shieldCount} shielded)` : ''
-              }`}
+          {state.phase === 'LOST'
+            ? 'Shabbat Begins! — Candles are lit'
+            : state.phase === 'WON'
+              ? 'Shabbat Shalom — Finished in time!'
+              : isFinalRound
+                ? shieldCount > 0
+                  ? `FINAL ROUND (+${shieldCount} shielded by Cousin Aviel!)`
+                  : 'FINAL ROUND — Next flip is Shabbat Begins!'
+                : `${safeFlipsLeft} safe flip${safeFlipsLeft === 1 ? '' : 's'} left${
+                    shieldCount > 0 ? ` (+${shieldCount} shielded)` : ''
+                  }`}
         </span>
       </div>
 
