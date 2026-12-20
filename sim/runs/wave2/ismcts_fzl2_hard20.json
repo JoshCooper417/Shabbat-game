@@ -1,0 +1,168 @@
+{
+  "ruleset": "forecast_zone_lockout_v2",
+  "transcript_comparisons": [],
+  "divergences_llm_beat_smart": [],
+  "ismcts_audit": {
+    "difficulty": "HARD",
+    "seeds": 20,
+    "elapsed_sec": 439.75,
+    "smart_wr": 0.25,
+    "ismcts_wr": 0.75,
+    "gap_pp": 50.0,
+    "within_6pp": false,
+    "smart_summary": {
+      "games": 20,
+      "wins": 5,
+      "losses": 15,
+      "win_rate": 0.25,
+      "nail_biter_rate": 0.45,
+      "early_wipe_rate": 0.0,
+      "hopeless_loss_rate": 0.3,
+      "blowout_win_rate": 0.0,
+      "avg_rounds": 6.6,
+      "avg_turns": 26.15,
+      "avg_missions_done": 12.45,
+      "avg_missions_left_on_loss": 3.4,
+      "avg_spare_rounds_on_win": 0.4,
+      "avg_reshuffles": 0.9,
+      "loss_causes": {
+        "CLOCK_EOR": 15
+      },
+      "helper_equity": {
+        "abba_solo_cleanups_per_game": 1.3,
+        "abba_clutter_guards_per_game": 2.05,
+        "nael_learning_towers_per_game": 1.2,
+        "mommy_free_errands_per_game": 4.65,
+        "mommy_cluttered_errands_per_game": 1.55,
+        "mekimi_turbo_crawls_per_game": 3.7
+      },
+      "tool_usage": {
+        "ice_coffee_per_game": 2.0,
+        "snack_summons_per_game": 2.0,
+        "aviel_per_game": 1.7
+      },
+      "seed_fairness": {
+        "quartile_wrs": [
+          0.2,
+          0.2,
+          0.2,
+          0.4
+        ],
+        "quartile_wr_spread": 0.2
+      }
+    },
+    "ismcts_summary": {
+      "games": 20,
+      "wins": 15,
+      "losses": 5,
+      "win_rate": 0.75,
+      "nail_biter_rate": 0.5,
+      "early_wipe_rate": 0.0,
+      "hopeless_loss_rate": 0.05,
+      "blowout_win_rate": 0.0,
+      "avg_rounds": 6.3,
+      "avg_turns": 24.75,
+      "avg_missions_done": 14.45,
+      "avg_missions_left_on_loss": 2.2,
+      "avg_spare_rounds_on_win": 0.53,
+      "avg_reshuffles": 0.75,
+      "loss_causes": {
+        "CLOCK_EOR": 5
+      },
+      "helper_equity": {
+        "abba_solo_cleanups_per_game": 0.65,
+        "abba_clutter_guards_per_game": 2.85,
+        "nael_learning_towers_per_game": 1.7,
+        "mommy_free_errands_per_game": 5.25,
+        "mommy_cluttered_errands_per_game": 1.75,
+        "mekimi_turbo_crawls_per_game": 2.9
+      },
+      "tool_usage": {
+        "ice_coffee_per_game": 1.85,
+        "snack_summons_per_game": 1.7,
+        "aviel_per_game": 1.7
+      },
+      "seed_fairness": {
+        "quartile_wrs": [
+          0.6,
+          0.8,
+          1.0,
+          0.6
+        ],
+        "quartile_wr_spread": 0.4
+      }
+    },
+    "disagreements": [
+      {
+        "seed": 3,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 8,
+        "ismcts_rounds": 8
+      },
+      {
+        "seed": 4,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 7,
+        "ismcts_rounds": 7
+      },
+      {
+        "seed": 7,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 6,
+        "ismcts_rounds": 5
+      },
+      {
+        "seed": 11,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 8,
+        "ismcts_rounds": 7
+      },
+      {
+        "seed": 12,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 6,
+        "ismcts_rounds": 6
+      },
+      {
+        "seed": 14,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 7,
+        "ismcts_rounds": 7
+      },
+      {
+        "seed": 15,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 7,
+        "ismcts_rounds": 6
+      },
+      {
+        "seed": 16,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 7,
+        "ismcts_rounds": 6
+      },
+      {
+        "seed": 19,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 6,
+        "ismcts_rounds": 6
+      },
+      {
+        "seed": 20,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 6,
+        "ismcts_rounds": 6
+      }
+    ]
+  }
+}

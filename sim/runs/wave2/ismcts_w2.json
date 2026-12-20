@@ -1,0 +1,1029 @@
+{
+  "wave": 2,
+  "workers": 4,
+  "candidates": {
+    "forecast_balagan_tax": {
+      "ruleset": {
+        "name": "forecast_balagan_tax",
+        "difficulty": "STANDARD",
+        "summary_bullets": [
+          "Friday Forecast: Keep the top card of the Event Deck face-up so the whole family can see what's coming next.",
+          "Balagan Sunset Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "total_chores": 13,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": 3,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": true,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "difficulty": "STANDARD",
+      "seeds": 30,
+      "elapsed_sec": 425.88,
+      "smart_wr": 0.6667,
+      "ismcts_wr": 1.0,
+      "gap_pp": 33.33,
+      "signed_gap_pp": 33.33,
+      "within_6pp": false,
+      "exact_outcome_match": 20,
+      "exact_outcome_match_rate": 0.6667,
+      "smart_summary": {
+        "games": 30,
+        "wins": 20,
+        "losses": 10,
+        "win_rate": 0.6667,
+        "nail_biter_rate": 0.5,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0667,
+        "blowout_win_rate": 0.1667,
+        "avg_rounds": 5.63,
+        "avg_turns": 21.87,
+        "avg_missions_done": 12.3,
+        "avg_missions_left_on_loss": 2.1,
+        "avg_spare_rounds_on_win": 0.85,
+        "avg_reshuffles": 0.33,
+        "loss_causes": {
+          "CLOCK_EOR": 3,
+          "BLOCKED_TAX": 6,
+          "TIME_FLIES": 1
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.87,
+          "abba_clutter_guards_per_game": 2.33,
+          "nael_learning_towers_per_game": 1.8,
+          "mommy_free_errands_per_game": 4.7,
+          "mommy_cluttered_errands_per_game": 1.5,
+          "mekimi_turbo_crawls_per_game": 3.27
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.8,
+          "snack_summons_per_game": 1.4,
+          "aviel_per_game": 1.57
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.4286,
+            0.7143,
+            0.5714,
+            0.8889
+          ],
+          "quartile_wr_spread": 0.4603
+        }
+      },
+      "ismcts_summary": {
+        "games": 30,
+        "wins": 30,
+        "losses": 0,
+        "win_rate": 1.0,
+        "nail_biter_rate": 0.3333,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.1667,
+        "avg_rounds": 5.8,
+        "avg_turns": 22.5,
+        "avg_missions_done": 13.0,
+        "avg_missions_left_on_loss": 0.0,
+        "avg_spare_rounds_on_win": 0.87,
+        "avg_reshuffles": 0.3,
+        "loss_causes": {},
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.83,
+          "abba_clutter_guards_per_game": 2.6,
+          "nael_learning_towers_per_game": 1.9,
+          "mommy_free_errands_per_game": 5.03,
+          "mommy_cluttered_errands_per_game": 1.47,
+          "mekimi_turbo_crawls_per_game": 2.93
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.8,
+          "snack_summons_per_game": 1.17,
+          "aviel_per_game": 1.63
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "quartile_wr_spread": 0.0
+        }
+      },
+      "disagreements": [
+        {
+          "seed": 2,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 5,
+          "ismcts_rounds": 5
+        },
+        {
+          "seed": 4,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 12,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 4,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 13,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 4,
+          "ismcts_rounds": 5
+        },
+        {
+          "seed": 17,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 20,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 5,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 21,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 24,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 5
+        },
+        {
+          "seed": 25,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 5,
+          "ismcts_rounds": 5
+        },
+        {
+          "seed": 28,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 5
+        }
+      ]
+    },
+    "forecast_zone_lockout_v2": {
+      "ruleset": {
+        "name": "forecast_zone_lockout_v2",
+        "difficulty": "STANDARD",
+        "summary_bullets": [
+          "Zone Lockout: While any room in a Zone is Red Blocked, nobody can do Missions (Team Chores, Pick Ups, or Deliveries) in that Zone.",
+          "Friday Forecast: Keep the top card of the Event Deck face-up so the whole family can see what's coming next."
+        ],
+        "friction_tier": "TIER_0_5",
+        "card_divergence_note": "Adds one table-wide Zone readiness gate beyond room/mission reminder text (printed cards describe the room you stand in; Zone Lockout requires 0 Red Blocked rooms in that Zone to do Missions there\u2014walking, Free Handoffs, and Tools still work normally).",
+        "total_chores": 14,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": true,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": true,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "difficulty": "STANDARD",
+      "seeds": 30,
+      "elapsed_sec": 449.68,
+      "smart_wr": 0.4667,
+      "ismcts_wr": 0.8667,
+      "gap_pp": 40.0,
+      "signed_gap_pp": 40.0,
+      "within_6pp": false,
+      "exact_outcome_match": 18,
+      "exact_outcome_match_rate": 0.6,
+      "smart_summary": {
+        "games": 30,
+        "wins": 14,
+        "losses": 16,
+        "win_rate": 0.4667,
+        "nail_biter_rate": 0.5333,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.1667,
+        "blowout_win_rate": 0.1333,
+        "avg_rounds": 6.37,
+        "avg_turns": 25.07,
+        "avg_missions_done": 12.6,
+        "avg_missions_left_on_loss": 2.62,
+        "avg_spare_rounds_on_win": 0.79,
+        "avg_reshuffles": 0.77,
+        "loss_causes": {
+          "CLOCK_EOR": 15,
+          "TIME_FLIES": 1
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.03,
+          "abba_clutter_guards_per_game": 1.93,
+          "nael_learning_towers_per_game": 1.03,
+          "mommy_free_errands_per_game": 4.7,
+          "mommy_cluttered_errands_per_game": 1.47,
+          "mekimi_turbo_crawls_per_game": 3.13
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.13,
+          "snack_summons_per_game": 1.97,
+          "aviel_per_game": 1.7
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.5714,
+            0.4286,
+            0.5714,
+            0.3333
+          ],
+          "quartile_wr_spread": 0.2381
+        }
+      },
+      "ismcts_summary": {
+        "games": 30,
+        "wins": 26,
+        "losses": 4,
+        "win_rate": 0.8667,
+        "nail_biter_rate": 0.5,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0333,
+        "blowout_win_rate": 0.0667,
+        "avg_rounds": 6.23,
+        "avg_turns": 24.0,
+        "avg_missions_done": 13.7,
+        "avg_missions_left_on_loss": 2.25,
+        "avg_spare_rounds_on_win": 0.62,
+        "avg_reshuffles": 0.57,
+        "loss_causes": {
+          "CLOCK_EOR": 3,
+          "TIME_FLIES": 1
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.53,
+          "abba_clutter_guards_per_game": 2.17,
+          "nael_learning_towers_per_game": 1.47,
+          "mommy_free_errands_per_game": 5.27,
+          "mommy_cluttered_errands_per_game": 1.77,
+          "mekimi_turbo_crawls_per_game": 2.83
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.8,
+          "snack_summons_per_game": 1.63,
+          "aviel_per_game": 1.73
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.8571,
+            0.8571,
+            0.8571,
+            0.8889
+          ],
+          "quartile_wr_spread": 0.0317
+        }
+      },
+      "disagreements": [
+        {
+          "seed": 4,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 6,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 9,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 11,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 8
+        },
+        {
+          "seed": 12,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 13,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 15,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 16,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 19,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 5
+        },
+        {
+          "seed": 22,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 27,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 30,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        }
+      ]
+    },
+    "crunch_balagan_tax": {
+      "ruleset": {
+        "name": "crunch_balagan_tax",
+        "difficulty": "STANDARD",
+        "summary_bullets": [
+          "Balagan Sunset Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card.",
+          "Friday Crunch: Once 2 or fewer face-down Clock cards remain, flip 2 Event cards at the end of every Helper's turn."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "total_chores": 13,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 7,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": 2,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": 3,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "difficulty": "STANDARD",
+      "seeds": 30,
+      "elapsed_sec": 463.84,
+      "smart_wr": 0.8,
+      "ismcts_wr": 0.8333,
+      "gap_pp": 3.33,
+      "signed_gap_pp": 3.33,
+      "within_6pp": true,
+      "exact_outcome_match": 21,
+      "exact_outcome_match_rate": 0.7,
+      "smart_summary": {
+        "games": 30,
+        "wins": 24,
+        "losses": 6,
+        "win_rate": 0.8,
+        "nail_biter_rate": 0.3,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0333,
+        "blowout_win_rate": 0.3667,
+        "avg_rounds": 6.1,
+        "avg_turns": 23.67,
+        "avg_missions_done": 12.53,
+        "avg_missions_left_on_loss": 2.33,
+        "avg_spare_rounds_on_win": 1.38,
+        "avg_reshuffles": 0.7,
+        "loss_causes": {
+          "BLOCKED_TAX": 4,
+          "CLOCK_EOR": 2
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.0,
+          "abba_clutter_guards_per_game": 2.03,
+          "nael_learning_towers_per_game": 1.13,
+          "mommy_free_errands_per_game": 5.03,
+          "mommy_cluttered_errands_per_game": 1.13,
+          "mekimi_turbo_crawls_per_game": 2.93
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.13,
+          "snack_summons_per_game": 1.47,
+          "aviel_per_game": 1.73
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.5714,
+            0.8571,
+            1.0,
+            0.7778
+          ],
+          "quartile_wr_spread": 0.4286
+        }
+      },
+      "ismcts_summary": {
+        "games": 30,
+        "wins": 25,
+        "losses": 5,
+        "win_rate": 0.8333,
+        "nail_biter_rate": 0.2,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0667,
+        "blowout_win_rate": 0.4667,
+        "avg_rounds": 6.1,
+        "avg_turns": 23.83,
+        "avg_missions_done": 12.5,
+        "avg_missions_left_on_loss": 3.0,
+        "avg_spare_rounds_on_win": 1.52,
+        "avg_reshuffles": 0.8,
+        "loss_causes": {
+          "CLOCK_EOR": 1,
+          "BLOCKED_TAX": 4
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.57,
+          "abba_clutter_guards_per_game": 2.8,
+          "nael_learning_towers_per_game": 1.4,
+          "mommy_free_errands_per_game": 5.27,
+          "mommy_cluttered_errands_per_game": 1.6,
+          "mekimi_turbo_crawls_per_game": 3.2
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.2,
+          "snack_summons_per_game": 1.63,
+          "aviel_per_game": 1.77
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.7143,
+            1.0,
+            0.5714,
+            1.0
+          ],
+          "quartile_wr_spread": 0.4286
+        }
+      },
+      "disagreements": [
+        {
+          "seed": 2,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 5,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 3,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 7,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 5,
+          "ismcts_rounds": 5
+        },
+        {
+          "seed": 10,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 12,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 6,
+          "ismcts_rounds": 5
+        },
+        {
+          "seed": 16,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 8,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 17,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 18,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 5,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 25,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        }
+      ]
+    }
+  },
+  "hard_audits": {
+    "crunch_balagan_tax": {
+      "ruleset": {
+        "name": "crunch_balagan_tax",
+        "difficulty": "HARD",
+        "summary_bullets": [
+          "Balagan Sunset Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card.",
+          "Friday Crunch: Once 2 or fewer face-down Clock cards remain, flip 2 Event cards at the end of every Helper's turn."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "total_chores": 15,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 7,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": 2,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": 3,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "difficulty": "HARD",
+      "seeds": 20,
+      "elapsed_sec": 376.36,
+      "smart_wr": 0.3,
+      "ismcts_wr": 0.5,
+      "gap_pp": 20.0,
+      "signed_gap_pp": 20.0,
+      "within_6pp": false,
+      "exact_outcome_match": 14,
+      "exact_outcome_match_rate": 0.7,
+      "smart_summary": {
+        "games": 20,
+        "wins": 6,
+        "losses": 14,
+        "win_rate": 0.3,
+        "nail_biter_rate": 0.45,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.3,
+        "blowout_win_rate": 0.0,
+        "avg_rounds": 6.4,
+        "avg_turns": 25.15,
+        "avg_missions_done": 12.75,
+        "avg_missions_left_on_loss": 3.21,
+        "avg_spare_rounds_on_win": 0.33,
+        "avg_reshuffles": 1.0,
+        "loss_causes": {
+          "BLOCKED_TAX": 9,
+          "CLOCK_EOR": 5
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.3,
+          "abba_clutter_guards_per_game": 2.65,
+          "nael_learning_towers_per_game": 1.4,
+          "mommy_free_errands_per_game": 5.15,
+          "mommy_cluttered_errands_per_game": 1.45,
+          "mekimi_turbo_crawls_per_game": 3.75
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.35,
+          "snack_summons_per_game": 1.55,
+          "aviel_per_game": 1.7
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.0,
+            0.4,
+            0.4,
+            0.4
+          ],
+          "quartile_wr_spread": 0.4
+        }
+      },
+      "ismcts_summary": {
+        "games": 20,
+        "wins": 10,
+        "losses": 10,
+        "win_rate": 0.5,
+        "nail_biter_rate": 0.5,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.1,
+        "blowout_win_rate": 0.15,
+        "avg_rounds": 6.9,
+        "avg_turns": 27.15,
+        "avg_missions_done": 13.8,
+        "avg_missions_left_on_loss": 2.4,
+        "avg_spare_rounds_on_win": 0.8,
+        "avg_reshuffles": 0.95,
+        "loss_causes": {
+          "BLOCKED_TAX": 1,
+          "CLOCK_EOR": 9
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.75,
+          "abba_clutter_guards_per_game": 3.5,
+          "nael_learning_towers_per_game": 1.45,
+          "mommy_free_errands_per_game": 6.05,
+          "mommy_cluttered_errands_per_game": 1.65,
+          "mekimi_turbo_crawls_per_game": 3.8
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.7,
+          "snack_summons_per_game": 2.4,
+          "aviel_per_game": 1.75
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.2,
+            0.6,
+            0.4,
+            0.8
+          ],
+          "quartile_wr_spread": 0.6
+        }
+      },
+      "disagreements": [
+        {
+          "seed": 2,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 5,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 3,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 8
+        },
+        {
+          "seed": 11,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 8
+        },
+        {
+          "seed": 15,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 8
+        },
+        {
+          "seed": 16,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 20,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        }
+      ]
+    },
+    "forecast_balagan_tax": {
+      "ruleset": {
+        "name": "forecast_balagan_tax",
+        "difficulty": "HARD",
+        "summary_bullets": [
+          "Friday Forecast: Keep the top card of the Event Deck face-up so the whole family can see what's coming next.",
+          "Balagan Sunset Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "total_chores": 15,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": 3,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": true,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "difficulty": "HARD",
+      "seeds": 20,
+      "elapsed_sec": 377.18,
+      "smart_wr": 0.25,
+      "ismcts_wr": 0.75,
+      "gap_pp": 50.0,
+      "signed_gap_pp": 50.0,
+      "within_6pp": false,
+      "exact_outcome_match": 8,
+      "exact_outcome_match_rate": 0.4,
+      "smart_summary": {
+        "games": 20,
+        "wins": 5,
+        "losses": 15,
+        "win_rate": 0.25,
+        "nail_biter_rate": 0.55,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.2,
+        "blowout_win_rate": 0.0,
+        "avg_rounds": 6.05,
+        "avg_turns": 23.85,
+        "avg_missions_done": 12.7,
+        "avg_missions_left_on_loss": 3.07,
+        "avg_spare_rounds_on_win": 0.0,
+        "avg_reshuffles": 0.65,
+        "loss_causes": {
+          "BLOCKED_TAX": 5,
+          "CLOCK_EOR": 9,
+          "TIME_FLIES": 1
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.85,
+          "abba_clutter_guards_per_game": 2.8,
+          "nael_learning_towers_per_game": 1.25,
+          "mommy_free_errands_per_game": 5.5,
+          "mommy_cluttered_errands_per_game": 2.05,
+          "mekimi_turbo_crawls_per_game": 3.15
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.0,
+          "snack_summons_per_game": 1.8,
+          "aviel_per_game": 1.6
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.6,
+            0.2,
+            0.2,
+            0.0
+          ],
+          "quartile_wr_spread": 0.6
+        }
+      },
+      "ismcts_summary": {
+        "games": 20,
+        "wins": 15,
+        "losses": 5,
+        "win_rate": 0.75,
+        "nail_biter_rate": 0.55,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.05,
+        "blowout_win_rate": 0.15,
+        "avg_rounds": 5.95,
+        "avg_turns": 23.7,
+        "avg_missions_done": 14.35,
+        "avg_missions_left_on_loss": 2.6,
+        "avg_spare_rounds_on_win": 0.73,
+        "avg_reshuffles": 0.75,
+        "loss_causes": {
+          "CLOCK_EOR": 5
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.45,
+          "abba_clutter_guards_per_game": 2.55,
+          "nael_learning_towers_per_game": 1.35,
+          "mommy_free_errands_per_game": 5.4,
+          "mommy_cluttered_errands_per_game": 1.3,
+          "mekimi_turbo_crawls_per_game": 2.95
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.1,
+          "snack_summons_per_game": 1.35,
+          "aviel_per_game": 1.5
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.6,
+            0.8,
+            0.8,
+            0.8
+          ],
+          "quartile_wr_spread": 0.2
+        }
+      },
+      "disagreements": [
+        {
+          "seed": 1,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 4,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 5,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 6,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 5
+        },
+        {
+          "seed": 7,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 8,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 9,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 12,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 4,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 15,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 17,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7
+        },
+        {
+          "seed": 19,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6
+        },
+        {
+          "seed": 20,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 5,
+          "ismcts_rounds": 5
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,509 @@
+{
+  "wave": 1,
+  "difficulty": "STANDARD",
+  "seeds": 30,
+  "workers": 4,
+  "candidates": {
+    "forecast_zone_lockout": {
+      "ruleset": {
+        "name": "forecast_zone_lockout",
+        "difficulty": "STANDARD",
+        "summary_bullets": [
+          "Zone Lockout: While any room in a Zone is Red Blocked, no Missions (Team Chores, Pick Ups, or Deliveries) can be done in that Zone.",
+          "Friday Forecast: Keep the top card of the Event Deck face-up so everyone can see the next Event coming."
+        ],
+        "friction_tier": "TIER_0_5",
+        "card_divergence_note": "Adds one table-wide Zone readiness gate beyond room/mission reminder text (printed cards describe the room you stand in; Zone Lockout requires 0 Red Blocked rooms in that Zone to do Missions there\u2014walking, Free Handoffs, and Tools still work normally).",
+        "total_chores": 12,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": true,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": true,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "elapsed_sec": 340.03,
+      "smart_wr": 0.6,
+      "ismcts_wr": 0.9667,
+      "gap_pp": 36.67,
+      "signed_gap_pp": 36.67,
+      "within_6pp": false,
+      "exact_outcome_match": 19,
+      "exact_outcome_match_rate": 0.6333,
+      "smart_summary": {
+        "games": 30,
+        "wins": 18,
+        "losses": 12,
+        "win_rate": 0.6,
+        "nail_biter_rate": 0.4333,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.1333,
+        "blowout_win_rate": 0.1333,
+        "avg_rounds": 6.2,
+        "avg_turns": 23.8,
+        "avg_missions_done": 10.83,
+        "avg_missions_left_on_loss": 2.92,
+        "avg_spare_rounds_on_win": 0.94,
+        "avg_reshuffles": 0.5,
+        "loss_causes": {
+          "CLOCK_EOR": 11,
+          "TIME_FLIES": 1
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.2,
+          "abba_clutter_guards_per_game": 2.3,
+          "nael_learning_towers_per_game": 1.7,
+          "mommy_free_errands_per_game": 4.37,
+          "mommy_cluttered_errands_per_game": 1.43,
+          "mekimi_turbo_crawls_per_game": 3.07
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.83,
+          "snack_summons_per_game": 1.37,
+          "aviel_per_game": 1.7
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.7143,
+            0.7143,
+            0.5714,
+            0.4444
+          ],
+          "quartile_wr_spread": 0.2698
+        }
+      },
+      "ismcts_summary": {
+        "games": 30,
+        "wins": 29,
+        "losses": 1,
+        "win_rate": 0.9667,
+        "nail_biter_rate": 0.3667,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.2667,
+        "avg_rounds": 5.73,
+        "avg_turns": 21.97,
+        "avg_missions_done": 11.93,
+        "avg_missions_left_on_loss": 2.0,
+        "avg_spare_rounds_on_win": 1.0,
+        "avg_reshuffles": 0.3,
+        "loss_causes": {
+          "CLOCK_EOR": 1
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.9,
+          "abba_clutter_guards_per_game": 2.67,
+          "nael_learning_towers_per_game": 1.27,
+          "mommy_free_errands_per_game": 4.7,
+          "mommy_cluttered_errands_per_game": 1.47,
+          "mekimi_turbo_crawls_per_game": 3.13
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.63,
+          "snack_summons_per_game": 1.37,
+          "aviel_per_game": 1.63
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            1.0,
+            1.0,
+            1.0,
+            0.8889
+          ],
+          "quartile_wr_spread": 0.1111
+        }
+      },
+      "disagreements": [
+        {
+          "seed": 6,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 6.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 7,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 5,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 6.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 10,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 6.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 12,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 6.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 13,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 7.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 14,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 6,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 7.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 15,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 5,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 7.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 20,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 6.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 22,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 6,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 8.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 24,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 5,
+          "smart_loss_reason": "\u201cWait\u2014Shabbat Is at WHAT Time?!\u201d flipped Shabbat Begins!",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 27,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 6.",
+          "ismcts_loss_reason": null
+        }
+      ]
+    },
+    "shabbat_ready_house": {
+      "ruleset": {
+        "name": "shabbat_ready_house",
+        "difficulty": "STANDARD",
+        "summary_bullets": [
+          "Shabbat-Ready House: You only win once all Missions are done AND 0 Red Blocked rooms remain (keep playing until the house is clear!).",
+          "Balagan Spillover: If all rooms in a Slow-Down's Zone are already Red Blocked, apply that Slow-Down to the whole board instead.",
+          "One Errand at a Time: Each Helper can carry at most 1 Errand card at a time."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "total_chores": 13,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 7,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NEXT_CLEAR_SCAN",
+        "clean_house_to_win": "NO_BLOCKED",
+        "errand_carry_limit": 1,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "elapsed_sec": 313.8,
+      "smart_wr": 0.5667,
+      "ismcts_wr": 0.8667,
+      "gap_pp": 30.0,
+      "signed_gap_pp": 30.0,
+      "within_6pp": false,
+      "exact_outcome_match": 15,
+      "exact_outcome_match_rate": 0.5,
+      "smart_summary": {
+        "games": 30,
+        "wins": 17,
+        "losses": 13,
+        "win_rate": 0.5667,
+        "nail_biter_rate": 0.8333,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.0333,
+        "avg_rounds": 7.57,
+        "avg_turns": 29.37,
+        "avg_missions_done": 12.93,
+        "avg_missions_left_on_loss": 0.15,
+        "avg_spare_rounds_on_win": 0.35,
+        "avg_reshuffles": 1.0,
+        "loss_causes": {
+          "CLOCK_EOR": 13
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 2.67,
+          "abba_clutter_guards_per_game": 2.17,
+          "nael_learning_towers_per_game": 1.3,
+          "mommy_free_errands_per_game": 5.07,
+          "mommy_cluttered_errands_per_game": 1.07,
+          "mekimi_turbo_crawls_per_game": 3.83
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.37,
+          "snack_summons_per_game": 1.53,
+          "aviel_per_game": 1.77
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.2857,
+            0.5714,
+            0.5714,
+            0.7778
+          ],
+          "quartile_wr_spread": 0.4921
+        }
+      },
+      "ismcts_summary": {
+        "games": 30,
+        "wins": 26,
+        "losses": 4,
+        "win_rate": 0.8667,
+        "nail_biter_rate": 0.5333,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.0667,
+        "avg_rounds": 7.23,
+        "avg_turns": 27.77,
+        "avg_missions_done": 13.0,
+        "avg_missions_left_on_loss": 0.0,
+        "avg_spare_rounds_on_win": 0.62,
+        "avg_reshuffles": 0.87,
+        "loss_causes": {
+          "CLOCK_EOR": 4
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 2.07,
+          "abba_clutter_guards_per_game": 2.33,
+          "nael_learning_towers_per_game": 1.33,
+          "mommy_free_errands_per_game": 5.63,
+          "mommy_cluttered_errands_per_game": 1.27,
+          "mekimi_turbo_crawls_per_game": 3.3
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.37,
+          "snack_summons_per_game": 1.8,
+          "aviel_per_game": 1.77
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.8571,
+            0.8571,
+            0.7143,
+            1.0
+          ],
+          "quartile_wr_spread": 0.2857
+        }
+      },
+      "disagreements": [
+        {
+          "seed": 5,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 8.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 8,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 9,
+          "ismcts_rounds": 8,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 9.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 10,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 7.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 12,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": null,
+          "ismcts_loss_reason": "Shabbat Begins! flipped at the end of Round 7."
+        },
+        {
+          "seed": 13,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 8,
+          "ismcts_rounds": 8,
+          "smart_loss_reason": null,
+          "ismcts_loss_reason": "Shabbat Begins! flipped at the end of Round 8."
+        },
+        {
+          "seed": 14,
+          "smart_won": true,
+          "ismcts_won": false,
+          "smart_rounds": 8,
+          "ismcts_rounds": 8,
+          "smart_loss_reason": null,
+          "ismcts_loss_reason": "Shabbat Begins! flipped at the end of Round 8."
+        },
+        {
+          "seed": 16,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 8,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 8.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 18,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 6,
+          "ismcts_rounds": 6,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 6.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 19,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 7.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 20,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 7.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 21,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 9,
+          "ismcts_rounds": 8,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 9.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 25,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 8.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 26,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 8.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 29,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 8,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 8.",
+          "ismcts_loss_reason": null
+        },
+        {
+          "seed": 30,
+          "smart_won": false,
+          "ismcts_won": true,
+          "smart_rounds": 7,
+          "ismcts_rounds": 7,
+          "smart_loss_reason": "Shabbat Begins! flipped at the end of Round 7.",
+          "ismcts_loss_reason": null
+        }
+      ]
+    }
+  },
+  "total_elapsed_sec": 653.84
+}

@@ -1,0 +1,752 @@
+{
+  "schema_version": 1,
+  "ruleset_name": "forecast_zone_lockout",
+  "difficulty": "BEGINNER",
+  "seed": 301,
+  "ruleset": {
+    "name": "forecast_zone_lockout",
+    "difficulty": "BEGINNER",
+    "summary_bullets": [
+      "Zone Lockout: While any room in a Zone is Red Blocked, no Missions (Team Chores, Pick Ups, or Deliveries) can be done in that Zone.",
+      "Friday Forecast: Keep the top card of the Event Deck face-up so everyone can see the next Event coming."
+    ],
+    "friction_tier": "TIER_0_5",
+    "card_divergence_note": "Adds one table-wide Zone readiness gate beyond room/mission reminder text (printed cards describe the room you stand in; Zone Lockout requires 0 Red Blocked rooms in that Zone to do Missions there\u2014walking, Free Handoffs, and Tools still work normally).",
+    "total_chores": 10,
+    "chore_row_target": 4,
+    "refill_timing": "IMMEDIATE",
+    "clock_length": 7,
+    "starting_clutter_slots": [
+      4
+    ],
+    "starting_blocked_slots": [],
+    "setup_slowdown_flips": 0,
+    "starting_toolbox_count": 2,
+    "event_deck_tool_count": 4,
+    "max_aviel_in_play": 3,
+    "toolbox_cap": null,
+    "box_time_flies": true,
+    "helpers_start_together_slot": null,
+    "zone_blocked_lockout": true,
+    "max_blocked_meltdown": null,
+    "zone_overflow_rule": "NONE",
+    "clean_house_to_win": "NONE",
+    "errand_carry_limit": null,
+    "event_draw_on_clock_remaining": null,
+    "extra_event_on_mekimi_turn": false,
+    "end_of_round_blocked_tax_threshold": null,
+    "reshuffle_penalty": "NONE",
+    "telegraphed_next_event": true,
+    "priority_leftmost_mission": "NONE",
+    "blocked_stops_movement": false
+  },
+  "outcome": {
+    "phase": "WON",
+    "won": true,
+    "round": 4,
+    "total_turns": 16,
+    "missions_done": 10,
+    "missions_total": 10,
+    "clock_remaining": 4,
+    "clock_length": 7,
+    "clock_shields_left": 1,
+    "loss_reason": null
+  },
+  "command_trace": [
+    "pickup CHORE_25",
+    "pickup CHORE_23",
+    "tidy",
+    "snack MOMMY",
+    "pickup CHORE_24",
+    "team CHORE_33",
+    "team CHORE_29",
+    "end",
+    "move 0",
+    "team CHORE_28",
+    "end",
+    "tidy",
+    "team CHORE_32",
+    "end",
+    "unblock",
+    "move 5",
+    "move 5",
+    "deliver CHORE_24",
+    "team CHORE_31",
+    "take CHORE_23 ABBA",
+    "move 4",
+    "snack ABBA",
+    "end",
+    "unblock",
+    "deliver CHORE_25",
+    "end",
+    "move 2",
+    "tidy",
+    "pickup CHORE_17",
+    "move 4",
+    "pickup CHORE_34",
+    "end",
+    "take CHORE_17 MOMMY",
+    "move 8",
+    "deliver CHORE_23",
+    "aviel",
+    "move 1",
+    "coffee 2 3",
+    "move 5",
+    "move 5",
+    "move 8",
+    "deliver CHORE_34",
+    "end",
+    "deliver CHORE_17"
+  ],
+  "history": [
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 1,
+      "helper": "ABBA",
+      "raw_cmd": "pickup CHORE_25",
+      "cmd": "pickup CHORE_25",
+      "note": "Abba picked up Errand \u201cHerd the Kids Upstairs for Baths\u201d."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 1,
+      "helper": "ABBA",
+      "raw_cmd": "pickup CHORE_23",
+      "cmd": "pickup CHORE_23",
+      "note": "Abba picked up Errand \u201cShabbat Flowers to the Center\u201d."
+    },
+    {
+      "kind": "EVENT",
+      "round": 1,
+      "turn": 1,
+      "helper": "ABBA",
+      "drawn_cards": [
+        "SLOW_54"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Dining Table turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 2,
+      "helper": "NAEL",
+      "raw_cmd": "tidy",
+      "cmd": "tidy",
+      "note": "Nael tidied The Dining Table \u2192 Clear!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 2,
+      "helper": "NAEL",
+      "raw_cmd": "snack MOMMY",
+      "cmd": "snack MOMMY",
+      "note": "Nael used Strategic Snack Summons \u2192 Mommy joined The Dining Table!"
+    },
+    {
+      "kind": "EVENT",
+      "round": 1,
+      "turn": 2,
+      "helper": "NAEL",
+      "drawn_cards": [
+        "SLOW_58"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Bathtub flipped RED BLOCKED!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 3,
+      "helper": "MOMMY",
+      "raw_cmd": "pickup CHORE_24",
+      "cmd": "pickup CHORE_24",
+      "note": "Mommy picked up Errand \u201cMystery Table Pile\u201d for FREE (Errand Express)!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 3,
+      "helper": "MOMMY",
+      "raw_cmd": "team CHORE_33",
+      "cmd": "team CHORE_33",
+      "note": "Mommy & teammate finished Team Chore \u201cShabbat Candles Ready\u201d!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 3,
+      "helper": "MOMMY",
+      "raw_cmd": "team CHORE_29",
+      "cmd": "team CHORE_29",
+      "note": "Mommy & teammate finished Team Chore \u201cSet the Shabbat Table\u201d!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 3,
+      "helper": "MOMMY",
+      "raw_cmd": "end",
+      "cmd": "end",
+      "note": "Mommy finished turn actions \u2014 ready to flip Event."
+    },
+    {
+      "kind": "EVENT",
+      "round": 1,
+      "turn": 3,
+      "helper": "MOMMY",
+      "drawn_cards": [
+        "SLOW_61"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Dining Table turned sideways (Cluttered)!",
+        "The Shower turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 4,
+      "helper": "MEKIMI",
+      "raw_cmd": "move 0",
+      "cmd": "move 0",
+      "note": "Mekimi Turbo Crawled to The Mamad!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 4,
+      "helper": "MEKIMI",
+      "raw_cmd": "team CHORE_28",
+      "cmd": "team CHORE_28",
+      "note": "Mekimi & teammate finished Team Chore \u201cMamad Toy Avalanche\u201d!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 1,
+      "turn": 4,
+      "helper": "MEKIMI",
+      "raw_cmd": "end",
+      "cmd": "end",
+      "note": "Mekimi finished turn actions \u2014 ready to flip Event."
+    },
+    {
+      "kind": "EVENT",
+      "round": 1,
+      "turn": 4,
+      "helper": "MEKIMI",
+      "drawn_cards": [
+        "SLOW_49"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Mamad turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "END_OF_ROUND",
+      "round": 1,
+      "note": "Round 2 begins \u2014 Clock flipped (5 safe flips left) Abba starts with 2 Actions.",
+      "phase_after": "TURN"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 5,
+      "helper": "ABBA",
+      "raw_cmd": "tidy",
+      "cmd": "tidy",
+      "note": "Abba tidied The Mamad \u2192 Clear!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 5,
+      "helper": "ABBA",
+      "raw_cmd": "team CHORE_32",
+      "cmd": "team CHORE_32",
+      "note": "Abba & teammate finished Team Chore \u201cThe Great Salon Reset\u201d!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 5,
+      "helper": "ABBA",
+      "raw_cmd": "end",
+      "cmd": "end",
+      "note": "Abba finished turn actions \u2014 ready to flip Event."
+    },
+    {
+      "kind": "EVENT",
+      "round": 2,
+      "turn": 5,
+      "helper": "ABBA",
+      "drawn_cards": [
+        "SLOW_55"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Dining Table flipped RED BLOCKED!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 6,
+      "helper": "NAEL",
+      "raw_cmd": "unblock",
+      "cmd": "unblock",
+      "note": "Nael unblocked The Dining Table \u2192 Clear!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 6,
+      "helper": "NAEL",
+      "raw_cmd": "move 5",
+      "cmd": "move 5",
+      "note": "Nael walked to The Giant Island."
+    },
+    {
+      "kind": "EVENT",
+      "round": 2,
+      "turn": 6,
+      "helper": "NAEL",
+      "drawn_cards": [
+        "TOOL_39"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "Good news! Strategic Snack Summons added to the Family Toolbox."
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 7,
+      "helper": "MOMMY",
+      "raw_cmd": "move 5",
+      "cmd": "move 5",
+      "note": "Mommy walked to The Giant Island."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 7,
+      "helper": "MOMMY",
+      "raw_cmd": "deliver CHORE_24",
+      "cmd": "deliver CHORE_24",
+      "note": "Mommy delivered Errand \u201cMystery Table Pile\u201d for FREE (Errand Express)!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 7,
+      "helper": "MOMMY",
+      "raw_cmd": "team CHORE_31",
+      "cmd": "team CHORE_31",
+      "note": "Mommy & teammate finished Team Chore \u201cClear the Giant Island\u201d!"
+    },
+    {
+      "kind": "EVENT",
+      "round": 2,
+      "turn": 7,
+      "helper": "MOMMY",
+      "drawn_cards": [
+        "SLOW_50"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Mamad turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 8,
+      "helper": "MEKIMI",
+      "raw_cmd": "take CHORE_23 ABBA",
+      "cmd": "take CHORE_23 ABBA",
+      "note": "Free Handoff: Mekimi took \u201cShabbat Flowers to the Center\u201d from Abba."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 8,
+      "helper": "MEKIMI",
+      "raw_cmd": "move 4",
+      "cmd": "move 4",
+      "note": "Mekimi Turbo Crawled to The Bathtub!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 8,
+      "helper": "MEKIMI",
+      "raw_cmd": "snack ABBA",
+      "cmd": "snack ABBA",
+      "note": "Mekimi used Strategic Snack Summons \u2192 Abba joined The Bathtub!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 2,
+      "turn": 8,
+      "helper": "MEKIMI",
+      "raw_cmd": "end",
+      "cmd": "end",
+      "note": "Mekimi finished turn actions \u2014 ready to flip Event."
+    },
+    {
+      "kind": "EVENT",
+      "round": 2,
+      "turn": 8,
+      "helper": "MEKIMI",
+      "drawn_cards": [
+        "SLOW_45"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "Mixer Counter turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "END_OF_ROUND",
+      "round": 2,
+      "note": "Round 3 begins \u2014 Clock flipped (4 safe flips left) Abba starts with 2 Actions.",
+      "phase_after": "TURN"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 9,
+      "helper": "ABBA",
+      "raw_cmd": "unblock",
+      "cmd": "unblock",
+      "note": "Abba unblocked The Bathtub \u2192 Clear!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 9,
+      "helper": "ABBA",
+      "raw_cmd": "deliver CHORE_25",
+      "cmd": "deliver CHORE_25",
+      "note": "Abba delivered Errand \u201cHerd the Kids Upstairs for Baths\u201d!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 9,
+      "helper": "ABBA",
+      "raw_cmd": "end",
+      "cmd": "end",
+      "note": "Abba finished turn actions \u2014 ready to flip Event."
+    },
+    {
+      "kind": "EVENT",
+      "round": 3,
+      "turn": 9,
+      "helper": "ABBA",
+      "drawn_cards": [
+        "SLOW_53"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Dining Table turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 10,
+      "helper": "NAEL",
+      "raw_cmd": "move 2",
+      "cmd": "move 2",
+      "note": "Nael walked to The Dining Table."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 10,
+      "helper": "NAEL",
+      "raw_cmd": "tidy",
+      "cmd": "tidy",
+      "note": "Nael tidied The Dining Table \u2192 Clear!"
+    },
+    {
+      "kind": "EVENT",
+      "round": 3,
+      "turn": 10,
+      "helper": "NAEL",
+      "drawn_cards": [
+        "SLOW_52"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Dining Table turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 11,
+      "helper": "MOMMY",
+      "raw_cmd": "pickup CHORE_17",
+      "cmd": "pickup CHORE_17",
+      "note": "Mommy picked up Errand \u201cChallah: Mixer to Oven\u201d for FREE (Errand Express)!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 11,
+      "helper": "MOMMY",
+      "raw_cmd": "move 4",
+      "cmd": "move 4",
+      "note": "Mommy walked to The Bathtub."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 11,
+      "helper": "MOMMY",
+      "raw_cmd": "pickup CHORE_34",
+      "cmd": "pickup CHORE_34",
+      "note": "Mommy picked up Errand \u201cEveryone in Shabbat Clothes!\u201d."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 11,
+      "helper": "MOMMY",
+      "raw_cmd": "end",
+      "cmd": "end",
+      "note": "Mommy finished turn actions \u2014 ready to flip Event."
+    },
+    {
+      "kind": "EVENT",
+      "round": 3,
+      "turn": 11,
+      "helper": "MOMMY",
+      "drawn_cards": [
+        "SLOW_57"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Shower flipped RED BLOCKED!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 12,
+      "helper": "MEKIMI",
+      "raw_cmd": "take CHORE_17 MOMMY",
+      "cmd": "take CHORE_17 MOMMY",
+      "note": "Free Handoff: Mekimi took \u201cChallah: Mixer to Oven\u201d from Mommy."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 12,
+      "helper": "MEKIMI",
+      "raw_cmd": "move 8",
+      "cmd": "move 8",
+      "note": "Mekimi Turbo Crawled to Chairs!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 3,
+      "turn": 12,
+      "helper": "MEKIMI",
+      "raw_cmd": "deliver CHORE_23",
+      "cmd": "deliver CHORE_23",
+      "note": "Mekimi delivered Errand \u201cShabbat Flowers to the Center\u201d!"
+    },
+    {
+      "kind": "EVENT",
+      "round": 3,
+      "turn": 12,
+      "helper": "MEKIMI",
+      "drawn_cards": [
+        "SLOW_59"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Bathtub turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "END_OF_ROUND",
+      "round": 3,
+      "note": "Round 4 begins \u2014 Clock flipped (3 safe flips left) Abba starts with 2 Actions.",
+      "phase_after": "TURN"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 13,
+      "helper": "ABBA",
+      "raw_cmd": "aviel",
+      "cmd": "aviel",
+      "note": "Abba played Cousin Aviel Drops By! \u2014 Clock flip shielded!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 13,
+      "helper": "ABBA",
+      "raw_cmd": "move 1",
+      "cmd": "move 1",
+      "note": "Abba walked to The Shower."
+    },
+    {
+      "kind": "EVENT",
+      "round": 4,
+      "turn": 13,
+      "helper": "ABBA",
+      "drawn_cards": [
+        "TOOL_36"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "Good news! Ice Coffee Boost added to the Family Toolbox."
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 14,
+      "helper": "NAEL",
+      "raw_cmd": "coffee 2 3",
+      "cmd": "coffee 2 3",
+      "note": "Nael used Ice Coffee Boost \u2192 cleared The Dining Table & Mixer Counter!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 14,
+      "helper": "NAEL",
+      "raw_cmd": "move 5",
+      "cmd": "move 5",
+      "note": "Nael walked to The Giant Island."
+    },
+    {
+      "kind": "EVENT",
+      "round": 4,
+      "turn": 14,
+      "helper": "NAEL",
+      "drawn_cards": [
+        "SLOW_46"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "Mixer Counter turned sideways (Cluttered)!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 15,
+      "helper": "MOMMY",
+      "raw_cmd": "move 5",
+      "cmd": "move 5",
+      "note": "Mommy walked to The Giant Island."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 15,
+      "helper": "MOMMY",
+      "raw_cmd": "move 8",
+      "cmd": "move 8",
+      "note": "Mommy walked to Chairs."
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 15,
+      "helper": "MOMMY",
+      "raw_cmd": "deliver CHORE_34",
+      "cmd": "deliver CHORE_34",
+      "note": "Mommy delivered Errand \u201cEveryone in Shabbat Clothes!\u201d for FREE (Errand Express)!"
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 15,
+      "helper": "MOMMY",
+      "raw_cmd": "end",
+      "cmd": "end",
+      "note": "Mommy finished turn actions \u2014 ready to flip Event."
+    },
+    {
+      "kind": "EVENT",
+      "round": 4,
+      "turn": 15,
+      "helper": "MOMMY",
+      "drawn_cards": [
+        "SLOW_51"
+      ],
+      "reshuffled": false,
+      "notes": [
+        "The Mamad flipped RED BLOCKED!"
+      ]
+    },
+    {
+      "kind": "COMMAND",
+      "round": 4,
+      "turn": 16,
+      "helper": "MEKIMI",
+      "raw_cmd": "deliver CHORE_17",
+      "cmd": "deliver CHORE_17",
+      "note": "Mekimi delivered Errand \u201cChallah: Mixer to Oven\u201d!"
+    }
+  ],
+  "debrief": {
+    "player": "playtester-w1-1",
+    "ruleset": "forecast_zone_lockout",
+    "lens": "Tactical + Family clarity",
+    "fun_rating": 4,
+    "tension_rating": 3,
+    "clarity_rating": 4,
+    "teachable_in_60s": true,
+    "quarterbacking_risk": 3,
+    "per_helper_hero_feel": {
+      "ABBA": {
+        "rating": 4,
+        "note": "Picked up 2 errands early, tidied Mamad + completed Salon Reset, and unblocked Bathtub + delivered Herd Kids Upstairs."
+      },
+      "NAEL": {
+        "rating": 4,
+        "note": "Tidied & unblocked Dining Table, summoned Mommy, used Forecast to save Dining Table on Turn 3.2, and cleared clutter with Ice Coffee; Learning Tower Power never triggered."
+      },
+      "MOMMY": {
+        "rating": 5,
+        "note": "Chained Mystery Table Pile + 2 Table Team Chores in Round 1, delivered Mystery Table Pile & Everyone in Shabbat Clothes free, and rescued CHORE_34 right before Upstairs locked."
+      },
+      "MEKIMI": {
+        "rating": 5,
+        "note": "Turbo Crawled for Mamad Toy Avalanche, teamed up at Bathtub via Snack Summons, delivered Shabbat Flowers, and delivered final Challah in Round 4."
+      }
+    },
+    "strategies_and_exploits": [
+      "Forecast snatch-and-run: seeing Upstairs about to lock on Turn 3.3, Mommy walked in to grab CHORE_34 before Shower flipped Blocked and left Upstairs locked harmlessly.",
+      "Beginner Clock surplus: 7 Clock cards + 10 Missions + Forecast gives huge slack (won Round 4 with 4 unflipped Clock cards + 1 Aviel shield)."
+    ],
+    "best_moment": "Round 3 Turn 3: Forecast showed Upstairs Slow-Down locking Shower; Mommy picked up Challah free, stepped into Bathtub, and snatched Everyone in Shabbat Clothes! right before Upstairs locked.",
+    "flat_moment": "Round 4 was a stress-free victory lap with 4 unflipped Clock cards + Aviel shield; also Nael Learning Tower Power went 0-for-3 games because Forecast + Lockout encourages clearing Clutter early.",
+    "rule_friction_notes": [
+      "Across all 3 difficulties, Forecast + Zone Lockout subtly sidelines Nael Learning Tower Power because teams proactively tidy Cluttered rooms before they can flip Blocked and lock the Zone.",
+      "Even in Beginner, Zone Lockout is easy to explain (Red room = color locked!) and Forecast gives 6-year-olds a fun shared lookout role."
+    ],
+    "honest_verdict": "Great welcoming first-game experience for families with kids 6+, though very forgiving on Clock tension and Forecast + Lockout tends to overshadow Nael Learning Tower Power."
+  }
+}

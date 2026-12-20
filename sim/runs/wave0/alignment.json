@@ -1,0 +1,313 @@
+{
+  "ruleset": "v3_official",
+  "transcript_comparisons": [
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-1_v3_official_HARD_s202.json",
+      "player": "playtester-w0-1",
+      "difficulty": "HARD",
+      "seed": 202,
+      "llm_won": true,
+      "llm_rounds": 5,
+      "llm_missions_done": 15,
+      "smart_won": true,
+      "smart_rounds": 6,
+      "smart_missions_done": 15,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-1_v3_official_STANDARD_s102.json",
+      "player": "playtester-w0-1",
+      "difficulty": "STANDARD",
+      "seed": 102,
+      "llm_won": true,
+      "llm_rounds": 4,
+      "llm_missions_done": 13,
+      "smart_won": true,
+      "smart_rounds": 6,
+      "smart_missions_done": 13,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-1_v3_official_STANDARD_s103.json",
+      "player": "playtester-w0-1",
+      "difficulty": "STANDARD",
+      "seed": 103,
+      "llm_won": true,
+      "llm_rounds": 6,
+      "llm_missions_done": 13,
+      "smart_won": true,
+      "smart_rounds": 5,
+      "smart_missions_done": 13,
+      "llm_outperformed_smart": false
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-2_v3_official_BEGINNER_s301.json",
+      "player": "playtester-w0-2",
+      "difficulty": "BEGINNER",
+      "seed": 301,
+      "llm_won": true,
+      "llm_rounds": 4,
+      "llm_missions_done": 10,
+      "smart_won": true,
+      "smart_rounds": 5,
+      "smart_missions_done": 10,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-2_v3_official_BEGINNER_s302.json",
+      "player": "playtester-w0-2",
+      "difficulty": "BEGINNER",
+      "seed": 302,
+      "llm_won": true,
+      "llm_rounds": 4,
+      "llm_missions_done": 10,
+      "smart_won": true,
+      "smart_rounds": 4,
+      "smart_missions_done": 10,
+      "llm_outperformed_smart": false
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-2_v3_official_STANDARD_s104.json",
+      "player": "playtester-w0-2",
+      "difficulty": "STANDARD",
+      "seed": 104,
+      "llm_won": true,
+      "llm_rounds": 7,
+      "llm_missions_done": 13,
+      "smart_won": true,
+      "smart_rounds": 6,
+      "smart_missions_done": 13,
+      "llm_outperformed_smart": false
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-3_v3_official_HARD_s203.json",
+      "player": "playtester-w0-3",
+      "difficulty": "HARD",
+      "seed": 203,
+      "llm_won": true,
+      "llm_rounds": 5,
+      "llm_missions_done": 15,
+      "smart_won": true,
+      "smart_rounds": 6,
+      "smart_missions_done": 15,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-3_v3_official_HARD_s204.json",
+      "player": "playtester-w0-3",
+      "difficulty": "HARD",
+      "seed": 204,
+      "llm_won": true,
+      "llm_rounds": 6,
+      "llm_missions_done": 15,
+      "smart_won": true,
+      "smart_rounds": 7,
+      "smart_missions_done": 15,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/rule-designer_v3_official_HARD_s201.json",
+      "player": "rule-designer",
+      "difficulty": "HARD",
+      "seed": 201,
+      "llm_won": true,
+      "llm_rounds": 4,
+      "llm_missions_done": 15,
+      "smart_won": true,
+      "smart_rounds": 5,
+      "smart_missions_done": 15,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/rule-designer_v3_official_STANDARD_s101.json",
+      "player": "rule-designer",
+      "difficulty": "STANDARD",
+      "seed": 101,
+      "llm_won": true,
+      "llm_rounds": 5,
+      "llm_missions_done": 13,
+      "smart_won": true,
+      "smart_rounds": 5,
+      "smart_missions_done": 13,
+      "llm_outperformed_smart": false
+    }
+  ],
+  "divergences_llm_beat_smart": [
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-1_v3_official_HARD_s202.json",
+      "player": "playtester-w0-1",
+      "difficulty": "HARD",
+      "seed": 202,
+      "llm_won": true,
+      "llm_rounds": 5,
+      "llm_missions_done": 15,
+      "smart_won": true,
+      "smart_rounds": 6,
+      "smart_missions_done": 15,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-1_v3_official_STANDARD_s102.json",
+      "player": "playtester-w0-1",
+      "difficulty": "STANDARD",
+      "seed": 102,
+      "llm_won": true,
+      "llm_rounds": 4,
+      "llm_missions_done": 13,
+      "smart_won": true,
+      "smart_rounds": 6,
+      "smart_missions_done": 13,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-2_v3_official_BEGINNER_s301.json",
+      "player": "playtester-w0-2",
+      "difficulty": "BEGINNER",
+      "seed": 301,
+      "llm_won": true,
+      "llm_rounds": 4,
+      "llm_missions_done": 10,
+      "smart_won": true,
+      "smart_rounds": 5,
+      "smart_missions_done": 10,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-3_v3_official_HARD_s203.json",
+      "player": "playtester-w0-3",
+      "difficulty": "HARD",
+      "seed": 203,
+      "llm_won": true,
+      "llm_rounds": 5,
+      "llm_missions_done": 15,
+      "smart_won": true,
+      "smart_rounds": 6,
+      "smart_missions_done": 15,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/playtester-w0-3_v3_official_HARD_s204.json",
+      "player": "playtester-w0-3",
+      "difficulty": "HARD",
+      "seed": 204,
+      "llm_won": true,
+      "llm_rounds": 6,
+      "llm_missions_done": 15,
+      "smart_won": true,
+      "smart_rounds": 7,
+      "smart_missions_done": 15,
+      "llm_outperformed_smart": true
+    },
+    {
+      "file": "sim/runs/wave0/transcripts/rule-designer_v3_official_HARD_s201.json",
+      "player": "rule-designer",
+      "difficulty": "HARD",
+      "seed": 201,
+      "llm_won": true,
+      "llm_rounds": 4,
+      "llm_missions_done": 15,
+      "smart_won": true,
+      "smart_rounds": 5,
+      "smart_missions_done": 15,
+      "llm_outperformed_smart": true
+    }
+  ],
+  "ismcts_audit": {
+    "difficulty": "STANDARD",
+    "seeds": 30,
+    "elapsed_sec": 281.07,
+    "smart_wr": 0.9667,
+    "ismcts_wr": 1.0,
+    "gap_pp": 3.33,
+    "within_6pp": true,
+    "smart_summary": {
+      "games": 30,
+      "wins": 29,
+      "losses": 1,
+      "win_rate": 0.9667,
+      "nail_biter_rate": 0.2333,
+      "early_wipe_rate": 0.0,
+      "hopeless_loss_rate": 0.0,
+      "blowout_win_rate": 0.2667,
+      "avg_rounds": 5.63,
+      "avg_turns": 21.3,
+      "avg_missions_done": 12.93,
+      "avg_missions_left_on_loss": 2.0,
+      "avg_spare_rounds_on_win": 1.1,
+      "avg_reshuffles": 0.13,
+      "loss_causes": {
+        "CLOCK_EOR": 1
+      },
+      "helper_equity": {
+        "abba_solo_cleanups_per_game": 0.53,
+        "abba_clutter_guards_per_game": 1.17,
+        "nael_learning_towers_per_game": 0.97,
+        "mommy_free_errands_per_game": 4.47,
+        "mommy_cluttered_errands_per_game": 1.2,
+        "mekimi_turbo_crawls_per_game": 3.03
+      },
+      "tool_usage": {
+        "ice_coffee_per_game": 1.27,
+        "snack_summons_per_game": 1.43,
+        "aviel_per_game": 1.6
+      },
+      "seed_fairness": {
+        "quartile_wrs": [
+          1.0,
+          1.0,
+          1.0,
+          0.8889
+        ],
+        "quartile_wr_spread": 0.1111
+      }
+    },
+    "ismcts_summary": {
+      "games": 30,
+      "wins": 30,
+      "losses": 0,
+      "win_rate": 1.0,
+      "nail_biter_rate": 0.1,
+      "early_wipe_rate": 0.0,
+      "hopeless_loss_rate": 0.0,
+      "blowout_win_rate": 0.5,
+      "avg_rounds": 5.07,
+      "avg_turns": 19.7,
+      "avg_missions_done": 13.0,
+      "avg_missions_left_on_loss": 0.0,
+      "avg_spare_rounds_on_win": 1.6,
+      "avg_reshuffles": 0.07,
+      "loss_causes": {},
+      "helper_equity": {
+        "abba_solo_cleanups_per_game": 0.47,
+        "abba_clutter_guards_per_game": 1.03,
+        "nael_learning_towers_per_game": 1.27,
+        "mommy_free_errands_per_game": 4.57,
+        "mommy_cluttered_errands_per_game": 1.0,
+        "mekimi_turbo_crawls_per_game": 2.53
+      },
+      "tool_usage": {
+        "ice_coffee_per_game": 1.3,
+        "snack_summons_per_game": 1.43,
+        "aviel_per_game": 1.5
+      },
+      "seed_fairness": {
+        "quartile_wrs": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "quartile_wr_spread": 0.0
+      }
+    },
+    "disagreements": [
+      {
+        "seed": 2,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 5,
+        "ismcts_rounds": 5
+      }
+    ]
+  }
+}

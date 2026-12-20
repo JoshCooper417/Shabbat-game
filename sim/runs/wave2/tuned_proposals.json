@@ -1,0 +1,590 @@
+{
+  "wave": 2,
+  "author": "designer-w2",
+  "audited_by": "simplicity-w2",
+  "status": "tuned_for_wave2_evaluation",
+  "simplicity_audit": {
+    "verdict": "APPROVED_WITH_SETUP_CLEANUP",
+    "max_rules_per_family": 2,
+    "tier1_overrides_count": 0,
+    "extra_tokens_or_hidden_memory_count": 0,
+    "helper_nerfs": 0,
+    "cuts_and_edits": [
+      "CUT manual deck-sorting setup knob: removed max_aviel_in_play=2 from forecast_zone_lockout_v2 (hard_setup and all tuning_grid variants) and restored max_aviel_in_play=3 so families never have to fish Cousin Aviels out of the 10-card Tool deck before shuffling.",
+      "Polished all summary_bullets into warm, consistent, 1-sentence family-table English matching RULES.md terminology (e.g., 'flip 2 Event cards' instead of 'draw 2 Event cards').",
+      "Verified honest Tier 0 (forecast_balagan_tax, crunch_balagan_tax) vs Tier 0.5 (forecast_zone_lockout_v2) labeling with zero Tier 1 card overrides.",
+      "Setup simplicity guidance for sim-runner-w2: when multiple tuning_grid knobs hit the exit criteria equally well, strongly prefer knobs closest to printed RULES.md setup (starting_toolbox_count=2, starting_clutter_slots=[1,7], printed 13M/6C or 15M/6C)."
+    ]
+  },
+  "design_notes": {
+    "wave1_calibrated_lessons": [
+      "Calibrated SmartCoopPlanner + DeepISMCTS showed Wave-1 forecast_zone_lockout (12M/6C: 84-100%), shabbat_ready_house (13M/7C: 81-93%), and balagan_sunset_tax (13M/7C: 82-83%) were all ~15-25pp too easy on Standard.",
+      "Friday Forecast (telegraphed_next_event) was Wave 1's #1 agency & table-talk hit (5/5 Fun, 5/5 Clarity) and directly solves balagan_sunset_tax's only nit (surprise Mekimi-turn 2->4 Blocked flips).",
+      "Balagan Sunset Tax (end_of_round_blocked_tax_threshold=3) achieved 5/5 Fun, 5/5 Tension, 5/5 Clarity, 5/5 ALL 4 Helpers on Hard s201, with near-zero Smart-vs-DeepISMCTS gap (~0-3pp).",
+      "Cut shabbat_ready_house + Balagan Spillover (+0.0pp ablation impact, +13.3pp solver gap, and 1.5-4 rounds of post-mission whack-a-mole where Nael & Mommy went dormant) in favor of crunch_balagan_tax as Finalist 3."
+    ],
+    "simplicity_guarantees": {
+      "max_rules_per_family": 2,
+      "tier1_overrides_count": 0,
+      "extra_tokens_or_hidden_memory_count": 0,
+      "helper_nerfs": 0,
+      "engine_edits_required": 0,
+      "manual_deck_sorting_in_setup": 0
+    }
+  },
+  "candidates": [
+    {
+      "name": "forecast_balagan_tax",
+      "title": "Friday Forecast & Balagan Sunset Tax",
+      "archetype": "Proactive Forecast Agency + Steady-State House Tidiness Cap",
+      "rule_count": 2,
+      "friction_tier": "TIER_0",
+      "card_divergence_note": null,
+      "ablation_watchlist": [
+        "telegraphed_next_event",
+        "end_of_round_blocked_tax_threshold"
+      ],
+      "summary_bullets": [
+        "Friday Forecast: Keep the top card of the Event Deck face-up so the whole family can see what's coming next.",
+        "Balagan Sunset Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card."
+      ],
+      "design_thesis": "100% Pure Tier 0 flagship pairing Wave 1's highest-clarity board-control rule (Balagan Sunset Tax, 5/5 Fun/Tension/Clarity/All-4-Helpers, ~0-3pp solver gap) with Wave 1's #1 fun/agency hit (Friday Forecast). Forecast fixes the only Wave-1 nit on Balagan Tax (surprise Mekimi-turn flips pushing Red rooms from 2->4) while keeping the printed 4-card Mission Row intact for a razor-clean 2-rule teach (<45s). Dropping the extra +1 Clock back to the printed 6-card Clock (at 14M/6C Standard, 16M/6C Hard) tightens calibrated Smart & DeepISMCTS win rates directly into the 55-70% Standard / 30-45% Hard sweet spot while Beginner uses exact printed 10M/7C setup.",
+      "expected_helper_and_tool_impact": "All 4 Helpers stay active from Turn 1 to the final turn with zero dormant endgame. Because Cluttered rooms are legal to work in and only Red Blocked rooms count toward the 3+ Tax, Nael's Learning Tower Power fires constantly; Abba's Clutter Guard & Solo Cleanup prevent forecasted Red flips; Mommy's Errand Express keeps mission tempo; Mekimi's Turbo Crawl snipes last-turn unblocks before EOR.",
+      "core": {
+        "name": "forecast_balagan_tax",
+        "summary_bullets": [
+          "Friday Forecast: Keep the top card of the Event Deck face-up so the whole family can see what's coming next.",
+          "Balagan Sunset Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "refill_timing": "IMMEDIATE",
+        "toolbox_cap": null,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": 3,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": true,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "beginner_setup": {
+        "total_chores": 10,
+        "clock_length": 7,
+        "starting_clutter_slots": [
+          4
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": true,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "standard_setup": {
+        "total_chores": 13,
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "hard_setup": {
+        "total_chores": 15,
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "tuning_grid": [
+        {
+          "knob_id": "printed_13m_6c",
+          "note": "Exact printed Standard/Hard setup (zero setup changes from rulebook)",
+          "standard_overrides": {
+            "total_chores": 13,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 2
+          },
+          "hard_overrides": {
+            "total_chores": 15,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 2
+          }
+        },
+        {
+          "knob_id": "default_14m_6c",
+          "note": "Default +1 Mission on Standard, +1 Mission & 1 starting Tool on Hard",
+          "standard_overrides": {
+            "total_chores": 14,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 2
+          },
+          "hard_overrides": {
+            "total_chores": 16,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1
+          }
+        },
+        {
+          "knob_id": "tight_14m_6c_tb1",
+          "note": "Tighter tool economy (1 starting Tool) if default_14m_6c exceeds 70% under DeepISMCTS",
+          "standard_overrides": {
+            "total_chores": 14,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1
+          },
+          "hard_overrides": {
+            "total_chores": 15,
+            "clock_length": 5,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1
+          }
+        },
+        {
+          "knob_id": "tight_13m_5c_tb2",
+          "note": "Exact printed 13M/15M on a crisp 5-card Clock if 6C proves too generous",
+          "standard_overrides": {
+            "total_chores": 13,
+            "clock_length": 5,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 2
+          },
+          "hard_overrides": {
+            "total_chores": 15,
+            "clock_length": 5,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "forecast_zone_lockout_v2",
+      "title": "Friday Forecast & Zone Lockout (v2)",
+      "archetype": "Josh's Signature Zone Readiness + Proactive Forecast Agency",
+      "rule_count": 2,
+      "friction_tier": "TIER_0_5",
+      "card_divergence_note": "Adds one table-wide Zone readiness gate beyond room/mission reminder text (printed cards describe the room you stand in; Zone Lockout requires 0 Red Blocked rooms in that Zone to do Missions there\u2014walking, Free Handoffs, and Tools still work normally).",
+      "ablation_watchlist": [
+        "telegraphed_next_event",
+        "zone_blocked_lockout"
+      ],
+      "summary_bullets": [
+        "Zone Lockout: While any room in a Zone is Red Blocked, nobody can do Missions (Team Chores, Pick Ups, or Deliveries) in that Zone.",
+        "Friday Forecast: Keep the top card of the Event Deck face-up so the whole family can see what's coming next."
+      ],
+      "design_thesis": "Wave 1's #1 fun hit (5/5 Fun, 5/5 Clarity, QB 2/5 in designer playtest; 5/5 Fun/Tension in Hydrogen playtest) recalibrated for the upgraded solver. At Wave 1's generous 12M/6C setup, calibrated Smart hit 84-90% and DeepISMCTS hit 100%. Tightening cleanly via blind-deal setup numbers\u2014restoring exact printed 13 Missions on a crisp 5-card Clock with 1 starting Tool (and zero manual Aviel deck sorting)\u2014brings both Smart and DeepISMCTS into 55-70% Standard and 30-45% Hard while preserving every ounce of the joyful Forecast+Lockout puzzle.",
+      "expected_helper_and_tool_impact": "Shorter 5-card Clock + 1 starting Tool forces tighter AP triage: players can no longer pre-tidy every Cluttered room lazily, giving Nael's Learning Tower Power more live Cluttered-room opportunities while keeping Abba's Clutter Guard/Solo Cleanup, Mommy's Errand Express, and Mekimi's Turbo Crawl heroic.",
+      "core": {
+        "name": "forecast_zone_lockout_v2",
+        "summary_bullets": [
+          "Zone Lockout: While any room in a Zone is Red Blocked, nobody can do Missions (Team Chores, Pick Ups, or Deliveries) in that Zone.",
+          "Friday Forecast: Keep the top card of the Event Deck face-up so the whole family can see what's coming next."
+        ],
+        "friction_tier": "TIER_0_5",
+        "card_divergence_note": "Adds one table-wide Zone readiness gate beyond room/mission reminder text (printed cards describe the room you stand in; Zone Lockout requires 0 Red Blocked rooms in that Zone to do Missions there\u2014walking, Free Handoffs, and Tools still work normally).",
+        "refill_timing": "IMMEDIATE",
+        "toolbox_cap": null,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": true,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": true,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "beginner_setup": {
+        "total_chores": 10,
+        "clock_length": 8,
+        "starting_clutter_slots": [
+          4
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": true,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "standard_setup": {
+        "total_chores": 14,
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "hard_setup": {
+        "total_chores": 15,
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "tuning_grid": [
+        {
+          "knob_id": "default_13m_5c_tb1",
+          "note": "Default exact 13M on 5-card Clock with 1 starting Tool (zero deck sorting)",
+          "standard_overrides": {
+            "total_chores": 13,
+            "clock_length": 5,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 1,
+            "max_aviel_in_play": 3
+          },
+          "hard_overrides": {
+            "total_chores": 15,
+            "clock_length": 5,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1,
+            "max_aviel_in_play": 3
+          }
+        },
+        {
+          "knob_id": "softer_13m_5c_tb2",
+          "note": "Keep printed 2 starting Tools if default_13m_5c_tb1 dips below 55% Standard",
+          "standard_overrides": {
+            "total_chores": 13,
+            "clock_length": 5,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 2,
+            "max_aviel_in_play": 3
+          },
+          "hard_overrides": {
+            "total_chores": 14,
+            "clock_length": 5,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 1,
+            "max_aviel_in_play": 3
+          }
+        },
+        {
+          "knob_id": "six_clock_14m_6c_tb1",
+          "note": "Preserves 6-card Clock using 14M + middle-column Clutter + 1 starting Tool (zero deck sorting)",
+          "standard_overrides": {
+            "total_chores": 14,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1,
+            "max_aviel_in_play": 3
+          },
+          "hard_overrides": {
+            "total_chores": 16,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1,
+            "max_aviel_in_play": 3
+          }
+        },
+        {
+          "knob_id": "six_clock_14m_6c_blk4",
+          "note": "Preserves 6-card Clock with Center room starting Red Blocked for instant Turn-1 Zone Lockout (zero deck sorting)",
+          "standard_overrides": {
+            "total_chores": 14,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_blocked_slots": [
+              4
+            ],
+            "starting_toolbox_count": 1,
+            "max_aviel_in_play": 3
+          },
+          "hard_overrides": {
+            "total_chores": 15,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_blocked_slots": [
+              4
+            ],
+            "starting_toolbox_count": 1,
+            "max_aviel_in_play": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "crunch_balagan_tax",
+      "title": "Balagan Sunset Tax & Friday Crunch",
+      "archetype": "Steady-State House Tidiness + Dramatic Act-3 Sunset Surge",
+      "rule_count": 2,
+      "friction_tier": "TIER_0",
+      "card_divergence_note": null,
+      "ablation_watchlist": [
+        "end_of_round_blocked_tax_threshold",
+        "event_draw_on_clock_remaining"
+      ],
+      "summary_bullets": [
+        "Balagan Sunset Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card.",
+        "Friday Crunch: Once 2 or fewer face-down Clock cards remain, flip 2 Event cards at the end of every Helper's turn."
+      ],
+      "design_thesis": "Chosen over forecast_clean_house as Finalist 3 because it eliminates shabbat_ready_house's two structural flaws (1.5-4 rounds of dormant-Nael/Mommy post-mission whack-a-mole and +13.3pp solver gap) while offering a genuinely distinct, zero-Forecast, low-QB Pure Tier 0 experience. Rounds 1-4 play as crisp steady-state Balagan management (keep Red rooms <=2), and the final 2 face-down Clock cards erupt into an unforgettable Act-3 Friday Crunch (2 Events/turn!) that maximizes nail-biter finishes (>=50%) with near-zero early wipes (<3%) and keeps all 4 Helpers heroic to the final action.",
+      "expected_helper_and_tool_impact": "Creates a true 3-act arc with minimal quarterbacking for ages 6+ (no multi-turn Forecast lookahead chains). Nael's Learning Tower Power stays vital across all rounds (Cluttered rooms don't trigger Tax), Mommy's Errand Express races the sunset clock, Mekimi's Turbo Crawl handles Act-3 emergency unblocks, and Abba's Clutter Guard + Ice Coffee become legendary lifesavers during the 2-Event Friday Crunch.",
+      "core": {
+        "name": "crunch_balagan_tax",
+        "summary_bullets": [
+          "Balagan Sunset Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card.",
+          "Friday Crunch: Once 2 or fewer face-down Clock cards remain, flip 2 Event cards at the end of every Helper's turn."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "refill_timing": "IMMEDIATE",
+        "toolbox_cap": null,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": 2,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": 3,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "beginner_setup": {
+        "total_chores": 10,
+        "clock_length": 8,
+        "starting_clutter_slots": [
+          4
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": true,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "standard_setup": {
+        "total_chores": 13,
+        "clock_length": 7,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "hard_setup": {
+        "total_chores": 15,
+        "clock_length": 7,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "tuning_grid": [
+        {
+          "knob_id": "default_13m_7c",
+          "note": "Exact printed 13M with +1 Clock (7C) to fund the 2-Event Act-3 Friday Crunch",
+          "standard_overrides": {
+            "total_chores": 13,
+            "clock_length": 7,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 2
+          },
+          "hard_overrides": {
+            "total_chores": 15,
+            "clock_length": 7,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1
+          }
+        },
+        {
+          "knob_id": "printed_13m_6c",
+          "note": "Exact printed Standard/Hard setup (zero setup changes from rulebook!)",
+          "standard_overrides": {
+            "total_chores": 13,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 2
+          },
+          "hard_overrides": {
+            "total_chores": 15,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 2
+          }
+        },
+        {
+          "knob_id": "tight_14m_7c_tb1",
+          "note": "Tighter 7C variant if default_13m_7c exceeds 70% Standard",
+          "standard_overrides": {
+            "total_chores": 14,
+            "clock_length": 7,
+            "starting_clutter_slots": [
+              1,
+              7
+            ],
+            "starting_toolbox_count": 1
+          },
+          "hard_overrides": {
+            "total_chores": 15,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1
+          }
+        },
+        {
+          "knob_id": "tight_13m_6c_tb1",
+          "note": "Tighter printed 6C variant if printed_13m_6c exceeds 70% Standard",
+          "standard_overrides": {
+            "total_chores": 13,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1
+          },
+          "hard_overrides": {
+            "total_chores": 14,
+            "clock_length": 6,
+            "starting_clutter_slots": [
+              1,
+              4,
+              7
+            ],
+            "starting_toolbox_count": 1
+          }
+        }
+      ]
+    }
+  ],
+  "tuned_by": "sim-runner-w2"
+}

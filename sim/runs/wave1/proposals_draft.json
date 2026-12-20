@@ -1,0 +1,310 @@
+{
+  "wave": 1,
+  "author": "designer-w1",
+  "status": "draft_for_simplicity_review",
+  "notes": "Wave 1 divergent exploration: 4 strictly distinct Tier 0 / Tier 0.5 House Rule families (zero Tier 1 card overrides, zero extra tokens/counters, 2-3 crisp 1-sentence rules each, identical core rules across Beginner/Standard/Hard, zero nerfs to Nael or Mekimi, zero instant-death early-wipe rules).",
+  "candidates": [
+    {
+      "name": "forecast_zone_lockout",
+      "title": "Friday Forecast & Zone Lockout",
+      "archetype": "Zone Readiness + Proactive Forecast Agency",
+      "rule_count": 2,
+      "friction_tier": "TIER_0_5",
+      "card_divergence_note": "Adds one table-wide Zone readiness gate beyond room/mission reminder text (printed cards describe the room you stand in; Zone Lockout adds that no room in that Zone may be Red Blocked to complete, pick up, or deliver a Mission there).",
+      "summary_bullets": [
+        "Zone Blocked Lockout: While any room in a Zone is Red Blocked, no Helper can finish a Team Chore or Pick Up/Deliver an Errand in that Zone until it is unblocked.",
+        "Friday Forecast: Keep the top card of the Event Deck face-up at all times so the family can see what is coming next."
+      ],
+      "design_thesis": "Pairs Josh's signature Zone Blocked Lockout (44% Standard Smart WR alone at 13M/6C) with positive-agency Friday Forecast (face-up next Event). Forecast transforms Zone Lockout from a swingy surprise into high-table-talk cooperative planning ('Kitchen Slow-Down is next—Abba guard Giant Island, or let's finish the Kitchen chore first!'), giving ages 6+ an exciting shared lookout role that keeps Mixed Family WR tight without quarterbacking. Reducing Standard by 1 Mission (12M/6C) calibrates Smart WR into the 55-70% sweet spot while keeping Beginner (10M/7C, no Time Flies) welcoming at ~90% and Hard (14M/6C) razor-tight at ~35-44% with 0% early wipes.",
+      "expected_helper_and_tool_impact": "Elevates Abba's Solo Cleanup and Clutter Guard (especially when parking ahead of a forecasted Slow-Down) and makes Ice Coffee genuinely strategic. Nael's Learning Tower Power stays 100% intact and shines for finishing Cluttered chores before a forecasted flip blocks the Zone. Mekimi's Turbo Crawl is clutch for emergency unblocks and relays.",
+      "core": {
+        "name": "forecast_zone_lockout",
+        "summary_bullets": [
+          "Zone Blocked Lockout: While any room in a Zone is Red Blocked, no Helper can finish a Team Chore or Pick Up/Deliver an Errand in that Zone until it is unblocked.",
+          "Friday Forecast: Keep the top card of the Event Deck face-up at all times so the family can see what is coming next."
+        ],
+        "friction_tier": "TIER_0_5",
+        "card_divergence_note": "Adds one table-wide Zone readiness gate beyond room/mission reminder text (printed cards describe the room you stand in; Zone Lockout adds that no room in that Zone may be Red Blocked to complete, pick up, or deliver a Mission there).",
+        "refill_timing": "IMMEDIATE",
+        "toolbox_cap": null,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": true,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": true,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "beginner_setup": {
+        "total_chores": 10,
+        "clock_length": 7,
+        "starting_clutter_slots": [4],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": true,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "standard_setup": {
+        "total_chores": 12,
+        "clock_length": 6,
+        "starting_clutter_slots": [1, 7],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "hard_setup": {
+        "total_chores": 14,
+        "clock_length": 6,
+        "starting_clutter_slots": [1, 7],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      }
+    },
+    {
+      "name": "shabbat_ready_house",
+      "title": "Shabbat-Ready House",
+      "archetype": "Clean-House Win Gate + Balagan Spillover + One-Errand Hands",
+      "rule_count": 3,
+      "friction_tier": "TIER_0",
+      "card_divergence_note": null,
+      "summary_bullets": [
+        "Shabbat-Ready Finish: To win, finish all Missions AND have 0 Red Blocked rooms left on the board.",
+        "Balagan Spillover: If every room in a Slow-Down's Zone is already Red Blocked, scan the whole board (left-to-right, top-to-bottom) instead—flip the 1st Cluttered room Blocked, or else the 1st Clear room Cluttered.",
+        "One Errand in Hand: Each Helper can carry at most 1 Errand card at a time."
+      ],
+      "design_thesis": "100% Tier 0 zero-contradiction thematic ruleset built around the story of preparing a truly Shabbat-ready home. Clean-House Finish (36% alone at 13M/6C) eliminates the baseline exploit of winning with 5 Red Blocked rooms, Balagan Spillover ensures fully-Blocked Zones never turn Slow-Downs into harmless whiffs, and One Errand in Hand stops Round-2 Mommy 3-errand hoarding while keeping kids' hands simple. Keeps the exact printed Mission counts (10/13/15) and starting clutter while adding +1 Clock card across all 3 modes (8/7/7) to fund a dramatic all-hands-on-deck final-round cleanup (~90%+ Beginner, ~58-68% Standard, ~36-44% Hard, 0% early wipes).",
+      "expected_helper_and_tool_impact": "Turns Abba's Solo Cleanup and Ice Coffee into late-game heroes while keeping Nael's Learning Tower Power vital during mid-game Cluttered chore sprints and Mekimi's Turbo Crawl essential for cross-board last-round unblocking and 1-errand relays.",
+      "core": {
+        "name": "shabbat_ready_house",
+        "summary_bullets": [
+          "Shabbat-Ready Finish: To win, finish all Missions AND have 0 Red Blocked rooms left on the board.",
+          "Balagan Spillover: If every room in a Slow-Down's Zone is already Red Blocked, scan the whole board (left-to-right, top-to-bottom) instead—flip the 1st Cluttered room Blocked, or else the 1st Clear room Cluttered.",
+          "One Errand in Hand: Each Helper can carry at most 1 Errand card at a time."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "refill_timing": "IMMEDIATE",
+        "toolbox_cap": null,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NEXT_CLEAR_SCAN",
+        "clean_house_to_win": "NO_BLOCKED",
+        "errand_carry_limit": 1,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "beginner_setup": {
+        "total_chores": 10,
+        "clock_length": 8,
+        "starting_clutter_slots": [4],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": true,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "standard_setup": {
+        "total_chores": 13,
+        "clock_length": 7,
+        "starting_clutter_slots": [1, 7],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "hard_setup": {
+        "total_chores": 15,
+        "clock_length": 7,
+        "starting_clutter_slots": [1, 7],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      }
+    },
+    {
+      "name": "priority_friday_rush",
+      "title": "Priority Mission & Friday Crunch",
+      "archetype": "Shared Round Focus + Escalating Sunset Surge",
+      "rule_count": 3,
+      "friction_tier": "TIER_0",
+      "card_divergence_note": null,
+      "summary_bullets": [
+        "Priority Mission: At the start of each round, push the leftmost Mission card slightly forward; if it is still untouched in the Mission Row at End of Round, flip 1 extra Clock card.",
+        "Friday Crunch: Whenever 2 or fewer Clock cards remain unflipped, draw 2 Event cards at the end of every Helper's turn.",
+        "Zone Overflow: If a Slow-Down hits a Zone where every room is already Red Blocked, flip 1 Clock card (keep playing the current round)."
+      ],
+      "design_thesis": "100% Tier 0 zero-contradiction Clock-urgency archetype that requires ZERO setup changes from the printed rulebook (exact 10/13/15 Missions and 7/6/6 Clock!). Priority Mission (74% alone at 13M/6C) creates a joyful, anti-quarterbacking shared rallying cry every round using only a physical card nudge (zero tokens) and disrupts optimal cherry-picking. Friday Crunch delivers an unforgettable 3-act crescendo on the final 2 Clock cards, while Zone Overflow -> Clock Flip ensures ignored Red Zones become ticking time bombs during the 2-Event surge. Projected ~88-95% Beginner, ~56-66% Standard with high nail-biter rate, ~35-44% Hard, and 0% early wipes.",
+      "expected_helper_and_tool_impact": "Gives all 4 Helpers a clear shared objective every round (cutting quarterbacking for ages 6+). Zone Overflow + Friday Crunch make Abba's Solo Cleanup, Clutter Guard, Ice Coffee, and well-timed Cousin Aviel shields shine in Act 3, while Nael's Learning Tower and Mekimi's Turbo Crawl shine for snagging awkward Priority Missions on deadline.",
+      "core": {
+        "name": "priority_friday_rush",
+        "summary_bullets": [
+          "Priority Mission: At the start of each round, push the leftmost Mission card slightly forward; if it is still untouched in the Mission Row at End of Round, flip 1 extra Clock card.",
+          "Friday Crunch: Whenever 2 or fewer Clock cards remain unflipped, draw 2 Event cards at the end of every Helper's turn.",
+          "Zone Overflow: If a Slow-Down hits a Zone where every room is already Red Blocked, flip 1 Clock card (keep playing the current round)."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "refill_timing": "IMMEDIATE",
+        "toolbox_cap": null,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "CLOCK_FLIP",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": 2,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "EOR_CLOCK_FLIP",
+        "blocked_stops_movement": false
+      },
+      "beginner_setup": {
+        "total_chores": 10,
+        "clock_length": 7,
+        "starting_clutter_slots": [4],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": true,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "standard_setup": {
+        "total_chores": 13,
+        "clock_length": 6,
+        "starting_clutter_slots": [1, 7],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "hard_setup": {
+        "total_chores": 15,
+        "clock_length": 6,
+        "starting_clutter_slots": [1, 7],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 4,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      }
+    },
+    {
+      "name": "balagan_sunset_tax",
+      "title": "Balagan Sunset Tax & Tight Row",
+      "archetype": "Steady-State House Tidiness Cap + Cleaner Turn Flow",
+      "rule_count": 3,
+      "friction_tier": "TIER_0",
+      "card_divergence_note": null,
+      "summary_bullets": [
+        "Balagan Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card.",
+        "3-Card Mission Row: Deal and keep only 3 face-up Mission cards in the Mission Row instead of 4.",
+        "End-of-Turn Refill: Refill empty Mission Row slots only at the end of each Helper's turn (before flipping the Event card)."
+      ],
+      "design_thesis": "100% Tier 0 steady-state board-control archetype that replaces sudden-death Meltdown (which risks frustrating Round-2/3 early wipes) with an ongoing End-of-Round Balagan Tax (38% alone at 13M/6C). Every round becomes a crisp family check-in ('Keep Red rooms to 2 or fewer before Mekimi ends the round!'), while allowing thrilling sprint finishes even with 1-2 messy rooms. Pairing with a 3-Card Mission Row + End-of-Turn Refill simplifies table scanning for ages 6+ while curbing Round-2 Mission Deck exhaustion and mid-turn refill chaining. Scaled via a clean 10/12/14 Mission ladder with 8/7/7 Clock (~90%+ Beginner, ~60-68% Standard, ~36-45% Hard, 0% early wipes).",
+      "expected_helper_and_tool_impact": "Creates sustained round-by-round demand for Abba's Solo Cleanup, Clutter Guard, and Ice Coffee from Round 2 onward (not just in the endgame), trims Mommy's mid-turn refill bursts without touching her Free Errand Express, and preserves full Nael Learning Tower and Mekimi Turbo Crawl heroism.",
+      "core": {
+        "name": "balagan_sunset_tax",
+        "summary_bullets": [
+          "Balagan Tax: At the end of each round, if 3 or more rooms are Red Blocked, flip 1 extra Clock card.",
+          "3-Card Mission Row: Deal and keep only 3 face-up Mission cards in the Mission Row instead of 4.",
+          "End-of-Turn Refill: Refill empty Mission Row slots only at the end of each Helper's turn (before flipping the Event card)."
+        ],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "refill_timing": "END_OF_TURN",
+        "toolbox_cap": null,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": 3,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "beginner_setup": {
+        "total_chores": 10,
+        "clock_length": 8,
+        "starting_clutter_slots": [4],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": true,
+        "chore_row_target": 3,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "standard_setup": {
+        "total_chores": 12,
+        "clock_length": 7,
+        "starting_clutter_slots": [1, 7],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 3,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      },
+      "hard_setup": {
+        "total_chores": 14,
+        "clock_length": 7,
+        "starting_clutter_slots": [1, 7],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "box_time_flies": false,
+        "chore_row_target": 3,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3
+      }
+    }
+  ]
+}

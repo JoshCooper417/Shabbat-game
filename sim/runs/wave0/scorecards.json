@@ -1,0 +1,624 @@
+{
+  "ruleset_name": "v3_official",
+  "seeds": 1000,
+  "workers": 4,
+  "difficulties": {
+    "BEGINNER": {
+      "ruleset": {
+        "name": "v3_official",
+        "difficulty": "BEGINNER",
+        "summary_bullets": [],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "total_chores": 10,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 7,
+        "starting_clutter_slots": [
+          4
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": true,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "policies": {
+        "smart": {
+          "games": 1000,
+          "wins": 1000,
+          "losses": 0,
+          "win_rate": 1.0,
+          "nail_biter_rate": 0.0,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.0,
+          "blowout_win_rate": 1.0,
+          "avg_rounds": 4.33,
+          "avg_turns": 16.13,
+          "avg_missions_done": 10.0,
+          "avg_missions_left_on_loss": 0.0,
+          "avg_spare_rounds_on_win": 4.04,
+          "avg_reshuffles": 0.01,
+          "loss_causes": {},
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.36,
+            "abba_clutter_guards_per_game": 0.73,
+            "nael_learning_towers_per_game": 0.89,
+            "mommy_free_errands_per_game": 3.36,
+            "mommy_cluttered_errands_per_game": 0.7,
+            "mekimi_turbo_crawls_per_game": 2.09
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 0.67,
+            "snack_summons_per_game": 0.86,
+            "aviel_per_game": 1.36
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "quartile_wr_spread": 0.0
+          }
+        },
+        "mixed": {
+          "games": 1000,
+          "wins": 999,
+          "losses": 1,
+          "win_rate": 0.999,
+          "nail_biter_rate": 0.001,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.0,
+          "blowout_win_rate": 0.988,
+          "avg_rounds": 4.92,
+          "avg_turns": 18.34,
+          "avg_missions_done": 10.0,
+          "avg_missions_left_on_loss": 1.0,
+          "avg_spare_rounds_on_win": 3.59,
+          "avg_reshuffles": 0.1,
+          "loss_causes": {
+            "CLOCK_EOR": 1
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.39,
+            "abba_clutter_guards_per_game": 0.71,
+            "nael_learning_towers_per_game": 0.85,
+            "mommy_free_errands_per_game": 3.73,
+            "mommy_cluttered_errands_per_game": 0.85,
+            "mekimi_turbo_crawls_per_game": 2.65
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 1.89,
+            "snack_summons_per_game": 0.88,
+            "aviel_per_game": 1.5
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              1.0,
+              1.0,
+              0.996,
+              1.0
+            ],
+            "quartile_wr_spread": 0.004
+          }
+        },
+        "casual": {
+          "games": 1000,
+          "wins": 947,
+          "losses": 53,
+          "win_rate": 0.947,
+          "nail_biter_rate": 0.087,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.0,
+          "blowout_win_rate": 0.802,
+          "avg_rounds": 6.11,
+          "avg_turns": 23.13,
+          "avg_missions_done": 9.94,
+          "avg_missions_left_on_loss": 1.21,
+          "avg_spare_rounds_on_win": 2.68,
+          "avg_reshuffles": 0.49,
+          "loss_causes": {
+            "CLOCK_EOR": 53
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 1.59,
+            "abba_clutter_guards_per_game": 0.62,
+            "nael_learning_towers_per_game": 0.92,
+            "mommy_free_errands_per_game": 2.76,
+            "mommy_cluttered_errands_per_game": 0.57,
+            "mekimi_turbo_crawls_per_game": 3.57
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.38,
+            "snack_summons_per_game": 0.0,
+            "aviel_per_game": 1.65
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.952,
+              0.924,
+              0.956,
+              0.956
+            ],
+            "quartile_wr_spread": 0.032
+          }
+        },
+        "random": {
+          "games": 1000,
+          "wins": 0,
+          "losses": 1000,
+          "win_rate": 0.0,
+          "nail_biter_rate": 0.0,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.995,
+          "blowout_win_rate": 0.0,
+          "avg_rounds": 8.75,
+          "avg_turns": 35.02,
+          "avg_missions_done": 2.36,
+          "avg_missions_left_on_loss": 7.64,
+          "avg_spare_rounds_on_win": 0.0,
+          "avg_reshuffles": 1.0,
+          "loss_causes": {
+            "CLOCK_EOR": 1000
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.69,
+            "abba_clutter_guards_per_game": 1.51,
+            "nael_learning_towers_per_game": 0.26,
+            "mommy_free_errands_per_game": 1.9,
+            "mommy_cluttered_errands_per_game": 0.39,
+            "mekimi_turbo_crawls_per_game": 10.61
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 3.34,
+            "snack_summons_per_game": 2.81,
+            "aviel_per_game": 1.75
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "quartile_wr_spread": 0.0
+          }
+        }
+      },
+      "skill_gap": 0.053
+    },
+    "STANDARD": {
+      "ruleset": {
+        "name": "v3_official",
+        "difficulty": "STANDARD",
+        "summary_bullets": [],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "total_chores": 13,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "policies": {
+        "smart": {
+          "games": 1000,
+          "wins": 974,
+          "losses": 26,
+          "win_rate": 0.974,
+          "nail_biter_rate": 0.23,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.002,
+          "blowout_win_rate": 0.359,
+          "avg_rounds": 5.45,
+          "avg_turns": 20.61,
+          "avg_missions_done": 12.95,
+          "avg_missions_left_on_loss": 1.88,
+          "avg_spare_rounds_on_win": 1.24,
+          "avg_reshuffles": 0.12,
+          "loss_causes": {
+            "CLOCK_EOR": 26
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.55,
+            "abba_clutter_guards_per_game": 1.09,
+            "nael_learning_towers_per_game": 1.26,
+            "mommy_free_errands_per_game": 4.49,
+            "mommy_cluttered_errands_per_game": 1.34,
+            "mekimi_turbo_crawls_per_game": 2.65
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 1.15,
+            "snack_summons_per_game": 1.09,
+            "aviel_per_game": 1.54
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.976,
+              0.964,
+              0.98,
+              0.976
+            ],
+            "quartile_wr_spread": 0.016
+          }
+        },
+        "mixed": {
+          "games": 1000,
+          "wins": 859,
+          "losses": 141,
+          "win_rate": 0.859,
+          "nail_biter_rate": 0.45,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.009,
+          "blowout_win_rate": 0.153,
+          "avg_rounds": 5.97,
+          "avg_turns": 22.79,
+          "avg_missions_done": 12.78,
+          "avg_missions_left_on_loss": 1.57,
+          "avg_spare_rounds_on_win": 0.82,
+          "avg_reshuffles": 0.37,
+          "loss_causes": {
+            "CLOCK_EOR": 139,
+            "TIME_FLIES": 2
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.66,
+            "abba_clutter_guards_per_game": 1.01,
+            "nael_learning_towers_per_game": 1.21,
+            "mommy_free_errands_per_game": 4.8,
+            "mommy_cluttered_errands_per_game": 1.39,
+            "mekimi_turbo_crawls_per_game": 3.33
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.19,
+            "snack_summons_per_game": 1.0,
+            "aviel_per_game": 1.64
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.884,
+              0.824,
+              0.86,
+              0.868
+            ],
+            "quartile_wr_spread": 0.06
+          }
+        },
+        "casual": {
+          "games": 1000,
+          "wins": 376,
+          "losses": 624,
+          "win_rate": 0.376,
+          "nail_biter_rate": 0.65,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.092,
+          "blowout_win_rate": 0.027,
+          "avg_rounds": 6.54,
+          "avg_turns": 25.68,
+          "avg_missions_done": 11.68,
+          "avg_missions_left_on_loss": 2.12,
+          "avg_spare_rounds_on_win": 0.49,
+          "avg_reshuffles": 0.81,
+          "loss_causes": {
+            "CLOCK_EOR": 621,
+            "TIME_FLIES": 3
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 1.68,
+            "abba_clutter_guards_per_game": 0.81,
+            "nael_learning_towers_per_game": 1.12,
+            "mommy_free_errands_per_game": 3.35,
+            "mommy_cluttered_errands_per_game": 0.82,
+            "mekimi_turbo_crawls_per_game": 4.25
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.5,
+            "snack_summons_per_game": 0.0,
+            "aviel_per_game": 1.71
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.348,
+              0.356,
+              0.364,
+              0.436
+            ],
+            "quartile_wr_spread": 0.088
+          }
+        },
+        "random": {
+          "games": 1000,
+          "wins": 0,
+          "losses": 1000,
+          "win_rate": 0.0,
+          "nail_biter_rate": 0.0,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 1.0,
+          "blowout_win_rate": 0.0,
+          "avg_rounds": 6.64,
+          "avg_turns": 26.54,
+          "avg_missions_done": 1.84,
+          "avg_missions_left_on_loss": 11.16,
+          "avg_spare_rounds_on_win": 0.0,
+          "avg_reshuffles": 0.9,
+          "loss_causes": {
+            "CLOCK_EOR": 994,
+            "TIME_FLIES": 6
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.41,
+            "abba_clutter_guards_per_game": 1.18,
+            "nael_learning_towers_per_game": 0.2,
+            "mommy_free_errands_per_game": 1.65,
+            "mommy_cluttered_errands_per_game": 0.4,
+            "mekimi_turbo_crawls_per_game": 7.99
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.49,
+            "snack_summons_per_game": 1.98,
+            "aviel_per_game": 1.63
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "quartile_wr_spread": 0.0
+          }
+        }
+      },
+      "skill_gap": 0.598
+    },
+    "HARD": {
+      "ruleset": {
+        "name": "v3_official",
+        "difficulty": "HARD",
+        "summary_bullets": [],
+        "friction_tier": "TIER_0",
+        "card_divergence_note": null,
+        "total_chores": 15,
+        "chore_row_target": 4,
+        "refill_timing": "IMMEDIATE",
+        "clock_length": 6,
+        "starting_clutter_slots": [
+          1,
+          7
+        ],
+        "starting_blocked_slots": [],
+        "setup_slowdown_flips": 0,
+        "starting_toolbox_count": 2,
+        "event_deck_tool_count": 4,
+        "max_aviel_in_play": 3,
+        "toolbox_cap": null,
+        "box_time_flies": false,
+        "helpers_start_together_slot": null,
+        "zone_blocked_lockout": false,
+        "max_blocked_meltdown": null,
+        "zone_overflow_rule": "NONE",
+        "clean_house_to_win": "NONE",
+        "errand_carry_limit": null,
+        "event_draw_on_clock_remaining": null,
+        "extra_event_on_mekimi_turn": false,
+        "end_of_round_blocked_tax_threshold": null,
+        "reshuffle_penalty": "NONE",
+        "telegraphed_next_event": false,
+        "priority_leftmost_mission": "NONE",
+        "blocked_stops_movement": false
+      },
+      "policies": {
+        "smart": {
+          "games": 1000,
+          "wins": 880,
+          "losses": 120,
+          "win_rate": 0.88,
+          "nail_biter_rate": 0.449,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.02,
+          "blowout_win_rate": 0.134,
+          "avg_rounds": 6.05,
+          "avg_turns": 23.17,
+          "avg_missions_done": 14.72,
+          "avg_missions_left_on_loss": 2.34,
+          "avg_spare_rounds_on_win": 0.74,
+          "avg_reshuffles": 0.43,
+          "loss_causes": {
+            "CLOCK_EOR": 118,
+            "TIME_FLIES": 2
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.66,
+            "abba_clutter_guards_per_game": 1.29,
+            "nael_learning_towers_per_game": 1.44,
+            "mommy_free_errands_per_game": 5.11,
+            "mommy_cluttered_errands_per_game": 1.63,
+            "mekimi_turbo_crawls_per_game": 2.95
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 1.43,
+            "snack_summons_per_game": 1.16,
+            "aviel_per_game": 1.67
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.888,
+              0.88,
+              0.872,
+              0.88
+            ],
+            "quartile_wr_spread": 0.016
+          }
+        },
+        "mixed": {
+          "games": 1000,
+          "wins": 633,
+          "losses": 367,
+          "win_rate": 0.633,
+          "nail_biter_rate": 0.628,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.049,
+          "blowout_win_rate": 0.042,
+          "avg_rounds": 6.41,
+          "avg_turns": 24.85,
+          "avg_missions_done": 14.22,
+          "avg_missions_left_on_loss": 2.12,
+          "avg_spare_rounds_on_win": 0.48,
+          "avg_reshuffles": 0.71,
+          "loss_causes": {
+            "CLOCK_EOR": 364,
+            "TIME_FLIES": 3
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.8,
+            "abba_clutter_guards_per_game": 1.17,
+            "nael_learning_towers_per_game": 1.38,
+            "mommy_free_errands_per_game": 5.31,
+            "mommy_cluttered_errands_per_game": 1.57,
+            "mekimi_turbo_crawls_per_game": 3.65
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.39,
+            "snack_summons_per_game": 1.1,
+            "aviel_per_game": 1.7
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.668,
+              0.6,
+              0.62,
+              0.644
+            ],
+            "quartile_wr_spread": 0.068
+          }
+        },
+        "casual": {
+          "games": 1000,
+          "wins": 178,
+          "losses": 822,
+          "win_rate": 0.178,
+          "nail_biter_rate": 0.524,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.291,
+          "blowout_win_rate": 0.003,
+          "avg_rounds": 6.67,
+          "avg_turns": 26.51,
+          "avg_missions_done": 12.53,
+          "avg_missions_left_on_loss": 3.0,
+          "avg_spare_rounds_on_win": 0.28,
+          "avg_reshuffles": 0.91,
+          "loss_causes": {
+            "CLOCK_EOR": 819,
+            "TIME_FLIES": 3
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 1.65,
+            "abba_clutter_guards_per_game": 0.9,
+            "nael_learning_towers_per_game": 1.24,
+            "mommy_free_errands_per_game": 3.66,
+            "mommy_cluttered_errands_per_game": 0.93,
+            "mekimi_turbo_crawls_per_game": 4.39
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.59,
+            "snack_summons_per_game": 0.0,
+            "aviel_per_game": 1.72
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.144,
+              0.2,
+              0.164,
+              0.204
+            ],
+            "quartile_wr_spread": 0.06
+          }
+        },
+        "random": {
+          "games": 1000,
+          "wins": 0,
+          "losses": 1000,
+          "win_rate": 0.0,
+          "nail_biter_rate": 0.0,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 1.0,
+          "blowout_win_rate": 0.0,
+          "avg_rounds": 6.64,
+          "avg_turns": 26.54,
+          "avg_missions_done": 1.84,
+          "avg_missions_left_on_loss": 13.16,
+          "avg_spare_rounds_on_win": 0.0,
+          "avg_reshuffles": 0.9,
+          "loss_causes": {
+            "CLOCK_EOR": 994,
+            "TIME_FLIES": 6
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.41,
+            "abba_clutter_guards_per_game": 1.18,
+            "nael_learning_towers_per_game": 0.2,
+            "mommy_free_errands_per_game": 1.65,
+            "mommy_cluttered_errands_per_game": 0.4,
+            "mekimi_turbo_crawls_per_game": 7.99
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.49,
+            "snack_summons_per_game": 1.98,
+            "aviel_per_game": 1.63
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "quartile_wr_spread": 0.0
+          }
+        }
+      },
+      "skill_gap": 0.702
+    }
+  },
+  "elapsed_sec": 93.27
+}

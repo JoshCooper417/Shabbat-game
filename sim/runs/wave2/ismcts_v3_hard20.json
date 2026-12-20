@@ -1,0 +1,117 @@
+{
+  "ruleset": "v3_official",
+  "transcript_comparisons": [],
+  "divergences_llm_beat_smart": [],
+  "ismcts_audit": {
+    "difficulty": "HARD",
+    "seeds": 20,
+    "elapsed_sec": 247.83,
+    "smart_wr": 0.85,
+    "ismcts_wr": 1.0,
+    "gap_pp": 15.0,
+    "within_6pp": false,
+    "smart_summary": {
+      "games": 20,
+      "wins": 17,
+      "losses": 3,
+      "win_rate": 0.85,
+      "nail_biter_rate": 0.45,
+      "early_wipe_rate": 0.0,
+      "hopeless_loss_rate": 0.05,
+      "blowout_win_rate": 0.1,
+      "avg_rounds": 6.2,
+      "avg_turns": 23.9,
+      "avg_missions_done": 14.55,
+      "avg_missions_left_on_loss": 3.0,
+      "avg_spare_rounds_on_win": 0.65,
+      "avg_reshuffles": 0.6,
+      "loss_causes": {
+        "CLOCK_EOR": 3
+      },
+      "helper_equity": {
+        "abba_solo_cleanups_per_game": 0.6,
+        "abba_clutter_guards_per_game": 1.1,
+        "nael_learning_towers_per_game": 1.6,
+        "mommy_free_errands_per_game": 5.15,
+        "mommy_cluttered_errands_per_game": 1.85,
+        "mekimi_turbo_crawls_per_game": 3.4
+      },
+      "tool_usage": {
+        "ice_coffee_per_game": 1.15,
+        "snack_summons_per_game": 1.4,
+        "aviel_per_game": 1.7
+      },
+      "seed_fairness": {
+        "quartile_wrs": [
+          1.0,
+          0.6,
+          1.0,
+          0.8
+        ],
+        "quartile_wr_spread": 0.4
+      }
+    },
+    "ismcts_summary": {
+      "games": 20,
+      "wins": 20,
+      "losses": 0,
+      "win_rate": 1.0,
+      "nail_biter_rate": 0.35,
+      "early_wipe_rate": 0.0,
+      "hopeless_loss_rate": 0.0,
+      "blowout_win_rate": 0.4,
+      "avg_rounds": 5.65,
+      "avg_turns": 21.95,
+      "avg_missions_done": 15.0,
+      "avg_missions_left_on_loss": 0.0,
+      "avg_spare_rounds_on_win": 1.05,
+      "avg_reshuffles": 0.25,
+      "loss_causes": {},
+      "helper_equity": {
+        "abba_solo_cleanups_per_game": 0.25,
+        "abba_clutter_guards_per_game": 1.45,
+        "nael_learning_towers_per_game": 1.4,
+        "mommy_free_errands_per_game": 4.95,
+        "mommy_cluttered_errands_per_game": 1.55,
+        "mekimi_turbo_crawls_per_game": 2.25
+      },
+      "tool_usage": {
+        "ice_coffee_per_game": 1.2,
+        "snack_summons_per_game": 1.4,
+        "aviel_per_game": 1.6
+      },
+      "seed_fairness": {
+        "quartile_wrs": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "quartile_wr_spread": 0.0
+      }
+    },
+    "disagreements": [
+      {
+        "seed": 2,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 5,
+        "ismcts_rounds": 5
+      },
+      {
+        "seed": 18,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 5,
+        "ismcts_rounds": 5
+      },
+      {
+        "seed": 20,
+        "smart_won": false,
+        "ismcts_won": true,
+        "smart_rounds": 6,
+        "ismcts_rounds": 6
+      }
+    ]
+  }
+}

@@ -1,0 +1,1283 @@
+{
+  "wave": 3,
+  "purpose": "Master multi-ply SO-ISMCTS + Observable Endgame Solver + 2-Event Crunch/Tax A/B benchmark",
+  "planner_config": {
+    "halving_schedule": [
+      [
+        10,
+        8
+      ],
+      [
+        5,
+        12
+      ],
+      [
+        2,
+        20
+      ]
+    ],
+    "max_tree_depth": 4,
+    "depth1_branch": 5,
+    "max_rollout_turns": 8,
+    "adaptive_exact_terminal_rounds_le": 3,
+    "use_endgame_solver": true
+  },
+  "beginner_300_check": {
+    "v3_official": {
+      "smart": {
+        "games": 300,
+        "wins": 300,
+        "losses": 0,
+        "win_rate": 1.0,
+        "nail_biter_rate": 0.0,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 1.0,
+        "avg_rounds": 4.33,
+        "avg_turns": 16.14,
+        "avg_missions_done": 10.0,
+        "avg_missions_left_on_loss": 0.0,
+        "avg_spare_rounds_on_win": 4.06,
+        "avg_reshuffles": 0.0,
+        "loss_causes": {},
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.36,
+          "abba_clutter_guards_per_game": 0.71,
+          "nael_learning_towers_per_game": 0.76,
+          "mommy_free_errands_per_game": 3.42,
+          "mommy_cluttered_errands_per_game": 0.68,
+          "mekimi_turbo_crawls_per_game": 2.14
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 0.62,
+          "snack_summons_per_game": 0.91,
+          "aviel_per_game": 1.4
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "quartile_wr_spread": 0.0
+        }
+      },
+      "mixed": {
+        "games": 300,
+        "wins": 299,
+        "losses": 1,
+        "win_rate": 0.9967,
+        "nail_biter_rate": 0.0033,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.99,
+        "avg_rounds": 4.86,
+        "avg_turns": 18.04,
+        "avg_missions_done": 10.0,
+        "avg_missions_left_on_loss": 1.0,
+        "avg_spare_rounds_on_win": 3.63,
+        "avg_reshuffles": 0.08,
+        "loss_causes": {
+          "CLOCK_EOR": 1
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.35,
+          "abba_clutter_guards_per_game": 0.71,
+          "nael_learning_towers_per_game": 0.89,
+          "mommy_free_errands_per_game": 3.74,
+          "mommy_cluttered_errands_per_game": 0.84,
+          "mekimi_turbo_crawls_per_game": 2.6
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.86,
+          "snack_summons_per_game": 0.81,
+          "aviel_per_game": 1.47
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            1.0,
+            0.9867,
+            1.0,
+            1.0
+          ],
+          "quartile_wr_spread": 0.0133
+        }
+      },
+      "casual": {
+        "games": 300,
+        "wins": 285,
+        "losses": 15,
+        "win_rate": 0.95,
+        "nail_biter_rate": 0.09,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.81,
+        "avg_rounds": 6.08,
+        "avg_turns": 23.01,
+        "avg_missions_done": 9.95,
+        "avg_missions_left_on_loss": 1.07,
+        "avg_spare_rounds_on_win": 2.7,
+        "avg_reshuffles": 0.48,
+        "loss_causes": {
+          "CLOCK_EOR": 15
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.56,
+          "abba_clutter_guards_per_game": 0.58,
+          "nael_learning_towers_per_game": 0.89,
+          "mommy_free_errands_per_game": 2.88,
+          "mommy_cluttered_errands_per_game": 0.6,
+          "mekimi_turbo_crawls_per_game": 3.49
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.37,
+          "snack_summons_per_game": 0.0,
+          "aviel_per_game": 1.64
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.96,
+            0.9067,
+            0.9867,
+            0.9467
+          ],
+          "quartile_wr_spread": 0.08
+        }
+      },
+      "elapsed_sec": 7.11
+    },
+    "crunch_balagan_tax_printed": {
+      "smart": {
+        "games": 300,
+        "wins": 299,
+        "losses": 1,
+        "win_rate": 0.9967,
+        "nail_biter_rate": 0.0033,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.9867,
+        "avg_rounds": 4.79,
+        "avg_turns": 18.13,
+        "avg_missions_done": 10.0,
+        "avg_missions_left_on_loss": 1.0,
+        "avg_spare_rounds_on_win": 3.51,
+        "avg_reshuffles": 0.1,
+        "loss_causes": {
+          "CLOCK_EOR": 1
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.84,
+          "abba_clutter_guards_per_game": 0.94,
+          "nael_learning_towers_per_game": 0.79,
+          "mommy_free_errands_per_game": 3.77,
+          "mommy_cluttered_errands_per_game": 0.65,
+          "mekimi_turbo_crawls_per_game": 2.39
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.54,
+          "snack_summons_per_game": 0.96,
+          "aviel_per_game": 1.48
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.9867,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "quartile_wr_spread": 0.0133
+        }
+      },
+      "mixed": {
+        "games": 300,
+        "wins": 279,
+        "losses": 21,
+        "win_rate": 0.93,
+        "nail_biter_rate": 0.1033,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0033,
+        "blowout_win_rate": 0.7867,
+        "avg_rounds": 5.18,
+        "avg_turns": 19.47,
+        "avg_missions_done": 9.89,
+        "avg_missions_left_on_loss": 1.57,
+        "avg_spare_rounds_on_win": 2.86,
+        "avg_reshuffles": 0.24,
+        "loss_causes": {
+          "BLOCKED_TAX": 12,
+          "CLOCK_EOR": 9
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.86,
+          "abba_clutter_guards_per_game": 0.99,
+          "nael_learning_towers_per_game": 1.01,
+          "mommy_free_errands_per_game": 3.83,
+          "mommy_cluttered_errands_per_game": 0.79,
+          "mekimi_turbo_crawls_per_game": 2.65
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.11,
+          "snack_summons_per_game": 1.15,
+          "aviel_per_game": 1.58
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.9467,
+            0.9067,
+            0.9333,
+            0.9333
+          ],
+          "quartile_wr_spread": 0.04
+        }
+      },
+      "casual": {
+        "games": 300,
+        "wins": 236,
+        "losses": 64,
+        "win_rate": 0.7867,
+        "nail_biter_rate": 0.2767,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.56,
+        "avg_rounds": 5.89,
+        "avg_turns": 22.45,
+        "avg_missions_done": 9.71,
+        "avg_missions_left_on_loss": 1.36,
+        "avg_spare_rounds_on_win": 2.14,
+        "avg_reshuffles": 0.59,
+        "loss_causes": {
+          "BLOCKED_TAX": 43,
+          "CLOCK_EOR": 21
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.01,
+          "abba_clutter_guards_per_game": 0.68,
+          "nael_learning_towers_per_game": 0.8,
+          "mommy_free_errands_per_game": 2.83,
+          "mommy_cluttered_errands_per_game": 0.51,
+          "mekimi_turbo_crawls_per_game": 3.18
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.43,
+          "snack_summons_per_game": 1.01,
+          "aviel_per_game": 1.67
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.8133,
+            0.7867,
+            0.7467,
+            0.8
+          ],
+          "quartile_wr_spread": 0.0667
+        }
+      },
+      "elapsed_sec": 14.45
+    },
+    "balagan_tax_1rule": {
+      "smart": {
+        "games": 300,
+        "wins": 300,
+        "losses": 0,
+        "win_rate": 1.0,
+        "nail_biter_rate": 0.0,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.98,
+        "avg_rounds": 4.8,
+        "avg_turns": 18.22,
+        "avg_missions_done": 10.0,
+        "avg_missions_left_on_loss": 0.0,
+        "avg_spare_rounds_on_win": 3.47,
+        "avg_reshuffles": 0.1,
+        "loss_causes": {},
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.85,
+          "abba_clutter_guards_per_game": 0.91,
+          "nael_learning_towers_per_game": 0.79,
+          "mommy_free_errands_per_game": 3.8,
+          "mommy_cluttered_errands_per_game": 0.67,
+          "mekimi_turbo_crawls_per_game": 2.4
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.54,
+          "snack_summons_per_game": 0.95,
+          "aviel_per_game": 1.48
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "quartile_wr_spread": 0.0
+        }
+      },
+      "mixed": {
+        "games": 300,
+        "wins": 291,
+        "losses": 9,
+        "win_rate": 0.97,
+        "nail_biter_rate": 0.09,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.7767,
+        "avg_rounds": 5.2,
+        "avg_turns": 19.5,
+        "avg_missions_done": 9.95,
+        "avg_missions_left_on_loss": 1.56,
+        "avg_spare_rounds_on_win": 2.75,
+        "avg_reshuffles": 0.2,
+        "loss_causes": {
+          "CLOCK_EOR": 4,
+          "BLOCKED_TAX": 5
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.89,
+          "abba_clutter_guards_per_game": 0.92,
+          "nael_learning_towers_per_game": 1.03,
+          "mommy_free_errands_per_game": 3.83,
+          "mommy_cluttered_errands_per_game": 0.78,
+          "mekimi_turbo_crawls_per_game": 2.65
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.05,
+          "snack_summons_per_game": 1.17,
+          "aviel_per_game": 1.55
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.9733,
+            0.96,
+            0.96,
+            0.9867
+          ],
+          "quartile_wr_spread": 0.0267
+        }
+      },
+      "casual": {
+        "games": 300,
+        "wins": 249,
+        "losses": 51,
+        "win_rate": 0.83,
+        "nail_biter_rate": 0.26,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.5633,
+        "avg_rounds": 5.9,
+        "avg_turns": 22.43,
+        "avg_missions_done": 9.77,
+        "avg_missions_left_on_loss": 1.33,
+        "avg_spare_rounds_on_win": 2.07,
+        "avg_reshuffles": 0.47,
+        "loss_causes": {
+          "CLOCK_EOR": 23,
+          "BLOCKED_TAX": 28
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.01,
+          "abba_clutter_guards_per_game": 0.59,
+          "nael_learning_towers_per_game": 0.8,
+          "mommy_free_errands_per_game": 2.84,
+          "mommy_cluttered_errands_per_game": 0.53,
+          "mekimi_turbo_crawls_per_game": 3.18
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.32,
+          "snack_summons_per_game": 0.97,
+          "aviel_per_game": 1.64
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.8533,
+            0.8133,
+            0.7867,
+            0.8667
+          ],
+          "quartile_wr_spread": 0.08
+        }
+      },
+      "elapsed_sec": 14.19
+    },
+    "zone_lockout_1rule": {
+      "smart": {
+        "games": 300,
+        "wins": 300,
+        "losses": 0,
+        "win_rate": 1.0,
+        "nail_biter_rate": 0.0,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.9833,
+        "avg_rounds": 5.06,
+        "avg_turns": 18.99,
+        "avg_missions_done": 10.0,
+        "avg_missions_left_on_loss": 0.0,
+        "avg_spare_rounds_on_win": 3.44,
+        "avg_reshuffles": 0.19,
+        "loss_causes": {},
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 0.87,
+          "abba_clutter_guards_per_game": 1.07,
+          "nael_learning_towers_per_game": 0.99,
+          "mommy_free_errands_per_game": 3.65,
+          "mommy_cluttered_errands_per_game": 0.77,
+          "mekimi_turbo_crawls_per_game": 2.51
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 1.25,
+          "snack_summons_per_game": 1.08,
+          "aviel_per_game": 1.5
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "quartile_wr_spread": 0.0
+        }
+      },
+      "mixed": {
+        "games": 300,
+        "wins": 297,
+        "losses": 3,
+        "win_rate": 0.99,
+        "nail_biter_rate": 0.0433,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.0,
+        "blowout_win_rate": 0.86,
+        "avg_rounds": 5.82,
+        "avg_turns": 21.96,
+        "avg_missions_done": 9.98,
+        "avg_missions_left_on_loss": 1.67,
+        "avg_spare_rounds_on_win": 2.85,
+        "avg_reshuffles": 0.45,
+        "loss_causes": {
+          "CLOCK_EOR": 3
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.04,
+          "abba_clutter_guards_per_game": 0.95,
+          "nael_learning_towers_per_game": 0.97,
+          "mommy_free_errands_per_game": 4.12,
+          "mommy_cluttered_errands_per_game": 0.81,
+          "mekimi_turbo_crawls_per_game": 3.03
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 2.22,
+          "snack_summons_per_game": 1.28,
+          "aviel_per_game": 1.64
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.9867,
+            0.9867,
+            1.0,
+            0.9867
+          ],
+          "quartile_wr_spread": 0.0133
+        }
+      },
+      "casual": {
+        "games": 300,
+        "wins": 210,
+        "losses": 90,
+        "win_rate": 0.7,
+        "nail_biter_rate": 0.4,
+        "early_wipe_rate": 0.0,
+        "hopeless_loss_rate": 0.02,
+        "blowout_win_rate": 0.3733,
+        "avg_rounds": 7.59,
+        "avg_turns": 29.23,
+        "avg_missions_done": 9.52,
+        "avg_missions_left_on_loss": 1.6,
+        "avg_spare_rounds_on_win": 1.64,
+        "avg_reshuffles": 0.83,
+        "loss_causes": {
+          "CLOCK_EOR": 90
+        },
+        "helper_equity": {
+          "abba_solo_cleanups_per_game": 1.19,
+          "abba_clutter_guards_per_game": 0.72,
+          "nael_learning_towers_per_game": 0.77,
+          "mommy_free_errands_per_game": 2.68,
+          "mommy_cluttered_errands_per_game": 0.52,
+          "mekimi_turbo_crawls_per_game": 4.28
+        },
+        "tool_usage": {
+          "ice_coffee_per_game": 3.08,
+          "snack_summons_per_game": 1.53,
+          "aviel_per_game": 1.74
+        },
+        "seed_fairness": {
+          "quartile_wrs": [
+            0.76,
+            0.7467,
+            0.64,
+            0.6533
+          ],
+          "quartile_wr_spread": 0.12
+        }
+      },
+      "elapsed_sec": 11.39
+    }
+  },
+  "results": {
+    "crunch_balagan_tax_printed": {
+      "STANDARD": {
+        "ruleset": "crunch_balagan_tax_printed",
+        "difficulty": "STANDARD",
+        "seeds": 30,
+        "smart_elapsed_sec": 3.39,
+        "ismcts_cpu_sec": 3675.43,
+        "old_smart_wr": 0.2667,
+        "smart_wr": 0.3333,
+        "smart_delta_pp": 6.66,
+        "old_ismcts_wr": 0.6333,
+        "ismcts_wr": 0.8,
+        "ismcts_delta_pp": 16.67,
+        "gap_pp": 46.67,
+        "smart_summary": {
+          "games": 30,
+          "wins": 10,
+          "losses": 20,
+          "win_rate": 0.3333,
+          "nail_biter_rate": 0.4333,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.2667,
+          "blowout_win_rate": 0.0667,
+          "avg_rounds": 5.37,
+          "avg_turns": 20.97,
+          "avg_missions_done": 10.8,
+          "avg_missions_left_on_loss": 3.3,
+          "avg_spare_rounds_on_win": 0.7,
+          "avg_reshuffles": 0.67,
+          "loss_causes": {
+            "CLOCK_EOR": 9,
+            "BLOCKED_TAX": 11
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.8,
+            "abba_clutter_guards_per_game": 2.1,
+            "nael_learning_towers_per_game": 1.1,
+            "mommy_free_errands_per_game": 4.53,
+            "mommy_cluttered_errands_per_game": 1.0,
+            "mekimi_turbo_crawls_per_game": 3.0
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.03,
+            "snack_summons_per_game": 1.53,
+            "aviel_per_game": 1.5
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.1429,
+              0.2857,
+              0.2857,
+              0.5556
+            ],
+            "quartile_wr_spread": 0.4127
+          }
+        },
+        "ismcts_summary": {
+          "games": 30,
+          "wins": 24,
+          "losses": 6,
+          "win_rate": 0.8,
+          "nail_biter_rate": 0.3,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.1,
+          "blowout_win_rate": 0.2667,
+          "avg_rounds": 5.67,
+          "avg_turns": 21.97,
+          "avg_missions_done": 12.23,
+          "avg_missions_left_on_loss": 3.83,
+          "avg_spare_rounds_on_win": 1.0,
+          "avg_reshuffles": 0.6,
+          "loss_causes": {
+            "CLOCK_EOR": 5,
+            "BLOCKED_TAX": 1
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.47,
+            "abba_clutter_guards_per_game": 3.3,
+            "nael_learning_towers_per_game": 1.83,
+            "mommy_free_errands_per_game": 4.97,
+            "mommy_cluttered_errands_per_game": 1.2,
+            "mekimi_turbo_crawls_per_game": 2.73
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.03,
+            "snack_summons_per_game": 1.77,
+            "aviel_per_game": 1.6
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.5714,
+              1.0,
+              0.8571,
+              0.7778
+            ],
+            "quartile_wr_spread": 0.4286
+          }
+        },
+        "per_seed": [
+          {
+            "seed": 1,
+            "smart_won": true,
+            "smart_rounds": 6,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 2,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 11,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 3,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 11,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 4,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 9,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 5,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 11,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 6,
+            "smart_won": true,
+            "smart_rounds": 6,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 7,
+            "smart_won": true,
+            "smart_rounds": 5,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 8,
+            "smart_won": true,
+            "smart_rounds": 7,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 7,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 9,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 12,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 10,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 8,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": false,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 10,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 11,
+            "smart_won": true,
+            "smart_rounds": 6,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 12,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 8,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 10,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 13,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 8,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 7,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 14,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 10,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 15,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 8,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 8,
+            "ismcts_loss_category": "BLOCKED_TAX"
+          },
+          {
+            "seed": 16,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 11,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 7,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 17,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 10,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 18,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 6,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 19,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 7,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": false,
+            "ismcts_rounds": 4,
+            "ismcts_missions_done": 8,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 20,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 9,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 21,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 10,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 22,
+            "smart_won": true,
+            "smart_rounds": 7,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 23,
+            "smart_won": true,
+            "smart_rounds": 5,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 24,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 11,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 25,
+            "smart_won": true,
+            "smart_rounds": 6,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 26,
+            "smart_won": true,
+            "smart_rounds": 6,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 27,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 10,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": false,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 12,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 28,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 12,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 29,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 12,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 30,
+            "smart_won": true,
+            "smart_rounds": 5,
+            "smart_missions_done": 13,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "NONE"
+          }
+        ]
+      },
+      "HARD": {
+        "ruleset": "crunch_balagan_tax_printed",
+        "difficulty": "HARD",
+        "seeds": 20,
+        "smart_elapsed_sec": 1.28,
+        "ismcts_cpu_sec": 2368.94,
+        "old_smart_wr": 0.05,
+        "smart_wr": 0.05,
+        "smart_delta_pp": 0.0,
+        "old_ismcts_wr": 0.45,
+        "ismcts_wr": 0.55,
+        "ismcts_delta_pp": 10.0,
+        "gap_pp": 50.0,
+        "smart_summary": {
+          "games": 20,
+          "wins": 1,
+          "losses": 19,
+          "win_rate": 0.05,
+          "nail_biter_rate": 0.1,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.65,
+          "blowout_win_rate": 0.0,
+          "avg_rounds": 5.25,
+          "avg_turns": 20.95,
+          "avg_missions_done": 10.35,
+          "avg_missions_left_on_loss": 4.89,
+          "avg_spare_rounds_on_win": 1.0,
+          "avg_reshuffles": 0.7,
+          "loss_causes": {
+            "BLOCKED_TAX": 10,
+            "CLOCK_EOR": 9
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.9,
+            "abba_clutter_guards_per_game": 2.2,
+            "nael_learning_towers_per_game": 1.25,
+            "mommy_free_errands_per_game": 4.6,
+            "mommy_cluttered_errands_per_game": 0.95,
+            "mekimi_turbo_crawls_per_game": 2.95
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.1,
+            "snack_summons_per_game": 1.7,
+            "aviel_per_game": 1.35
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.0,
+              0.0,
+              0.0,
+              0.2
+            ],
+            "quartile_wr_spread": 0.2
+          }
+        },
+        "ismcts_summary": {
+          "games": 20,
+          "wins": 11,
+          "losses": 9,
+          "win_rate": 0.55,
+          "nail_biter_rate": 0.4,
+          "early_wipe_rate": 0.0,
+          "hopeless_loss_rate": 0.35,
+          "blowout_win_rate": 0.05,
+          "avg_rounds": 6.0,
+          "avg_turns": 23.85,
+          "avg_missions_done": 12.9,
+          "avg_missions_left_on_loss": 4.67,
+          "avg_spare_rounds_on_win": 0.45,
+          "avg_reshuffles": 0.9,
+          "loss_causes": {
+            "BLOCKED_TAX": 4,
+            "CLOCK_EOR": 5
+          },
+          "helper_equity": {
+            "abba_solo_cleanups_per_game": 0.7,
+            "abba_clutter_guards_per_game": 2.95,
+            "nael_learning_towers_per_game": 1.2,
+            "mommy_free_errands_per_game": 5.55,
+            "mommy_cluttered_errands_per_game": 1.35,
+            "mekimi_turbo_crawls_per_game": 2.9
+          },
+          "tool_usage": {
+            "ice_coffee_per_game": 2.3,
+            "snack_summons_per_game": 1.8,
+            "aviel_per_game": 1.6
+          },
+          "seed_fairness": {
+            "quartile_wrs": [
+              0.2,
+              0.8,
+              0.6,
+              0.6
+            ],
+            "quartile_wr_spread": 0.6
+          }
+        },
+        "per_seed": [
+          {
+            "seed": 1,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 12,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 8,
+            "ismcts_loss_category": "BLOCKED_TAX"
+          },
+          {
+            "seed": 2,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 13,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 3,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 11,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 7,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 4,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 9,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 5,
+            "smart_won": false,
+            "smart_rounds": 7,
+            "smart_missions_done": 12,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 6,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 12,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 7,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 11,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 11,
+            "ismcts_loss_category": "BLOCKED_TAX"
+          },
+          {
+            "seed": 8,
+            "smart_won": true,
+            "smart_rounds": 7,
+            "smart_missions_done": 15,
+            "smart_loss_category": "NONE",
+            "ismcts_won": true,
+            "ismcts_rounds": 7,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 9,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 10,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": true,
+            "ismcts_rounds": 8,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 10,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 8,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 9,
+            "ismcts_loss_category": "BLOCKED_TAX"
+          },
+          {
+            "seed": 11,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 14,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 8,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 12,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 9,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 11,
+            "ismcts_loss_category": "BLOCKED_TAX"
+          },
+          {
+            "seed": 13,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 8,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": false,
+            "ismcts_rounds": 4,
+            "ismcts_missions_done": 9,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 14,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 10,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 15,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 8,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": false,
+            "ismcts_rounds": 7,
+            "ismcts_missions_done": 12,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 16,
+            "smart_won": false,
+            "smart_rounds": 6,
+            "smart_missions_done": 12,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 7,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          },
+          {
+            "seed": 17,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 7,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": false,
+            "ismcts_rounds": 7,
+            "ismcts_missions_done": 13,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 18,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 9,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 11,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 19,
+            "smart_won": false,
+            "smart_rounds": 4,
+            "smart_missions_done": 7,
+            "smart_loss_category": "CLOCK_EOR",
+            "ismcts_won": false,
+            "ismcts_rounds": 5,
+            "ismcts_missions_done": 9,
+            "ismcts_loss_category": "CLOCK_EOR"
+          },
+          {
+            "seed": 20,
+            "smart_won": false,
+            "smart_rounds": 5,
+            "smart_missions_done": 10,
+            "smart_loss_category": "BLOCKED_TAX",
+            "ismcts_won": true,
+            "ismcts_rounds": 6,
+            "ismcts_missions_done": 15,
+            "ismcts_loss_category": "NONE"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preparing for Shabbat — Cooper Family House Rules (1-Page Print Sheet)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @media print {
+      @page { size: letter portrait; margin: 0.45in; }
+      body { background: #ffffff !important; color: #111827 !important; }
+      .no-print { display: none !important; }
+      .print-sheet {
+        box-shadow: none !important;
+        border: 1.5px solid #d1d5db !important;
+        background: #ffffff !important;
+        color: #111827 !important;
+        padding: 18px 22px !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+      }
+      .print-card {
+        background: #f9fafb !important;
+        border-color: #d1d5db !important;
+        color: #111827 !important;
+      }
+      .print-muted { color: #374151 !important; }
+      .print-badge {
+        border: 1px solid #9ca3af !important;
+        background: #f3f4f6 !important;
+        color: #111827 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-6 m-0">
+  <div class="max-w-3xl mx-auto space-y-4">
+
+    <!-- Interactive Selector Bar (Hidden When Printing) -->
+    <div class="no-print bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+            Choose Which Ruleset to Preview &amp; Print on 1 Page
+          </div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5">
+            All options use your exact 72 printed cards — click Print to slip straight into your box.
+          </div>
+        </div>
+        <button
+          id="printBtn"
+          type="button"
+          class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer"
+        >
+          Print 1-Page Sheet
+        </button>
+      </div>
+      <div id="flavorTabs" class="flex flex-wrap gap-2" role="tablist"></div>
+    </div>
+
+    <!-- Printable 1-Page Sheet -->
+    <main class="print-sheet bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 sm:p-7 space-y-5 shadow-sm">
+      <!-- Header -->
+      <header class="border-b border-[var(--card-border)] pb-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="badgeRank" class="print-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]"></span>
+            <span id="badgeTier" class="print-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)]"></span>
+            <span id="badgeTeach" class="print-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] text-[var(--muted-foreground)]"></span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">
+            Preparing for Shabbat — Cooper Family House Rules
+          </h1>
+          <p id="subtitle" class="print-muted text-sm text-[var(--muted-foreground)]"></p>
+        </div>
+      </header>
+
+      <!-- Core Rules -->
+      <section class="space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="rulesHeading" class="text-base font-bold"></h2>
+          <span class="print-muted text-xs text-[var(--muted-foreground)]">Keep all 72 printed cards as-is</span>
+        </div>
+        <ol id="rulesList" class="space-y-2.5"></ol>
+      </section>
+
+      <!-- Setup Strip + Helper Coaching Tips (2-Column Grid) -->
+      <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="print-card bg-[var(--content)] border border-[var(--card-border)] rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold">Difficulty Setup</h3>
+            <span id="setupBadge" class="print-muted text-xs font-medium text-[var(--muted-foreground)]"></span>
+          </div>
+          <div id="setupRows" class="space-y-2 text-xs"></div>
+        </div>
+
+        <div class="print-card bg-[var(--content)] border border-[var(--card-border)] rounded-xl p-4 space-y-2.5">
+          <h3 class="text-sm font-bold">Family Table Tips (Ages 6+)</h3>
+          <ul id="tipsList" class="space-y-2 text-xs"></ul>
+        </div>
+      </section>
+
+      <!-- Quick-Swap Variants Reference -->
+      <section class="space-y-2">
+        <h3 class="text-sm font-bold">Quick-Swap Variants (Same 72 Printed Cards)</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-[var(--card-border)] text-[var(--muted-foreground)] print-muted">
+                <th class="py-1.5 pr-3 font-semibold">Variant</th>
+                <th class="py-1.5 pr-3 font-semibold">House Rules</th>
+                <th class="py-1.5 pr-3 font-semibold">Setup</th>
+                <th class="py-1.5 font-semibold">Best For</th>
+              </tr>
+            </thead>
+            <tbody id="altTableBody" class="divide-y divide-[var(--card-border)]"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Printed-Card Quick FAQ -->
+      <section class="border-t border-[var(--card-border)] pt-3.5 space-y-2">
+        <h3 class="text-sm font-bold">Printed-Card Quick FAQ</h3>
+        <div id="faqList" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const FLAVORS = {
+      crunch_balagan_tax: {
+        tabLabel: "#1 Sunset Tax & Friday Crunch",
+        rankBadge: "#1 Recommended for Smart Adults",
+        tierBadge: "Pure Tier 0 · Zero Card Contradictions",
+        teachBadge: "2 Rules · Under 45-Second Teach",
+        title: "Balagan Sunset Tax & Friday Crunch",
+        subtitle: "Version 3 Printed-Card Edition · Event Deck stays face-down · Dramatic final-2-rounds sprint (add 1 Clock card for kids & learning)!",
+        setupBadge: "Exact Printed Setup (or +1 Clock Family+)",
+        rules: [
+          {
+            name: "Balagan Sunset Tax",
+            body: "At the end of each round (right after Mekimi’s Event), if 3 or more rooms are Red Blocked, do 1 extra Clock Flip!",
+            note: "That means 2 Clock Flips at round end instead of 1. Each Cousin Aviel shield still blocks 1 Clock Flip per card as usual."
+          },
+          {
+            name: "Friday Crunch",
+            body: "Once 2 or fewer face-down Clock cards remain (even if shielded by Cousin Aviel), flip 2 Event cards at the end of every Helper’s turn.",
+            note: "Flip and resolve Event cards one at a time. If the first card is Time Flies and flips Shabbat Begins!, stop right away."
+          }
+        ],
+        setups: [
+          { mode: "Beginner (Ages 6+)", spec: "10 Missions, 7 Clock cards", detail: "Family+ option: 8 Clock cards · Center room Cluttered · Box Time Flies · 2 Tools" },
+          { mode: "Standard", spec: "13 Missions, 6 Clock cards", detail: "Family+ option: 7 Clock cards · Top & Bottom Center Cluttered · All 18 Slow-Downs · 2 Tools" },
+          { mode: "Hard", spec: "15 Missions, 6 Clock cards", detail: "Family+ option: 7 Clock cards · Top & Bottom Center Cluttered · All 18 Slow-Downs · 2 Tools" }
+        ],
+        tips: [
+          { lead: "Clean house before Friday Crunch:", text: "Entering the final 2 Clock cards with 0 or 1 Red Blocked room keeps the 2-Event storm survivable!" },
+          { lead: "Save Cluttered rooms for Nael & Mommy:", text: "Only Red Blocked rooms count toward Sunset Tax—leave sideways rooms for Learning Tower Power! and Errand Express." },
+          { lead: "Save Ice Coffee & Cousin Aviel:", text: "During Friday Crunch, clearing 2 Cluttered rooms with Ice Coffee Boost prevents back-to-back Red Blocked flips." }
+        ],
+        faq: [
+          {
+            q: "When do we check Sunset Tax?",
+            a: "Once per round, right after Mekimi’s Event. Do the normal Clock Flip, then if 3 or more rooms are Red Blocked, do 1 extra Clock Flip (2 total). Each Cousin Aviel blocks 1 flip; if Shabbat Begins! flips on either, stop right away!"
+          },
+          {
+            q: "When does Friday Crunch start?",
+            a: "Check right before flipping Events on each turn: if only 1 Friday Afternoon + Shabbat Begins! (or just Shabbat Begins!) remain face-down (even if shielded by Cousin Aviel), flip 2 Event cards!"
+          },
+          {
+            q: "Exact Printed vs. Family+ (+1 Clock)?",
+            a: "Exact printed setup (6 Clock cards on Standard & Hard) is the tight adult challenge. Add 1 extra Clock card while learning or playing with younger kids, then remove it once you start winning!"
+          }
+        ]
+      },
+      one_rule_express: {
+        tabLabel: "1-Rule Express",
+        rankBadge: "Ultra-Minimal · 1 Sentence",
+        tierBadge: "Pure Tier 0 or Tier 0.5 · Zero Setup Changes",
+        teachBadge: "1 Rule · 15-Second Teach",
+        title: "1-Rule Express (Pick Either Single Rule!)",
+        subtitle: "Version 3 Printed-Card Edition · Fastest possible teach — keep the Event Deck face-down and use exact printed setup!",
+        setupBadge: "100% Exact Printed Setup",
+        rules: [
+          {
+            name: "Option A — Balagan Sunset Tax Only (Pure Tier 0)",
+            body: "At the end of each round (right after Mekimi’s Event), if 3 or more rooms are Red Blocked, do 1 extra Clock Flip!",
+            note: "Zero card-text friction — every printed card works word-for-word as written."
+          },
+          {
+            name: "Option B — Zone Lockout Only (Tier 0.5)",
+            body: "While any room in a Zone is Red Blocked, nobody can do Missions (Team Chores, Pick Ups, or Deliveries) in that Zone.",
+            note: "Walking, Tidying/Unblocking, Free Handoffs, and Tools all still work normally!"
+          }
+        ],
+        setups: [
+          { mode: "Beginner (Ages 6+)", spec: "10 Missions, 7 Clock cards", detail: "Center room Cluttered · Box Time Flies · 2 Tools in Toolbox" },
+          { mode: "Standard", spec: "13 Missions, 6 Clock cards", detail: "Top & Bottom Center Cluttered · All 18 Slow-Downs · 2 Tools in Toolbox" },
+          { mode: "Hard", spec: "15 Missions, 6 Clock cards", detail: "Top & Bottom Center Cluttered · All 18 Slow-Downs · 2 Tools in Toolbox" }
+        ],
+        tips: [
+          { lead: "Pick ONE rule per game:", text: "Both rules stand cleanly on their own for a quick step up from Official Printed Rules." },
+          { lead: "Abba becomes a Round-1 hero:", text: "Solo Cleanup suddenly earns its keep early instead of sitting unused all game!" },
+          { lead: "Ready for tighter pressure?", text: "Add Friday Crunch (2 Events per turn when 2 or fewer Clock cards remain) on top of Sunset Tax to jump straight to #1!" }
+        ],
+        faq: [
+          {
+            q: "Which 1-rule option is simpler for kids?",
+            a: "Balagan Sunset Tax has zero card-text overlap and stays super welcoming on Beginner—just count Red Blocked rooms after Mekimi’s Event!"
+          },
+          {
+            q: "How does Cousin Aviel work with Sunset Tax?",
+            a: "Each Cousin Aviel blocks 1 Clock Flip. If you owe 2 flips (normal + Sunset Tax) and have 1 Aviel, Aviel blocks 1 and you still flip 1 Clock card."
+          },
+          {
+            q: "Need any extra tokens or reminders?",
+            a: "Zero! Every state is already visible right on the 3×3 room grid and Shabbat Clock."
+          }
+        ]
+      },
+      forecast_zone_lockout_v2: {
+        tabLabel: "Zone Lockout & Forecast",
+        rankBadge: "Spatial Puzzle Variant",
+        tierBadge: "Tier 0.5 · 1 Zone Readiness Rule",
+        teachBadge: "2 Rules · Under 45-Second Teach",
+        title: "Zone Lockout & Friday Forecast",
+        subtitle: "Version 3 Printed-Card Edition · Protect whole Zones together! (Lighter for experienced adults who plan around the Forecast.)",
+        setupBadge: "Beginner +1 Clock · Standard +1 Mission",
+        rules: [
+          {
+            name: "Zone Lockout",
+            body: "While any room in a Zone is Red Blocked, nobody can do Missions (Team Chores, Pick Ups, or Deliveries) in that Zone.",
+            note: "Walking in and out, Tidying/Unblocking, Free Handoffs, and Household Tools all still work normally!"
+          },
+          {
+            name: "Friday Forecast",
+            body: "Keep the top card of the Event Deck face-up so the whole family can see what’s coming next.",
+            note: "Spot which Zone is about to lock out and defend it before the Slow-Down flips!"
+          }
+        ],
+        setups: [
+          { mode: "Beginner (Ages 6+)", spec: "10 Missions, 8 Clock cards", detail: "Center room Cluttered · Box Time Flies · 2 Tools in Toolbox" },
+          { mode: "Standard", spec: "14 Missions, 6 Clock cards", detail: "Top & Bottom Center Cluttered · All 18 Slow-Downs · 2 Tools in Toolbox" },
+          { mode: "Hard", spec: "15 Missions, 6 Clock cards", detail: "Exact printed Hard setup · Top & Bottom Center Cluttered · 2 Tools in Toolbox" }
+        ],
+        tips: [
+          { lead: "Guard hot Mission Zones:", text: "If 2 Missions share a Zone, park Abba on a Cluttered room there to stop a Zone Lockout cold!" },
+          { lead: "Relay through locked Zones:", text: "Even when a Zone is locked, you can still walk in, Free Handoff Errands, and play Snack Summons to co-unblock." },
+          { lead: "Want a tougher adult challenge?", text: "Flip the Event Deck face-down (Zone Lockout Only) on exact printed 13 Missions and 6 Clock cards!" }
+        ],
+        faq: [
+          {
+            q: "What still works in a locked Zone?",
+            a: "Walking, Tidying/Unblocking, Free Handoffs, and Tools all work normally! Only Team Chores, Pick Ups, and Deliveries wait until the Zone has 0 Red rooms."
+          },
+          {
+            q: "What about 2-Zone Errands?",
+            a: "To Pick Up, the Start Zone must have 0 Red Blocked rooms. To Deliver, the End Zone must have 0 Red Blocked rooms."
+          },
+          {
+            q: "Why is this marked as a lighter variant?",
+            a: "Seeing the next Event face-up lets experienced adults station Abba’s Clutter Guard ahead of time and prevent most Zone Lockouts."
+          }
+        ]
+      },
+      forecast_balagan_tax: {
+        tabLabel: "Forecast & Sunset Tax (Family Fun)",
+        rankBadge: "Breezy Family Fun Variant",
+        tierBadge: "Pure Tier 0 · Zero Card Contradictions",
+        teachBadge: "2 Rules · Under 45-Second Teach",
+        title: "Friday Forecast & Balagan Sunset Tax",
+        subtitle: "Version 3 Printed-Card Edition · Great for kids calling out the Forecast! (Forgiving once adults master Clutter Guard defense.)",
+        setupBadge: "100% Exact Printed Setup",
+        rules: [
+          {
+            name: "Friday Forecast",
+            body: "Keep the top card of the Event Deck face-up so the whole family can see what’s coming next.",
+            note: "When the Event Deck reshuffles, flip the new top card face-up. Kids love being the family “Weather Forecaster”!"
+          },
+          {
+            name: "Balagan Sunset Tax",
+            body: "At the end of each round (right after Mekimi’s Event), if 3 or more rooms are Red Blocked, do 1 extra Clock Flip!",
+            note: "That means 2 Clock Flips at round end instead of 1. Cousin Aviel shields 1 flip per card as usual."
+          }
+        ],
+        setups: [
+          { mode: "Beginner (Ages 6+)", spec: "10 Missions, 7 Clock cards", detail: "Center room Cluttered · Box Time Flies · 2 Tools in Toolbox" },
+          { mode: "Standard", spec: "13 Missions, 6 Clock cards", detail: "Top & Bottom Center Cluttered · All 18 Slow-Downs · 2 Tools in Toolbox" },
+          { mode: "Hard", spec: "15 Missions, 6 Clock cards", detail: "Top & Bottom Center Cluttered · All 18 Slow-Downs · 2 Tools in Toolbox" }
+        ],
+        tips: [
+          { lead: "Save Cluttered rooms for Nael & Mommy:", text: "Only Red Blocked rooms count toward Sunset Tax—leave sideways rooms for Learning Tower Power! and Errand Express." },
+          { lead: "Let Abba play goalie:", text: "Spot a Slow-Down on Friday Forecast? Park Abba in that Zone’s Cluttered room so Clutter Guard cancels the Red flip!" },
+          { lead: "Ready to crank up difficulty?", text: "Flip the Event Deck face-down and swap in Friday Crunch (#1) once your family starts beating this easily!" }
+        ],
+        faq: [
+          {
+            q: "When do we check Sunset Tax?",
+            a: "Once per round, right after Mekimi’s Event card. Do the normal Clock Flip, then if 3 or more rooms are Red Blocked, do 1 extra Clock Flip. If Shabbat Begins! flips on either, stop right away!"
+          },
+          {
+            q: "Does this contradict any printed card?",
+            a: "Not a single word! Every Helper power, Tool, Mission, and Slow-Down card works 100% as printed."
+          },
+          {
+            q: "Why is this marked as a Family Fun variant?",
+            a: "Parking Abba on forecasted Cluttered rooms makes Standard very forgiving for experienced adults—great for kids’ first few games, then step up to #1!"
+          }
+        ]
+      }
+    };
+
+    const ALL_ALT_ROWS = [
+      {
+        key: "crunch_balagan_tax",
+        name: "#1 Sunset Tax & Friday Crunch (Pure Tier 0)",
+        rules: "Event Deck face-down · 3 or more Red Blocked = 1 extra Clock Flip · 2 or fewer Clock cards left = 2 Events per turn.",
+        setup: "Exact printed (Beginner: 10 Missions, 7 Clock cards · Standard: 13 Missions, 6 Clock cards · Hard: 15 Missions, 6 Clock cards) or Family+ (+1 Clock card)",
+        best: "Best adult challenge; add 1 Clock card for relaxed family sessions with kids"
+      },
+      {
+        key: "one_rule_express",
+        name: "1-Rule Express (15-Second Teach)",
+        rules: "Event Deck face-down · Play ONLY Balagan Sunset Tax (Pure Tier 0) OR ONLY Zone Lockout (Tier 0.5).",
+        setup: "Exact printed (Beginner: 10 Missions, 7 Clock cards · Standard: 13 Missions, 6 Clock cards · Hard: 15 Missions, 6 Clock cards)",
+        best: "Fastest single-sentence drop-in on exact printed setup"
+      },
+      {
+        key: "forecast_zone_lockout_v2",
+        name: "Zone Lockout & Forecast (Tier 0.5)",
+        rules: "Top Event face-up + any Red Blocked room locks Missions in that Zone.",
+        setup: "Beginner: 10 Missions, 8 Clock cards · Standard: 14 Missions, 6 Clock cards · Hard: 15 Missions, 6 Clock cards",
+        best: "Spatial Zone defense (lighter for experienced adults)"
+      },
+      {
+        key: "forecast_balagan_tax",
+        name: "Forecast & Sunset Tax (Pure Tier 0)",
+        rules: "Top Event face-up + 3 or more Red Blocked rooms at Round End = 1 extra Clock Flip.",
+        setup: "Exact printed (Beginner: 10 Missions, 7 Clock cards · Standard: 13 Missions, 6 Clock cards · Hard: 15 Missions, 6 Clock cards)",
+        best: "Kid-friendly “Weather Forecaster” role (forgiving for sharp adults)"
+      }
+    ];
+
+    let activeKey = "crunch_balagan_tax";
+
+    function render() {
+      const f = FLAVORS[activeKey];
+
+      const tabsEl = document.getElementById("flavorTabs");
+      tabsEl.innerHTML = "";
+      Object.entries(FLAVORS).forEach(([key, item]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.role = "tab";
+        btn.ariaSelected = String(key === activeKey);
+        const active = key === activeKey;
+        btn.className = active
+          ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer"
+          : "px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 transition cursor-pointer";
+        btn.textContent = item.tabLabel;
+        btn.onclick = () => { activeKey = key; render(); };
+        tabsEl.appendChild(btn);
+      });
+
+      document.getElementById("badgeRank").textContent = f.rankBadge;
+      document.getElementById("badgeTier").textContent = f.tierBadge;
+      document.getElementById("badgeTeach").textContent = f.teachBadge;
+      document.getElementById("subtitle").textContent = f.subtitle;
+      document.getElementById("rulesHeading").textContent = f.title;
+      document.getElementById("setupBadge").textContent = f.setupBadge;
+
+      const rulesEl = document.getElementById("rulesList");
+      rulesEl.innerHTML = f.rules.map((r, idx) => `
+        <li class="print-card bg-[var(--content)] border border-[var(--card-border)] rounded-xl p-3.5 flex gap-3 items-start">
+          <span class="print-badge shrink-0 w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold flex items-center justify-center mt-0.5">${idx + 1}</span>
+          <div class="space-y-1 min-w-0">
+            <div class="text-sm font-bold leading-snug">${r.name}</div>
+            <div class="text-sm leading-snug">${r.body}</div>
+            <div class="print-muted text-xs text-[var(--muted-foreground)]">${r.note}</div>
+          </div>
+        </li>
+      `).join("");
+
+      const setupEl = document.getElementById("setupRows");
+      setupEl.innerHTML = f.setups.map(s => `
+        <div class="flex flex-col border-b border-[var(--card-border)] last:border-b-0 pb-1.5 last:pb-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold">${s.mode}</span>
+            <span class="font-mono font-semibold">${s.spec}</span>
+          </div>
+          <span class="print-muted text-[var(--muted-foreground)]">${s.detail}</span>
+        </div>
+      `).join("");
+
+      const tipsEl = document.getElementById("tipsList");
+      tipsEl.innerHTML = f.tips.map(t => `
+        <li class="leading-snug">
+          <span class="font-semibold">${t.lead}</span>
+          <span class="print-muted text-[var(--muted-foreground)]"> ${t.text}</span>
+        </li>
+      `).join("");
+
+      const altBody = document.getElementById("altTableBody");
+      altBody.innerHTML = ALL_ALT_ROWS.filter(r => r.key !== activeKey).map(r => `
+        <tr>
+          <td class="py-1.5 pr-3 font-semibold align-top whitespace-nowrap">${r.name}</td>
+          <td class="py-1.5 pr-3 align-top">${r.rules}</td>
+          <td class="py-1.5 pr-3 align-top">${r.setup}</td>
+          <td class="py-1.5 print-muted text-[var(--muted-foreground)] align-top">${r.best}</td>
+        </tr>
+      `).join("");
+
+      const faqEl = document.getElementById("faqList");
+      faqEl.innerHTML = f.faq.map(item => `
+        <div class="print-card bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-3 space-y-1">
+          <div class="font-semibold leading-snug">${item.q}</div>
+          <div class="print-muted text-[var(--muted-foreground)] leading-snug">${item.a}</div>
+        </div>
+      `).join("");
+    }
+
+    document.getElementById("printBtn").addEventListener("click", () => window.print());
+    render();
+  </script>
+</body>
+</html>
