@@ -45,8 +45,8 @@ test.describe('01 · Setup, Movement, Tidying & All 4 Helper Superpowers', () =>
     const tracker = attachHealthMonitors(page);
     const cases = [
       { diff: 'BEGINNER' as const, clock: 7, totalChores: 10, clutter: [4], slow: 17, timeFlies: false },
-      { diff: 'STANDARD' as const, clock: 6, totalChores: 13, clutter: [1, 7], slow: 18, timeFlies: true },
-      { diff: 'HARD' as const, clock: 6, totalChores: 15, clutter: [1, 7], slow: 18, timeFlies: true },
+      { diff: 'STANDARD' as const, clock: 6, totalChores: 15, clutter: [1, 7], slow: 18, timeFlies: true },
+      { diff: 'HARD' as const, clock: 6, totalChores: 17, clutter: [1, 7], slow: 18, timeFlies: true },
     ];
 
     for (const tc of cases) {
