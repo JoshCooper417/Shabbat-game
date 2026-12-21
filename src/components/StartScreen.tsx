@@ -245,10 +245,10 @@ export function StartScreen({
           ) : (
             <div className="gremlin-setup-panel" data-testid="gremlin-setup-panel">
               <p className="panel-hint">
-                <strong>3-Card / 5-Blocked / 6-Clock Edition:</strong> 1 randomly drawn Helper
-                causes balagan with 3 Slow-Downs after all 3 Team Helpers act. Team wins on the
-                last Mission; Gremlin wins on <em>Shabbat Begins!</em> or 5+ Blocked rooms at End
-                of Round.
+                <strong>1-versus-3 Bonus Mode:</strong> 1 randomly drawn Helper causes balagan by
+                playing 3 Slow-Downs in a row after all 3 Team Helpers act (drawing 1 replacement
+                after each play to keep 3 cards). Team wins on the last Mission; Gremlin wins
+                immediately on <em>Shabbat Begins!</em> or 5 Red Blocked rooms.
               </p>
 
               <div className="gremlin-setup-group">

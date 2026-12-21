@@ -918,16 +918,17 @@ export function getGremlinLegalPlays(state: GremlinGameState): GremlinPlayCandid
         : card.kind === 'DOUBLE_TROUBLE' && card.zones
           ? [card.zones[0], card.zones[1]]
           : ['KITCHEN']; // TIME_FLIES
-    for (const room of state.rooms) {
-      if (validZones.includes(room.card.zone)) {
-        out.push({
-          cardIndex: ci,
-          card,
-          targetSlot: room.slotIndex,
-          roomName: room.card.name,
-          actionCode: ci * 9 + room.slotIndex,
-        });
-      }
+    const zoneRooms = state.rooms.filter((r) => validZones.includes(r.card.zone));
+    const nonBlocked = zoneRooms.filter((r) => r.state !== 'BLOCKED');
+    const targetRooms = nonBlocked.length > 0 ? nonBlocked : zoneRooms.slice(0, 1);
+    for (const room of targetRooms) {
+      out.push({
+        cardIndex: ci,
+        card,
+        targetSlot: room.slotIndex,
+        roomName: room.card.name,
+        actionCode: ci * 9 + room.slotIndex,
+      });
     }
   }
   return out;
@@ -957,7 +958,13 @@ function applyGremlinSlotHit(
 ): { state: GremlinGameState; note: EventEffectNote } {
   const room = state.rooms[slotIndex];
   if (room.state === 'BLOCKED') {
-    return autoScanZoneHit(state, room.card.zone);
+    return {
+      state,
+      note: {
+        kind: 'ALL_BLOCKED',
+        text: `All ${ZONE_META[room.card.zone].shortName} rooms are already Blocked — nothing happens.`,
+      },
+    };
   }
   if (room.state === 'CLEAR') {
     const nextRooms = state.rooms.map((r) =>
@@ -1138,6 +1145,23 @@ export function applyGremlinPlay(
   const playNum = 4 - state.gremlinPlaysRemaining;
   const summary = `Gremlin Play ${playNum}/3 (${card.title} at ${play.roomName}): ${notes.map((n) => n.text).join(' ')}`;
   next = appendGremlinLog(next, 'EVENT', summary, state.gremlinHelperId);
+
+  // Instant Total Balagan check: the moment 5 rooms are Red Blocked, the Gremlin wins immediately
+  const blockedNow = next.rooms.filter((r) => r.state === 'BLOCKED').length;
+  if (blockedNow >= 5) {
+    const msg = `Total Balagan! ${blockedNow} rooms are Red Blocked — Gremlin wins!`;
+    next = appendGremlinLog(next, 'END', msg, state.gremlinHelperId);
+    return {
+      ...next,
+      gremlinPlaysRemaining: 0,
+      phase: 'GREMLIN_WIN',
+      lossKind: 'TOTAL_BALAGAN',
+      lossReason: msg,
+      lastNotes: notes,
+      highlightedSlots: highlighted,
+      lastActionNote: msg,
+    };
+  }
 
   if (playsLeft > 0) {
     return {

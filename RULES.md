@@ -148,11 +148,11 @@ Suppose it is a Standard game with 4 Clock cards still face-down (so each player
 
 ## Mode 2: The Friday Balagan Gremlin (Bonus 1-versus-3 Mode)
 
-**3-Card / 5-Blocked / 6-Clock Edition.** One player becomes a playful Friday troublemaker trying to bury the house in balagan before Shabbat begins. The other 1 to 3 players team up as the remaining three Cooper Helpers (**Team Shabbat**).
+One player becomes a playful Friday troublemaker trying to bury the house in balagan before Shabbat begins. The other 1 to 3 players team up as the remaining three Cooper Helpers (**Team Shabbat**).
 
 ### Setup changes from Cooperative mode
 
-1. **Pick the Gremlin randomly:** Shuffle the 4 Helper Power Cards face-down and draw 1 at random. That Helper is the **Gremlin** for this game (never single out one character permanently). Place the Gremlin's 3D figure in the **Center** room. The other 3 Helpers are **Team Shabbat** and start in their printed corner rooms. The drawn Gremlin Helper does not play on Team Shabbat and grants no Team superpower this game.
+1. **Pick the Gremlin randomly:** Shuffle the 4 Helper Power Cards face-down and draw 1 at random. That Helper is the **Gremlin** for this game. Set the Gremlin's 3D figure in the Center room to start; during the game, the figure simply marks whichever room the Gremlin just messed up (it never blocks teammates from walking or working there). The other 3 Helpers are **Team Shabbat** and start in their printed corner rooms. The Gremlin grants no Team superpower this game.
 2. **Build the 3×3 house:** Same 9-room shuffle with all four Zones present, and 2 starting Cluttered rooms (Top-Center and Bottom-Center).
 3. **Separate Tools and Slow-Downs (no Event Deck):**
    - **Tools (10 cards):** Shuffle face-down. Place 2 face-up in the Family Toolbox and stack the remaining 8 face-down as the **Tool Deck**. Leave space for a **Tool Discard Pile**.
@@ -161,40 +161,36 @@ Suppose it is a Standard game with 4 Clock cards still face-down (so each player
 
 ### Round order
 
-1. **Team Shabbat turns:** All 3 Team Helpers take their turns in clockwise order, skipping whichever Helper is the Gremlin.
-   - Each Team Helper takes normal printed turns (2 Actions, Free Handoff, printed Helper superpower).
+1. **Team Shabbat turns:** All 3 Team Helpers take their normal turns in clockwise order, skipping whichever Helper is the Gremlin (2 Actions, Free Handoff, printed Helper superpower).
    - **Do not flip Event cards** after Team turns.
-   - Use only the 4 printed actions (no extra invented actions).
    - **Tool refill on Team Chores:** Whenever Team Shabbat completes a **Team Chore**, flip the top card of the Tool Deck face-up into the Family Toolbox, up to a maximum of 3 face-up Tools. If the Toolbox already holds 3 Tools, skip drawing. If the Tool Deck is empty, reshuffle the Tool Discard Pile first. Completing an Errand does not flip a Tool.
    - **Tools:** *Ice Coffee Boost* and *Strategic Snack Summons* go to the Tool Discard Pile when played. *Snack Summons* can only pull a Team Helper, never the Gremlin. *Cousin Aviel Drops By!* keeps its printed rule: place on the leftmost unshielded face-down Clock card and return to the box after it blocks 1 Clock Flip.
-2. **Gremlin turn (3 Slow-Down cards, one at a time, 1 per Team Helper):**
-   - For Play 1, choose 1 card from your hand of 3 and jump your 3D Gremlin figure straight into **any room card matching a Zone printed on that card** (no walking path needed):
-     - **Single-Zone Slow-Down:** Hit the room you landed on: Clear turns sideways to Cluttered; Cluttered flips to Red Blocked (unless Abba is on Team Shabbat and standing in that Cluttered room, in which case Abba's Clutter Guard cancels the flip). If the room you landed on is already Red Blocked, automatically hit that Zone using the normal left-to-right, top-to-bottom scan (first Cluttered becomes Blocked, else first Clear becomes Cluttered). Discard to the Gremlin Discard Pile.
-     - **Double Trouble:** Land on any room matching either Zone on the card and hit it (or auto-scan that Zone if already Blocked). Then automatically scan the other Zone on the card. Abba's Clutter Guard protects against both hits. Discard.
-     - **Time Flies:** Land on any Kitchen room, trigger 1 Clock Flip immediately (blocked by *Cousin Aviel* if shielded; flipping *Shabbat Begins!* wins right away for the Gremlin), apply the Kitchen clutter hit to your chosen room (or auto-scan Kitchen if already Blocked), then return *Time Flies* to the box.
-   - **Immediately refill** your hand back to 3 cards after each card played (after Play 1, Play 2, and Play 3). Reshuffle the Gremlin Discard Pile if the Gremlin Deck is empty.
-   - Repeat for Play 2 and Play 3.
+2. **Gremlin turn (3 Slow-Down cards in a row):**
+   - Play **3 Slow-Down cards** one at a time, drawing **1 replacement card after each play** so you always choose from a hand of 3 (reshuffle the Gremlin Discard Pile if the Gremlin Deck runs out).
+   - On each play, move the Gremlin's 3D figure to **any non-Blocked room** matching a Zone printed on your card to mark where you struck (if every room in that Zone is already Red Blocked, nothing happens to that Zone):
+     - **Single-Zone Slow-Down:** Hit your chosen non-Blocked room: Clear turns sideways to Cluttered; Cluttered flips to Red Blocked (unless Abba is on Team Shabbat and standing in that Cluttered room, in which case Abba's Clutter Guard cancels the flip). Discard to the Gremlin Discard Pile.
+     - **Double Trouble:** Pick any non-Blocked room in either Zone on the card and hit it, then automatically scan the other Zone left-to-right, top-to-bottom (first Cluttered becomes Blocked, else first Clear becomes Cluttered). Abba's Clutter Guard protects against both hits. Discard.
+     - **Time Flies:** Trigger 1 Clock Flip immediately (blocked by *Cousin Aviel* if shielded; flipping *Shabbat Begins!* wins right away for the Gremlin), hit any non-Blocked Kitchen room (if all Kitchen rooms are Blocked, nothing happens), then return *Time Flies* to the box.
 3. **End of round (after the Gremlin's 3rd card):**
    - Do 1 Clock Flip (or box a *Cousin Aviel* shield resting on it). If *Shabbat Begins!* flips, the Gremlin wins.
-   - Count Red Blocked rooms. If **5 or more rooms are Red Blocked**, the Gremlin wins by **Total Balagan**.
    - Otherwise start the next round with the first Team Helper.
 
 ### Win conditions
 
-- **Team Shabbat wins immediately** the instant the final Mission reaches the Done Pile (even if 5 rooms are currently Blocked; Total Balagan is only checked at End of Round).
-- **The Gremlin wins** if *Shabbat Begins!* flips face-up (at End of Round or from *Time Flies*) or if **5 or more rooms are Red Blocked** at End of Round.
+- **Team Shabbat wins immediately** the instant the final Mission reaches the Done Pile.
+- **The Gremlin wins immediately** if *Shabbat Begins!* flips face-up (at End of Round or from *Time Flies*) or the moment **5 rooms are Red Blocked** (**Total Balagan**).
 
 ### Gremlin skill dial
 
-All win rates below come from C++ neural-network simulator benchmarks and Hydrogen head-to-head playtests, not measured human playtests.
+These starting Mission counts are based on computer simulations, not measured human playtests. Adjust by 1 Mission after a few games at your table.
 
-| Skill Matchup | Missions | Clock | Team Win Rate (Experienced Bot, 100 Seeds) | Team Win Rate (Strongest AI, 200 Seeds) | Hydrogen Head-to-Head |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Adult Gremlin vs. Kids | 8 | 6 | 82.0% | 83.5% | Not run |
-| **Evenly Matched (Default)** | **10** | **6** | **47.0%** | **56.0%** | **2 Team / 5 Gremlin** (7 completed games, Rounds 5 to 7) |
-| Kid Gremlin vs. Sharp Adults | 11 | 6 | 26.0% (38.0% vs. Casual Gremlin) | 39.0% | Not run |
+| Matchup | Missions | Clock |
+| :--- | :--- | :--- |
+| Adult Gremlin vs. Kids | 8 | 6 |
+| **Evenly Matched (Default)** | **10** | **6** |
+| Kid Gremlin vs. Adults | 11 | 6 |
 
-Drop to **9 Missions** (65.0% Strongest AI Team, 74.0% Experienced Bot Team) if your Gremlin wins most early games, or 6 to 7 Missions if an adult plays full-strength Gremlin against younger kids.
+Drop to **9 Missions** if your Gremlin wins most early games, or **6 to 7 Missions** if an adult plays full-strength Gremlin against younger kids.
 
 ---
 
