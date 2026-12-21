@@ -4988,8 +4988,8 @@ img {
 .mode-tab-btn {
   padding: 8px 14px;
   border-radius: 8px;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(28, 27, 25, 0.22);
+  background: rgba(28, 27, 25, 0.05);
   color: inherit;
   font-weight: 600;
   font-size: 0.9rem;
@@ -4999,6 +4999,57 @@ img {
   background: #f5b942;
   color: #1c1b19;
   border-color: #f5b942;
+}
+@media (max-width: 720px) {
+  .start-hero {
+    padding: 10px 10px;
+    gap: 8px;
+  }
+  .start-cover-frame {
+    padding: 6px;
+    gap: 4px;
+  }
+  .start-cover-img-wrap {
+    max-height: 104px;
+  }
+  .start-cover-img {
+    height: 104px;
+  }
+  .start-config {
+    gap: 7px;
+  }
+  .start-heading {
+    font-size: 1.4rem;
+  }
+  .start-lead {
+    font-size: 0.78rem;
+    line-height: 1.32;
+  }
+  .mode-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 2px 0;
+  }
+  .mode-tab-btn {
+    padding: 6px 8px;
+    font-size: 0.74rem;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .newcomer-strip {
+    padding: 6px 8px;
+    gap: 3px;
+  }
+  .start-options-row {
+    padding: 6px 8px;
+    gap: 6px;
+    font-size: 0.76rem;
+  }
+  .btn-xs {
+    padding: 3px 7px;
+    font-size: 0.72rem;
+  }
 }
 .stepper-inline {
   display: inline-flex;
