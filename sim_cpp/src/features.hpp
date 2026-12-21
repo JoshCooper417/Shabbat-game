@@ -1,0 +1,31 @@
+#pragma once
+
+#include <cstdint>
+
+#include "canonical_actions.hpp"
+#include "observable_state.hpp"
+
+namespace shabbat {
+
+constexpr int SLOT_FEAT_DIM = 32;  // Multiple of 16 for AVX-512
+constexpr int GLOB_FEAT_DIM = 112;  // Multiple of 16 for AVX-512
+
+// Strictly observable spatial-equivariant feature tensor (zero hidden fields!)
+struct alignas(64) ObsFeatures {
+    alignas(64) float slot_x[9][SLOT_FEAT_DIM];
+    alignas(64) float glob_x[GLOB_FEAT_DIM];
+};
+
+// Extract strictly observable features from ObservableState + TurnCanonState + legal_mask.
+void extract_observable_features(
+    const ObservableState& obs,
+    const TurnCanonState& canon,
+    uint64_t legal_mask,
+    ObsFeatures& out) noexcept;
+
+// Universal 100% rule-agnostic Gen-0 bootstrap progress evaluator (USED STRICTLY IN GEN 0 ONLY!).
+// Returns a smooth progress value in (0.05, 0.95) based purely on missions_done, carried_errands,
+// and blocked rooms so Gen 0 immediately discovers real wins without stalling at 0%.
+float gen0_universal_progress_eval(const ObservableState& obs) noexcept;
+
+}  // namespace shabbat
