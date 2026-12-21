@@ -4974,3 +4974,333 @@ img {
 
 
 
+
+
+/* ==========================================================================
+   Wave 9: Mode Tabs, Mission Stepper, AI Coach, and Balagan Gremlin 1v3 UI
+   ========================================================================== */
+.mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.mode-tab-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.mode-tab-btn.selected {
+  background: #f5b942;
+  color: #1c1b19;
+  border-color: #f5b942;
+}
+.stepper-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.stepper-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.btn-xs {
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+.btn-block {
+  width: 100%;
+  text-align: left;
+}
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.gremlin-setup-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+.gremlin-setup-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stat-chip.crunch {
+  background: #a62c2b;
+  color: #ffffff;
+}
+.coach-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ai-suggestion-box {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(245, 185, 66, 0.16);
+  border: 1px solid rgba(245, 185, 66, 0.55);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+/* Gremlin 1v3 Board View */
+.gremlin-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 12px 14px 36px;
+  position: relative;
+}
+.gremlin-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(24, 21, 18, 0.88);
+  color: #fbfaf7;
+  margin-bottom: 10px;
+}
+.gremlin-topbar-metrics,
+.gremlin-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pill-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.pill-badge.danger {
+  background: #a62c2b;
+  color: #ffffff;
+}
+.ai-thinking-banner {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #28578a;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.88rem;
+  margin-bottom: 8px;
+}
+.gremlin-note-banner {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(251, 250, 247, 0.94);
+  color: #1c1b19;
+  border: 1px solid rgba(92, 88, 83, 0.3);
+  margin-bottom: 10px;
+  font-size: 0.88rem;
+}
+.gremlin-main-grid {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .gremlin-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.gremlin-3x3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.gremlin-room-tile {
+  background: #fbfaf7;
+  color: #1c1b19;
+  border: 2.5px solid #5c5853;
+  border-radius: 10px;
+  padding: 10px;
+  min-height: 112px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: default;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.gremlin-room-tile.state-cluttered {
+  background: #f6efe2;
+  border-style: dashed;
+}
+.gremlin-room-tile.state-blocked {
+  background: #fae8e8;
+  border-color: #a62c2b;
+}
+.gremlin-room-tile.clickable {
+  cursor: pointer;
+  box-shadow: 0 0 0 2.5px #28578a;
+}
+.gremlin-room-tile.gremlin-target {
+  box-shadow: 0 0 0 3px #a62c2b;
+}
+.gremlin-room-tile.ic-selected {
+  box-shadow: 0 0 0 3px #1e7278;
+}
+.gremlin-room-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+.zone-pill {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.room-state-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #5c5853;
+}
+.gremlin-room-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.gremlin-room-helpers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mini-helper-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #e9e4db;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.mini-helper-chip.is-gremlin {
+  background: #a62c2b;
+  color: #ffffff;
+}
+.mini-helper-chip img {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.gremlin-missions-strip,
+.gremlin-turn-card,
+.gremlin-toolbox-card {
+  background: rgba(251, 250, 247, 0.95);
+  color: #1c1b19;
+  border-radius: 10px;
+  padding: 12px;
+  border: 1px solid rgba(92, 88, 83, 0.25);
+  margin-top: 12px;
+}
+.gremlin-controls-panel .gremlin-turn-card {
+  margin-top: 0;
+}
+.gremlin-mission-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.gremlin-mission-pill {
+  padding: 8px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid rgba(92, 88, 83, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+}
+.gremlin-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+.gremlin-hand-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.gremlin-hand-card {
+  padding: 10px;
+  border-radius: 8px;
+  border: 2px solid rgba(92, 88, 83, 0.35);
+  background: #ffffff;
+  color: #1c1b19;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gremlin-hand-card.selected {
+  border-color: #a62c2b;
+  background: #fff5f5;
+}
+.gremlin-card-title {
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.gremlin-card-zone {
+  font-size: 0.78rem;
+  color: #5c5853;
+}
+.gremlin-tool-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.86rem;
+}
+.curtain-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 18, 16, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 90;
+  padding: 16px;
+}
+.curtain-card {
+  max-width: 440px;
+  width: 100%;
+  background: #fbfaf7;
+  color: #1c1b19;
+  border-radius: 12px;
+  padding: 22px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

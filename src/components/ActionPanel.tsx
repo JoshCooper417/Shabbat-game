@@ -1,3 +1,4 @@
+import type { CoopSearchResult } from '../ai/coopNet';
 import { assetUrl, HELPER_DEFS, SEAT_ORDER, SHARED_BACKS } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
 import { GameState, HelperId, LegalMove } from '../engine/types';
@@ -8,6 +9,11 @@ interface ActionPanelProps {
   state: GameState;
   legalMoves: LegalMove[];
   coachEnabled: boolean;
+  aiThinking?: boolean;
+  aiSuggestion?: CoopSearchResult | null;
+  aiError?: string | null;
+  onAskAiCoach?: () => void;
+  onApplyAiSuggestion?: (canonicalAction: number) => void;
   onMove: (targetSlot: number) => void;
   onAction: (actionId: string) => void;
   onEndActions: () => void;
@@ -27,6 +33,11 @@ export function ActionPanel({
   state,
   legalMoves,
   coachEnabled,
+  aiThinking,
+  aiSuggestion,
+  aiError,
+  onAskAiCoach,
+  onApplyAiSuggestion,
   onMove,
   onAction,
   onEndActions,
@@ -127,7 +138,17 @@ export function ActionPanel({
         </div>
       )}
 
-      {coachEnabled && <CoachBanner state={state} legalMoves={legalMoves} />}
+      {coachEnabled && (
+        <CoachBanner
+          state={state}
+          legalMoves={legalMoves}
+          aiThinking={aiThinking}
+          aiSuggestion={aiSuggestion}
+          aiError={aiError}
+          onAskAiCoach={onAskAiCoach}
+          onApplyAiSuggestion={onApplyAiSuggestion}
+        />
+      )}
 
       {state.lastActionNote && (state.phase === 'TURN' || state.phase === 'EVENT_READY') && (
         <div className="action-note-banner" data-testid="action-note-banner">{state.lastActionNote}</div>
@@ -373,7 +394,10 @@ export function ActionPanel({
               </div>
             </div>
             <button type="button" data-testid="flip-event-btn" className="btn btn-gold" onClick={onFlipEvent}>
-              Flip 1 Event Card <kbd className="kbd-hint">Space</kbd>
+              {(state.eventDrawsPlanned ?? 1) > 1
+                ? `Flip Event ${(state.eventDrawsPlanned ?? 2) - (state.eventDrawsRemaining ?? 1) + 1} of ${state.eventDrawsPlanned} (Friday Crunch)`
+                : 'Flip 1 Event Card'}{' '}
+              <kbd className="kbd-hint">Space</kbd>
             </button>
           </div>
         </div>
@@ -432,7 +456,9 @@ export function ActionPanel({
           )}
 
           <button type="button" data-testid="advance-turn-btn" className="btn btn-primary" onClick={onAdvanceTurn}>
-            {isFinalTurn
+            {(state.eventDrawsRemaining ?? 0) > 0
+              ? `Continue to Event ${(state.eventDrawsPlanned ?? 2) - (state.eventDrawsRemaining ?? 1) + 1} of ${state.eventDrawsPlanned} (Friday Crunch) →`
+              : isFinalTurn
               ? state.clockShields.length > 0
                 ? `End Round ${state.round} (Cousin Aviel Shields Clock! · ${state.clockShields.length} Shield${state.clockShields.length > 1 ? 's' : ''})`
                 : `End Round ${state.round} & Flip Shabbat Clock`

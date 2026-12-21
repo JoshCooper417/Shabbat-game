@@ -24,6 +24,7 @@ const ALL_ZONES: readonly ZoneId[] = ['KITCHEN', 'DOWNSTAIRS', 'TABLE', 'UPSTAIR
 export interface SetupOptions {
   difficulty?: DifficultyId;
   seed?: number;
+  customMissionCount?: number;
 }
 
 /**
@@ -75,9 +76,12 @@ export function createInitialGameState(options: SetupOptions = {}): GameState {
   };
 
   // 4. Single-shuffle Chore deal -> 4 face-up Chore Row + Chore Deck
+  const totalMissions = options.customMissionCount
+    ? Math.max(4, Math.min(CHORE_DECK.length, Math.round(options.customMissionCount)))
+    : cfg.totalChores;
   const shuffledChores = shuffleWithRng(CHORE_DECK, rng);
-  const activeChores = shuffledChores.slice(0, cfg.totalChores);
-  const boxedChores = shuffledChores.slice(cfg.totalChores);
+  const activeChores = shuffledChores.slice(0, totalMissions);
+  const boxedChores = shuffledChores.slice(totalMissions);
   const choreRow = activeChores.slice(0, cfg.choreRowTarget);
   const choreDeck = activeChores.slice(cfg.choreRowTarget);
 
@@ -148,9 +152,14 @@ export function createInitialGameState(options: SetupOptions = {}): GameState {
         round: 1,
         turn: 1,
         kind: 'SETUP',
-        message: `${cfg.name} game started (${cfg.totalChores} Missions, ${cfg.clockLength} Clock cards). Starting clutter: ${clutteredNames}.`,
+        message: `${cfg.name} game started (${totalMissions} Missions, ${cfg.clockLength} Clock cards). Starting clutter: ${clutteredNames}.`,
       },
     ],
     nextLogId: 2,
+    eventDrawsPlanned: 1,
+    eventDrawsRemaining: 0,
+    reshuffleCount: 0,
+    everRevealedToolIds: readyTools.map((t) => t.id),
+    totalMissionsTarget: totalMissions,
   };
 }

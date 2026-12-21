@@ -1,0 +1,381 @@
+import { useState } from 'react';
+import { assetUrl, HELPER_DEFS, SEAT_ORDER, ZONE_META } from '../data/cards';
+import {
+  GremlinGameState,
+  GremlinPlayCandidate,
+  getGremlinLegalPlays,
+  getGremlinTeamActions,
+  getGremlinTeamLegalMoves,
+} from '../engine/gremlin';
+import { HelperId } from '../engine/types';
+
+interface GremlinBoardViewProps {
+  state: GremlinGameState;
+  aiThinking: boolean;
+  aiStatusText: string | null;
+  onTeamMove: (slot: number) => void;
+  onTeamAction: (actionId: string) => void;
+  onTeamSubstep: (
+    payload:
+      | { type: 'TOGGLE_ICE_COFFEE_SLOT'; slotIndex: number }
+      | { type: 'CONFIRM_ICE_COFFEE' }
+      | { type: 'PICK_SNACK_HELPER'; helperId: HelperId }
+      | { type: 'CANCEL_SUBSTEP' },
+  ) => void;
+  onTeamEndTurn: () => void;
+  onGremlinPlay: (cardIndex: number, targetSlot: number) => void;
+  onAcknowledgeCurtain: () => void;
+  onNewGame: () => void;
+  onBackToMenu: () => void;
+  onOpenBooklet: (page?: number) => void;
+}
+
+export function GremlinBoardView({
+  state,
+  aiThinking,
+  aiStatusText,
+  onTeamMove,
+  onTeamAction,
+  onTeamSubstep,
+  onTeamEndTurn,
+  onGremlinPlay,
+  onAcknowledgeCurtain,
+  onNewGame,
+  onBackToMenu,
+  onOpenBooklet,
+}: GremlinBoardViewProps) {
+  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
+
+  const isHumanTeamTurn =
+    (state.phase === 'TEAM_TURN' || state.phase === 'TEAM_SUBSTEP') &&
+    state.controlMode !== 'GREMLIN_VS_AI';
+  const isHumanGremlinTurn =
+    state.phase === 'GREMLIN_TURN' && state.controlMode !== 'TEAM_VS_AI';
+
+  const legalMoves = isHumanTeamTurn && state.phase === 'TEAM_TURN' ? getGremlinTeamLegalMoves(state) : [];
+  const moveSlotSet = new Set(legalMoves.map((m) => m.targetSlot));
+  const { legal: teamActions } =
+    isHumanTeamTurn && state.phase === 'TEAM_TURN'
+      ? getGremlinTeamActions(state)
+      : { legal: [] };
+
+  const legalGremlinPlays: GremlinPlayCandidate[] = isHumanGremlinTurn
+    ? getGremlinLegalPlays(state)
+    : [];
+  const safeSelectedCardIdx = Math.min(selectedCardIdx, Math.max(0, state.gremlinHand.length - 1));
+  const validTargetsForSelectedCard = new Set(
+    legalGremlinPlays
+      .filter((p) => p.cardIndex === safeSelectedCardIdx)
+      .map((p) => p.targetSlot),
+  );
+
+  const blockedCount = state.rooms.filter((r) => r.state === 'BLOCKED').length;
+  const faceDownClocks = state.clockRow.filter((c) => !c.flipped).length;
+  const gremlinDef = HELPER_DEFS[state.gremlinHelperId];
+  const activeDef = HELPER_DEFS[state.activeHelperId];
+
+  const handleRoomClick = (slotIndex: number) => {
+    if (aiThinking) return;
+    if (isHumanTeamTurn && state.phase === 'TEAM_TURN' && moveSlotSet.has(slotIndex)) {
+      onTeamMove(slotIndex);
+      return;
+    }
+    if (
+      isHumanTeamTurn &&
+      state.phase === 'TEAM_SUBSTEP' &&
+      state.pendingSubstep?.kind === 'ICE_COFFEE_PICK'
+    ) {
+      onTeamSubstep({ type: 'TOGGLE_ICE_COFFEE_SLOT', slotIndex });
+      return;
+    }
+    if (isHumanGremlinTurn && validTargetsForSelectedCard.has(slotIndex)) {
+      onGremlinPlay(safeSelectedCardIdx, slotIndex);
+    }
+  };
+
+  return (
+    <div className="gremlin-shell" data-testid="gremlin-board-view">
+      <header className="gremlin-topbar">
+        <div>
+          <strong>The Friday Balagan Gremlin!</strong> · Round {state.round} ·{' '}
+          <span>Gremlin: {gremlinDef.name}</span>
+        </div>
+        <div className="gremlin-topbar-metrics">
+          <span className="pill-badge">
+            Missions: {state.doneChores.length}/{state.totalMissionsTarget}
+          </span>
+          <span className="pill-badge">
+            Clock: {faceDownClocks} left{state.clockShields.length > 0 ? ` (+${state.clockShields.length} Aviel)` : ''}
+          </span>
+          <span className={`pill-badge ${blockedCount >= 4 ? 'danger' : ''}`} data-testid="gremlin-blocked-meter">
+            Blocked: {blockedCount}/5
+          </span>
+        </div>
+        <div className="gremlin-topbar-actions">
+          <button type="button" className="btn btn-secondary btn-xs" onClick={() => onOpenBooklet(12)}>
+            Gremlin Rules
+          </button>
+          <button type="button" className="btn btn-secondary btn-xs" onClick={onNewGame}>
+            New Game
+          </button>
+          <button type="button" className="btn btn-secondary btn-xs" onClick={onBackToMenu}>
+            Menu
+          </button>
+        </div>
+      </header>
+
+      {(aiThinking || aiStatusText) && (
+        <div className="ai-thinking-banner" data-testid="ai-thinking-banner" role="status">
+          {aiThinking ? 'Neural-Network AI thinking…' : aiStatusText}
+        </div>
+      )}
+
+      {state.lastActionNote && (
+        <div className="gremlin-note-banner" data-testid="gremlin-last-note">
+          {state.lastActionNote}
+        </div>
+      )}
+
+      {(state.phase === 'GREMLIN_CURTAIN' || state.phase === 'TEAM_CURTAIN') && (
+        <div className="curtain-overlay" data-testid="gremlin-privacy-curtain">
+          <div className="curtain-card">
+            <h2>
+              {state.phase === 'GREMLIN_CURTAIN'
+                ? `Pass the screen to ${gremlinDef.name} (The Gremlin)`
+                : `Pass the screen back to Team Shabbat (${activeDef.name})`}
+            </h2>
+            <p>
+              {state.phase === 'GREMLIN_CURTAIN'
+                ? 'Keep the Gremlin’s 3-card Slow-Down hand hidden from Team Shabbat.'
+                : `Round ${state.round} is ready. Make sure the Gremlin hand is hidden before continuing.`}
+            </p>
+            <button
+              type="button"
+              className="btn btn-gold"
+              data-testid="gremlin-curtain-continue"
+              onClick={onAcknowledgeCurtain}
+            >
+              {state.phase === 'GREMLIN_CURTAIN' ? 'Reveal Gremlin Hand (3 Plays)' : 'Start Team Shabbat Turn'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(state.phase === 'TEAM_WIN' || state.phase === 'GREMLIN_WIN') && (
+        <div className="curtain-overlay" data-testid="gremlin-endgame-modal">
+          <div className="curtain-card">
+            <h2>{state.phase === 'TEAM_WIN' ? 'Team Shabbat Wins!' : 'The Balagan Gremlin Wins!'}</h2>
+            <p>
+              {state.phase === 'TEAM_WIN'
+                ? `All ${state.totalMissionsTarget} Missions finished in Round ${state.round}!`
+                : state.lossReason ?? 'The house fell into balagan before Shabbat.'}
+            </p>
+            <div className="start-cta-row">
+              <button type="button" className="btn btn-gold" onClick={onNewGame}>
+                Play Again
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={onBackToMenu}>
+                Back to Start
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="gremlin-main-grid">
+        <section className="gremlin-board-section">
+          <div className="gremlin-3x3">
+            {state.rooms.map((room) => {
+              const zm = ZONE_META[room.card.zone];
+              const helpersHere = SEAT_ORDER.filter((id) => state.helpers[id].slotIndex === room.slotIndex);
+              const isMoveTarget = isHumanTeamTurn && state.phase === 'TEAM_TURN' && moveSlotSet.has(room.slotIndex);
+              const isIcTarget =
+                isHumanTeamTurn &&
+                state.phase === 'TEAM_SUBSTEP' &&
+                state.pendingSubstep?.kind === 'ICE_COFFEE_PICK' &&
+                state.pendingSubstep.eligibleSlots.includes(room.slotIndex);
+              const isIcSelected =
+                state.pendingSubstep?.kind === 'ICE_COFFEE_PICK' &&
+                state.pendingSubstep.selectedSlots.includes(room.slotIndex);
+              const isGremlinTarget = isHumanGremlinTurn && validTargetsForSelectedCard.has(room.slotIndex);
+              const clickable = !aiThinking && (isMoveTarget || isIcTarget || isGremlinTarget);
+
+              return (
+                <button
+                  key={room.slotIndex}
+                  type="button"
+                  data-testid={`gremlin-room-${room.slotIndex}`}
+                  className={[
+                    'gremlin-room-tile',
+                    `state-${room.state.toLowerCase()}`,
+                    clickable ? 'clickable' : '',
+                    isGremlinTarget ? 'gremlin-target' : '',
+                    isIcSelected ? 'ic-selected' : '',
+                  ].join(' ')}
+                  style={{ borderColor: room.state === 'BLOCKED' ? '#a62c2b' : zm.color }}
+                  disabled={!clickable}
+                  onClick={() => handleRoomClick(room.slotIndex)}
+                >
+                  <div className="gremlin-room-head">
+                    <span className="zone-pill" style={{ background: zm.color }}>
+                      {zm.shortName}
+                    </span>
+                    <span className="room-state-tag">{room.state}</span>
+                  </div>
+                  <div className="gremlin-room-name">{room.card.name}</div>
+                  <div className="gremlin-room-helpers">
+                    {helpersHere.map((hid) => (
+                      <span
+                        key={hid}
+                        className={`mini-helper-chip ${hid === state.gremlinHelperId ? 'is-gremlin' : ''}`}
+                      >
+                        <img src={assetUrl(HELPER_DEFS[hid].avatarImage)} alt={HELPER_DEFS[hid].name} />
+                        {HELPER_DEFS[hid].name}
+                        {hid === state.gremlinHelperId ? ' (Gremlin)' : ''}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="gremlin-missions-strip">
+            <h3>Mission Row ({state.choreRow.length} face-up · {state.choreDeck.length} deck)</h3>
+            <div className="gremlin-mission-cards">
+              {state.choreRow.map((m) => (
+                <div key={m.id} className="gremlin-mission-pill">
+                  <span className="zone-pill" style={{ background: ZONE_META[m.zone].color }}>
+                    {m.type === 'TEAM_CHORE'
+                      ? `Team · ${ZONE_META[m.zone].shortName}`
+                      : `${ZONE_META[m.zone].shortName} → ${ZONE_META[m.endZone!].shortName}`}
+                  </span>
+                  <strong>{m.title}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <aside className="gremlin-controls-panel">
+          <div className="gremlin-turn-card">
+            <h3>
+              {state.phase === 'GREMLIN_TURN'
+                ? `Gremlin Turn (${gremlinDef.name}) · ${state.gremlinPlaysRemaining} of 3 plays left`
+                : `Team Shabbat: ${activeDef.name} · ${state.actionsRemaining} Actions left`}
+            </h3>
+
+            {isHumanTeamTurn && state.phase === 'TEAM_TURN' && (
+              <div className="gremlin-action-list">
+                <p className="panel-hint">Click a highlighted room to move, or choose an action:</p>
+                {teamActions.map((act) => (
+                  <button
+                    key={act.id}
+                    type="button"
+                    className="btn btn-secondary btn-block"
+                    disabled={aiThinking}
+                    onClick={() => onTeamAction(act.id)}
+                  >
+                    {act.label} {act.bonusTag ? `(${act.bonusTag})` : ''}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-gold btn-block"
+                  data-testid="gremlin-team-end-turn"
+                  disabled={aiThinking}
+                  onClick={onTeamEndTurn}
+                >
+                  End {activeDef.name}&apos;s Turn
+                </button>
+              </div>
+            )}
+
+            {isHumanTeamTurn && state.phase === 'TEAM_SUBSTEP' && state.pendingSubstep && (
+              <div className="gremlin-action-list">
+                {state.pendingSubstep.kind === 'ICE_COFFEE_PICK' ? (
+                  <>
+                    <p className="panel-hint">
+                      Select 1 or 2 Cluttered rooms on the board ({state.pendingSubstep.selectedSlots.length}/2 selected).
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-gold btn-block"
+                      disabled={state.pendingSubstep.selectedSlots.length === 0}
+                      onClick={() => onTeamSubstep({ type: 'CONFIRM_ICE_COFFEE' })}
+                    >
+                      Confirm Ice Coffee Boost
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="panel-hint">Choose a Team Helper to summon into your room:</p>
+                    {state.pendingSubstep.eligibleHelpers.map((hid) => (
+                      <button
+                        key={hid}
+                        type="button"
+                        className="btn btn-gold btn-block"
+                        onClick={() => onTeamSubstep({ type: 'PICK_SNACK_HELPER', helperId: hid })}
+                      >
+                        Summon {HELPER_DEFS[hid].name}
+                      </button>
+                    ))}
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-block"
+                  onClick={() => onTeamSubstep({ type: 'CANCEL_SUBSTEP' })}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            {isHumanGremlinTurn && (
+              <div className="gremlin-hand-box" data-testid="gremlin-hand-box">
+                <p className="panel-hint">
+                  1. Pick a Slow-Down card below. 2. Click any matching highlighted room on the
+                  board. Your hand refills to 3 immediately after each play.
+                </p>
+                <div className="gremlin-hand-cards">
+                  {state.gremlinHand.map((card, idx) => (
+                    <button
+                      key={`${card.id}-${idx}`}
+                      type="button"
+                      data-testid={`gremlin-hand-card-${idx}`}
+                      className={`gremlin-hand-card ${safeSelectedCardIdx === idx ? 'selected' : ''}`}
+                      onClick={() => setSelectedCardIdx(idx)}
+                    >
+                      <span className="gremlin-card-title">{card.title}</span>
+                      <span className="gremlin-card-zone">
+                        {card.kind === 'SINGLE_ZONE' && card.zone
+                          ? ZONE_META[card.zone].shortName
+                          : card.kind === 'DOUBLE_TROUBLE' && card.zones
+                            ? `${ZONE_META[card.zones[0]].shortName} + ${ZONE_META[card.zones[1]].shortName}`
+                            : 'Time Flies (Clock + Kitchen)'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="gremlin-toolbox-card">
+            <h3>Family Toolbox ({state.readyTools.length}/3 · Deck {state.toolDeck.length})</h3>
+            {state.readyTools.length === 0 ? (
+              <p className="panel-hint">Empty — finish a Team Chore to draw a Tool.</p>
+            ) : (
+              <ul className="gremlin-tool-list">
+                {state.readyTools.map((t) => (
+                  <li key={t.id}>{t.title}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

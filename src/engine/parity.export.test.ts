@@ -263,7 +263,7 @@ class TraceRecorder {
       }
       case 'ADVANCE_TURN': {
         expect(this.state.phase).toBe('EVENT_RESOLVED');
-        next = applyAdvanceTurn(this.state);
+        next = applyAdvanceTurn({ ...this.state, eventDrawsRemaining: 0 });
         break;
       }
     }
@@ -407,7 +407,7 @@ describe('TS -> Python Parity Golden Fixture Export', () => {
     // -------------------------------------------------------------------------
     // 2. Comprehensive Main Golden Trace (STANDARD seed 3 — unmutated real setup -> WON)
     // -------------------------------------------------------------------------
-    const mainInit = createInitialGameState({ difficulty: 'STANDARD', seed: 3 });
+    const mainInit = createInitialGameState({ difficulty: 'STANDARD', seed: 3, customMissionCount: 13 });
     const rec = new TraceRecorder(mainInit);
 
     // === ROUND 1 ===

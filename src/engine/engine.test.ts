@@ -37,8 +37,8 @@ describe('Preparing for Shabbat: Cooper Family Edition — D2* Rules Engine', ()
       boxTimeFlies: boolean;
     }[] = [
       { diff: 'BEGINNER', clock: 7, row: 4, deck: 6, slow: 17, clutterSlots: [4], boxTimeFlies: true },
-      { diff: 'STANDARD', clock: 6, row: 4, deck: 9, slow: 18, clutterSlots: [1, 7], boxTimeFlies: false },
-      { diff: 'HARD', clock: 6, row: 4, deck: 11, slow: 18, clutterSlots: [1, 7], boxTimeFlies: false },
+      { diff: 'STANDARD', clock: 6, row: 4, deck: 11, slow: 18, clutterSlots: [1, 7], boxTimeFlies: false },
+      { diff: 'HARD', clock: 6, row: 4, deck: 13, slow: 18, clutterSlots: [1, 7], boxTimeFlies: false },
     ];
 
     for (const tc of cases) {
@@ -409,7 +409,7 @@ describe('Preparing for Shabbat: Cooper Family Edition — D2* Rules Engine', ()
     expect(s2.phase).toBe('EVENT_READY');
 
     // Simulate end-of-round after Mekimi's Event -> consumes 1 shield, 0 Clock cards flipped, 1 shield remains!
-    const endRound = applyAdvanceTurn({ ...s2, phase: 'EVENT_RESOLVED' });
+    const endRound = applyAdvanceTurn({ ...s2, phase: 'EVENT_RESOLVED', eventDrawsRemaining: 0 });
     expect(endRound.clockRow.filter((c) => c.flipped)).toHaveLength(0);
     expect(endRound.clockShields).toHaveLength(1);
     expect(endRound.boxedTools).toHaveLength(1);

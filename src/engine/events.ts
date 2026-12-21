@@ -92,7 +92,13 @@ function applyRoomHit(
 export function resolveEventFlip(state: GameState): GameState {
   if (state.phase !== 'EVENT_READY') return state;
 
-  let next = { ...state };
+  const plannedBefore = state.eventDrawsPlanned > 0 ? state.eventDrawsPlanned : (state.clockRow.filter((c) => !c.flipped).length <= 3 ? 2 : 1);
+  const remBefore = state.eventDrawsRemaining > 0 ? state.eventDrawsRemaining : plannedBefore;
+  let next: GameState = {
+    ...state,
+    eventDrawsPlanned: plannedBefore,
+    eventDrawsRemaining: Math.max(0, remBefore - 1),
+  };
   let reshuffledDiscard = false;
 
   // Empty Event Deck? Reshuffle the ENTIRE single Event Discard Pile (Slow-Downs + spent Reusable Tools!)
@@ -103,6 +109,7 @@ export function resolveEventFlip(state: GameState): GameState {
         ...next,
         eventDeck: shuffleWithRng(next.eventDiscard, rng),
         eventDiscard: [],
+        reshuffleCount: (next.reshuffleCount ?? 0) + 1,
       };
       reshuffledDiscard = true;
     } else {
@@ -138,9 +145,12 @@ export function resolveEventFlip(state: GameState): GameState {
 
   // Case A: Household Tool -> straight to Family Toolbox (no cap!)
   if (drawn.category === 'TOOL') {
+    const revealedSet = new Set(next.everRevealedToolIds ?? []);
+    revealedSet.add(drawn.card.id);
     next = {
       ...next,
       readyTools: [...next.readyTools, drawn.card],
+      everRevealedToolIds: Array.from(revealedSet),
     };
     notes.push({
       kind: 'TOOL_READY',
@@ -297,9 +307,21 @@ export function resolveEventFlip(state: GameState): GameState {
 export function advanceAfterEvent(state: GameState): GameState {
   if (state.phase !== 'EVENT_RESOLVED') return state;
 
+  // Friday Crunch: if a 2nd Event flip is still queued for THIS player's turn, stay on this player!
+  if ((state.eventDrawsRemaining ?? 0) > 0) {
+    return {
+      ...state,
+      phase: 'EVENT_READY',
+      lastEvent: null,
+      lastActionNote: `Friday Crunch: flip Event 2 of ${state.eventDrawsPlanned} at the end of ${getHelperName(state.activeHelperId)}'s turn.`,
+    };
+  }
+
   let next: GameState = {
     ...state,
     lastActionNote: null,
+    eventDrawsPlanned: 1,
+    eventDrawsRemaining: 0,
   };
 
   if (next.turnInRound < 4) {

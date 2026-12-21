@@ -242,4 +242,10 @@ export interface GameState {
   lossReason: string | null;
   log: LogEntry[];
   nextLogId: number;
+  // Wave 9 Friday Crunch (3 or fewer face-down Clock cards -> 2 Events at end of every player's turn)
+  eventDrawsPlanned: number;
+  eventDrawsRemaining: number;
+  reshuffleCount: number;
+  everRevealedToolIds: string[];
+  totalMissionsTarget: number;
 }

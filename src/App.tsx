@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+  AiStrengthPreset,
+  requestCoopAiSuggestion,
+  requestGremlinAiPlay,
+  requestGremlinTeamAiMove,
+} from './ai/aiClient';
+import { CoopSearchResult, getCoopCanonicalActions } from './ai/coopNet';
+import { applyGremlinTeamActionCode } from './ai/gremlinNet';
 import { ActionPanel } from './components/ActionPanel';
 import { BoardGrid, SightlineTarget } from './components/BoardGrid';
 import { BookletModal } from './components/BookletModal';
@@ -7,11 +15,24 @@ import { CardInspectModal, InspectedCard } from './components/CardInspectModal';
 import { ClockStrip } from './components/ClockStrip';
 import { EndGameModal } from './components/EndGameModal';
 import { FigureBar } from './components/FigureBar';
+import { GremlinBoardView } from './components/GremlinBoardView';
 import { HistoryLogModal } from './components/HistoryLogModal';
 import { MissionRowZone } from './components/MissionRowZone';
-import { StartScreen } from './components/StartScreen';
+import { GameModeId, StartScreen } from './components/StartScreen';
 import { ToolboxEventsZone } from './components/ToolboxEventsZone';
 import { assetUrl, DIFFICULTY_CONFIGS, HELPER_DEFS, SEAT_ORDER, TABLE_WOOD_IMAGE } from './data/cards';
+import {
+  GremlinControlMode,
+  GremlinGameState,
+  acknowledgeGremlinPrivacyCurtain,
+  applyGremlinPlay,
+  applyGremlinTeamAction,
+  applyGremlinTeamEndTurn,
+  applyGremlinTeamMove,
+  applyGremlinTeamSubstep,
+  countAllGremlinCards,
+  createGremlinGameState,
+} from './engine/gremlin';
 import { countAllPhysicalCards } from './engine/helpers';
 import { getLegalMoves } from './engine/movement';
 import {
@@ -23,14 +44,16 @@ import {
   applySubstepChoice,
 } from './engine/reducer';
 import { createInitialGameState } from './engine/setup';
-import { DifficultyId, GameState } from './engine/types';
+import { DifficultyId, GameState, HelperId } from './engine/types';
 
 declare global {
   interface Window {
     __SHABBAT_E2E__?: {
       getState: () => GameState | null;
+      getGremlinState: () => GremlinGameState | null;
       getUndoDepth: () => number;
       countCards: () => ReturnType<typeof countAllPhysicalCards> | null;
+      countGremlinCards: () => number | null;
       loadScenario: (nextState: GameState) => void;
     };
   }
@@ -44,14 +67,30 @@ function getSeedFromUrl(): number | undefined {
 }
 
 export default function App() {
+  const [startMode, setStartMode] = useState<GameModeId>('COOP');
   const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyId>('BEGINNER');
+  const [customMissions, setCustomMissions] = useState<number | null>(null);
   const [coachEnabled, setCoachEnabled] = useState(true);
+  const [aiStrength, setAiStrength] = useState<AiStrengthPreset>('BALANCED');
+  const [gremlinControlMode, setGremlinControlMode] = useState<GremlinControlMode>('PASS_AND_PLAY');
+  const [gremlinMissions, setGremlinMissions] = useState<number>(10);
+  const [gremlinHelperChoice, setGremlinHelperChoice] = useState<HelperId | 'RANDOM'>('RANDOM');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [gameState, setGameState] = useState<GameState | null>(null);
+  const [gremlinState, setGremlinState] = useState<GremlinGameState | null>(null);
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
   const [lockedSightline, setLockedSightline] = useState<SightlineTarget | null>(null);
   const [hoverSightline, setHoverSightline] = useState<SightlineTarget | null>(null);
+
+  // Cooperative AI Coach state (Web Worker)
+  const [coopAiThinking, setCoopAiThinking] = useState(false);
+  const [coopAiSuggestion, setCoopAiSuggestion] = useState<CoopSearchResult | null>(null);
+  const [coopAiError, setCoopAiError] = useState<string | null>(null);
+
+  // Gremlin AI state (Web Worker)
+  const [gremlinAiThinking, setGremlinAiThinking] = useState(false);
+  const [gremlinAiStatus, setGremlinAiStatus] = useState<string | null>(null);
 
   const [bookletOpen, setBookletOpen] = useState(false);
   const [bookletPage, setBookletPage] = useState(1);
@@ -59,15 +98,19 @@ export default function App() {
   const [logOpen, setLogOpen] = useState(false);
   const [inspectedCard, setInspectedCard] = useState<InspectedCard | null>(null);
 
-  // Lightweight browser-test inspection & deterministic scenario harness (zero UI side-effects)
   useEffect(() => {
     window.__SHABBAT_E2E__ = {
       getState: () => gameState,
+      getGremlinState: () => gremlinState,
       getUndoDepth: () => undoStack.length,
       countCards: () => (gameState ? countAllPhysicalCards(gameState) : null),
+      countGremlinCards: () => (gremlinState ? countAllGremlinCards(gremlinState) : null),
       loadScenario: (nextState: GameState) => {
+        setGremlinState(null);
         setGameState(nextState);
         setUndoStack([]);
+        setCoopAiSuggestion(null);
+        setCoopAiError(null);
         setLockedSightline(null);
         setHoverSightline(null);
         setBookletOpen(false);
@@ -80,9 +123,81 @@ export default function App() {
     return () => {
       delete window.__SHABBAT_E2E__;
     };
-  }, [gameState, undoStack]);
+  }, [gameState, gremlinState, undoStack]);
 
-  const screenKey = gameState ? `game-${gameState.seed}` : 'menu';
+  // Clear stale Coop AI suggestion whenever gameState changes
+  useEffect(() => {
+    setCoopAiSuggestion(null);
+    setCoopAiError(null);
+  }, [gameState]);
+
+  // Autonomous Gremlin Web Worker turn driver (TEAM_VS_AI or GREMLIN_VS_AI)
+  useEffect(() => {
+    if (!gremlinState) return;
+    if (gremlinState.phase === 'TEAM_WIN' || gremlinState.phase === 'GREMLIN_WIN') {
+      setGremlinAiThinking(false);
+      return;
+    }
+
+    const aiShouldPlayGremlin =
+      gremlinState.controlMode === 'TEAM_VS_AI' && gremlinState.phase === 'GREMLIN_TURN';
+    const aiShouldPlayTeam =
+      gremlinState.controlMode === 'GREMLIN_VS_AI' &&
+      (gremlinState.phase === 'TEAM_TURN' || gremlinState.phase === 'TEAM_SUBSTEP');
+
+    if (!aiShouldPlayGremlin && !aiShouldPlayTeam) return;
+
+    let cancelled = false;
+    setGremlinAiThinking(true);
+    setGremlinAiStatus(null);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        if (aiShouldPlayGremlin) {
+          const res = await requestGremlinAiPlay(gremlinState, aiStrength);
+          if (cancelled) return;
+          setGremlinAiStatus(
+            `AI Gremlin (${res.simulations} sims, ${Math.round(res.gremlinWinProb * 100)}% Gremlin est.)`,
+          );
+          setGremlinState((prev) =>
+            prev && prev.phase === 'GREMLIN_TURN'
+              ? applyGremlinPlay(prev, res.cardIndex, res.targetSlot)
+              : prev,
+          );
+        } else if (aiShouldPlayTeam) {
+          const res = await requestGremlinTeamAiMove(gremlinState, aiStrength);
+          if (cancelled) return;
+          setGremlinAiStatus(
+            `AI Team: ${res.label} (${Math.round(res.teamWinProb * 100)}% Team est.)`,
+          );
+          setGremlinState((prev) =>
+            prev && (prev.phase === 'TEAM_TURN' || prev.phase === 'TEAM_SUBSTEP')
+              ? applyGremlinTeamActionCode(prev, res.actionCode)
+              : prev,
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setGremlinAiStatus(
+            `AI error: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      } finally {
+        if (!cancelled) setGremlinAiThinking(false);
+      }
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [gremlinState, aiStrength]);
+
+  const screenKey = gameState
+    ? `game-${gameState.seed}`
+    : gremlinState
+      ? `gremlin-${gremlinState.seed}`
+      : 'menu';
   useEffect(() => {
     setMobileMenuOpen(false);
     const resetScroll = () => {
@@ -101,11 +216,31 @@ export default function App() {
   }, [gameState]);
 
   const startNewGame = (diff = selectedDifficulty) => {
-    const fresh = createInitialGameState({ difficulty: diff, seed: getSeedFromUrl() });
+    const fresh = createInitialGameState({
+      difficulty: diff,
+      seed: getSeedFromUrl(),
+      customMissionCount: customMissions ?? undefined,
+    });
+    setGremlinState(null);
     setGameState(fresh);
     setUndoStack([]);
     setLockedSightline(null);
     setHoverSightline(null);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  };
+
+  const startNewGremlinGame = () => {
+    const fresh = createGremlinGameState({
+      seed: getSeedFromUrl(),
+      totalMissions: gremlinMissions,
+      gremlinHelperId: gremlinHelperChoice === 'RANDOM' ? undefined : gremlinHelperChoice,
+      controlMode: gremlinControlMode,
+    });
+    setGameState(null);
+    setUndoStack([]);
+    setGremlinAiStatus(null);
+    setGremlinState(fresh);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   };
@@ -116,6 +251,29 @@ export default function App() {
     setLockedSightline(null);
     setHoverSightline(null);
     setGameState(next);
+  };
+
+  const handleAskCoopAiCoach = async () => {
+    if (!gameState || coopAiThinking) return;
+    setCoopAiThinking(true);
+    setCoopAiError(null);
+    try {
+      const res = await requestCoopAiSuggestion(gameState, aiStrength);
+      setCoopAiSuggestion(res);
+    } catch (err) {
+      setCoopAiError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCoopAiThinking(false);
+    }
+  };
+
+  const handleApplyCoopAiSuggestion = (canonicalAction: number) => {
+    if (!gameState) return;
+    const mapping = getCoopCanonicalActions(gameState).actions.find(
+      (a) => a.canonicalAction === canonicalAction,
+    );
+    if (!mapping) return;
+    transition(mapping.apply(gameState));
   };
 
   const handleUndo = () => {
@@ -205,7 +363,6 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
-  // Space / Enter keyboard shortcut to advance Event Flip & Next Helper on desktop
   useEffect(() => {
     const anyModalOpen =
       bookletOpen || galleryOpen || logOpen || Boolean(inspectedCard) || mobileMenuOpen;
@@ -222,11 +379,8 @@ export default function App() {
         return;
       }
       e.preventDefault();
-      if (gameState.phase === 'EVENT_READY') {
-        handleFlipEvent();
-      } else if (gameState.phase === 'EVENT_RESOLVED') {
-        handleAdvanceTurn();
-      }
+      if (gameState.phase === 'EVENT_READY') handleFlipEvent();
+      else if (gameState.phase === 'EVENT_RESOLVED') handleAdvanceTurn();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -237,8 +391,6 @@ export default function App() {
       ? `${gameState.pendingSubstep.kind}:${gameState.pendingSubstep.toolId}`
       : null;
 
-  // When a Tool substep (Strategic Snack Summons / Ice Coffee Boost) opens from the lower
-  // Family Toolbox, ensure the substep picker is reliably brought into view after click focus settles.
   useEffect(() => {
     if (!substepKey) return;
     const scrollBoxIntoView = () => {
@@ -260,10 +412,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [substepKey]);
 
-  const scrollToBoard = () => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
-  };
-
+  const scrollToBoard = () => window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
   const scrollToActions = () => {
     const el = document.querySelector('.substep-box') ?? document.getElementById('turn-actions-panel');
     if (el) {
@@ -281,26 +430,31 @@ export default function App() {
       ].name
     : '';
 
-  // Subtle Friday afternoon -> Golden Hour -> Shabbat Candlelight lighting on the honey-oak table
-  const unflippedClock = gameState ? gameState.clockRow.filter((c) => !c.flipped).length : 6;
+  const unflippedClock = gameState
+    ? gameState.clockRow.filter((c) => !c.flipped).length
+    : gremlinState
+      ? gremlinState.clockRow.filter((c) => !c.flipped).length
+      : 6;
   const safeFlipsLeft = Math.max(0, unflippedClock - 1);
-  const sunsetWarmth = !gameState
-    ? 0.08
-    : safeFlipsLeft === 0
-      ? 0.62
-      : safeFlipsLeft === 1
-        ? 0.42
-        : safeFlipsLeft === 2
-          ? 0.24
-          : 0.08;
-  const sunsetDark = !gameState
-    ? 0
-    : safeFlipsLeft === 0
-      ? 0.36
-      : safeFlipsLeft === 1
-        ? 0.16
-        : 0;
-  const isTwilight = Boolean(gameState && safeFlipsLeft === 0);
+  const sunsetWarmth =
+    !gameState && !gremlinState
+      ? 0.08
+      : safeFlipsLeft === 0
+        ? 0.62
+        : safeFlipsLeft === 1
+          ? 0.42
+          : safeFlipsLeft === 2
+            ? 0.24
+            : 0.08;
+  const sunsetDark =
+    !gameState && !gremlinState
+      ? 0
+      : safeFlipsLeft === 0
+        ? 0.36
+        : safeFlipsLeft === 1
+          ? 0.16
+          : 0;
+  const isTwilight = Boolean((gameState || gremlinState) && safeFlipsLeft === 0);
   const activeSightline = hoverSightline ?? lockedSightline;
 
   return (
@@ -324,6 +478,7 @@ export default function App() {
               className="topbar-title-btn"
               onClick={() => {
                 setGameState(null);
+                setGremlinState(null);
                 setUndoStack([]);
                 setMobileMenuOpen(false);
               }}
@@ -339,13 +494,17 @@ export default function App() {
                   R{gameState.round} · T{gameState.turnInRound}/4
                 </span>
                 <span className="stat-chip gold" data-testid="topbar-done-chip">
-                  ✓ {gameState.doneChores.length}/{cfg.totalChores}
+                  ✓ {gameState.doneChores.length}/{gameState.totalMissionsTarget ?? cfg.totalChores}
                 </span>
+                {unflippedClock <= 3 && (
+                  <span className="stat-chip crunch" data-testid="topbar-crunch-chip">
+                    Crunch: 2 Events
+                  </span>
+                )}
               </div>
             )}
           </div>
 
-          {/* Mobile-only quick controls (Undo + Menu drawer toggle) */}
           <div className="topbar-mobile-quick">
             {gameState && (
               <button
@@ -411,7 +570,7 @@ export default function App() {
               </button>
             </>
           )}
-          <button type="button" className="nav-btn" data-testid="nav-howto-btn" onClick={() => openBooklet(15)}>
+          <button type="button" className="nav-btn" data-testid="nav-howto-btn" onClick={() => openBooklet(14)}>
             How to Play
           </button>
           <button type="button" className="nav-btn" data-testid="nav-rulebook-btn" onClick={() => openBooklet(1)}>
@@ -428,13 +587,14 @@ export default function App() {
           >
             72 Cards
           </button>
-          {gameState && (
+          {(gameState || gremlinState) && (
             <button
               type="button"
               className="nav-btn"
               data-testid="nav-menu-btn"
               onClick={() => {
                 setGameState(null);
+                setGremlinState(null);
                 setUndoStack([]);
                 setMobileMenuOpen(false);
               }}
@@ -445,13 +605,47 @@ export default function App() {
         </nav>
       </header>
 
-      {!gameState ? (
+      {gremlinState ? (
+        <GremlinBoardView
+          state={gremlinState}
+          aiThinking={gremlinAiThinking}
+          aiStatusText={gremlinAiStatus}
+          onTeamMove={(slot) => setGremlinState((prev) => (prev ? applyGremlinTeamMove(prev, slot) : prev))}
+          onTeamAction={(id) => setGremlinState((prev) => (prev ? applyGremlinTeamAction(prev, id) : prev))}
+          onTeamSubstep={(payload) =>
+            setGremlinState((prev) => (prev ? applyGremlinTeamSubstep(prev, payload) : prev))
+          }
+          onTeamEndTurn={() => setGremlinState((prev) => (prev ? applyGremlinTeamEndTurn(prev) : prev))}
+          onGremlinPlay={(ci, slot) =>
+            setGremlinState((prev) => (prev ? applyGremlinPlay(prev, ci, slot) : prev))
+          }
+          onAcknowledgeCurtain={() =>
+            setGremlinState((prev) => (prev ? acknowledgeGremlinPrivacyCurtain(prev) : prev))
+          }
+          onNewGame={startNewGremlinGame}
+          onBackToMenu={() => setGremlinState(null)}
+          onOpenBooklet={openBooklet}
+        />
+      ) : !gameState ? (
         <StartScreen
+          mode={startMode}
           difficulty={selectedDifficulty}
+          customMissions={customMissions}
           coachEnabled={coachEnabled}
+          aiStrength={aiStrength}
+          gremlinControlMode={gremlinControlMode}
+          gremlinMissions={gremlinMissions}
+          gremlinHelperChoice={gremlinHelperChoice}
+          onSelectMode={setStartMode}
           onSelectDifficulty={setSelectedDifficulty}
+          onChangeCustomMissions={setCustomMissions}
           onToggleCoach={setCoachEnabled}
+          onSelectAiStrength={setAiStrength}
+          onSelectGremlinControlMode={setGremlinControlMode}
+          onSelectGremlinMissions={setGremlinMissions}
+          onSelectGremlinHelper={setGremlinHelperChoice}
           onStartGame={() => startNewGame(selectedDifficulty)}
+          onStartGremlinGame={startNewGremlinGame}
           onOpenBooklet={openBooklet}
           onOpenGallery={() => setGalleryOpen(true)}
           onInspectCard={setInspectedCard}
@@ -489,6 +683,11 @@ export default function App() {
               state={gameState}
               legalMoves={legalMoves}
               coachEnabled={coachEnabled}
+              aiThinking={coopAiThinking}
+              aiSuggestion={coopAiSuggestion}
+              aiError={coopAiError}
+              onAskAiCoach={handleAskCoopAiCoach}
+              onApplyAiSuggestion={handleApplyCoopAiSuggestion}
               onMove={handleMove}
               onAction={handleAction}
               onEndActions={handleEndActions}
@@ -519,7 +718,6 @@ export default function App() {
         </main>
       )}
 
-      {/* Sticky Mobile-First Bottom Turn Dock (visible on screens < 1060px during active play) */}
       {gameState && activeHelperDef && gameState.phase !== 'WON' && gameState.phase !== 'LOST' && (
         <div
           className="mobile-turn-dock"
@@ -546,10 +744,14 @@ export default function App() {
                 {gameState.phase === 'TURN' || gameState.phase === 'SUBSTEP'
                   ? `${gameState.actionsRemaining}/2 Actions`
                   : gameState.phase === 'EVENT_READY'
-                    ? 'Flip 1 Event'
-                    : gameState.turnInRound === 4
-                      ? `End Round ${gameState.round}`
-                      : `Next: ${nextHelperName}`}
+                    ? gameState.eventDrawsPlanned > 1
+                      ? `Flip Event ${gameState.eventDrawsPlanned - gameState.eventDrawsRemaining + 1}/${gameState.eventDrawsPlanned}`
+                      : 'Flip 1 Event'
+                    : (gameState.eventDrawsRemaining ?? 0) > 0
+                      ? 'Flip Event 2/2'
+                      : gameState.turnInRound === 4
+                        ? `End Round ${gameState.round}`
+                        : `Next: ${nextHelperName}`}
               </span>
             </div>
           </button>
@@ -614,7 +816,7 @@ export default function App() {
                 data-testid="mobile-dock-flip-btn"
                 onClick={handleFlipEvent}
               >
-                Flip 1 Event
+                {gameState.eventDrawsPlanned > 1 ? 'Flip Crunch Event' : 'Flip 1 Event'}
               </button>
             )}
             {gameState.phase === 'EVENT_RESOLVED' && (
@@ -624,11 +826,13 @@ export default function App() {
                 data-testid="mobile-dock-advance-btn"
                 onClick={handleAdvanceTurn}
               >
-                {gameState.turnInRound === 4
-                  ? gameState.clockShields.length > 0
-                    ? 'Shield Clock →'
-                    : 'Flip Clock →'
-                  : `${nextHelperName} →`}
+                {(gameState.eventDrawsRemaining ?? 0) > 0
+                  ? 'Event 2/2 →'
+                  : gameState.turnInRound === 4
+                    ? gameState.clockShields.length > 0
+                      ? 'Shield Clock →'
+                      : 'Flip Clock →'
+                    : `${nextHelperName} →`}
               </button>
             )}
           </div>
@@ -658,4 +862,3 @@ export default function App() {
     </div>
   );
 }
-

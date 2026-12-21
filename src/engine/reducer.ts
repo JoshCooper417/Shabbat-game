@@ -5,6 +5,11 @@ import { appendLog, getHelperName } from './helpers';
 import { getLegalMoves } from './movement';
 import { ActionCandidate, GameState, HelperId } from './types';
 
+export function computeFridayCrunchDraws(state: GameState): number {
+  const faceDownClocks = state.clockRow.filter((c) => !c.flipped).length;
+  return faceDownClocks <= 3 ? 2 : 1;
+}
+
 function refillChoreRow(state: GameState): GameState {
   const target = DIFFICULTY_CONFIGS[state.difficulty].choreRowTarget;
   if (state.choreRow.length >= target || state.choreDeck.length === 0) return state;
@@ -69,9 +74,12 @@ function finalizeActionStep(state: GameState, actionNote: string): GameState {
     return candidateState;
   }
 
+  const planned = computeFridayCrunchDraws(candidateState);
   return {
     ...candidateState,
     phase: 'EVENT_READY',
+    eventDrawsPlanned: planned,
+    eventDrawsRemaining: planned,
   };
 }
 
@@ -118,10 +126,13 @@ export function applyEndTurnActions(state: GameState): GameState {
       ? `${getHelperName(activeId)} ended actions early (${state.actionsRemaining} unused) — ready to flip Event.`
       : `${getHelperName(activeId)} finished turn actions — ready to flip Event.`;
   const next = appendLog(state, 'ACTION', note, activeId);
+  const planned = computeFridayCrunchDraws(next);
   return {
     ...next,
     actionsRemaining: 0,
     phase: 'EVENT_READY',
+    eventDrawsPlanned: planned,
+    eventDrawsRemaining: planned,
     lastActionNote: note,
   };
 }
