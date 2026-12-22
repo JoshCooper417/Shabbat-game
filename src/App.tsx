@@ -704,15 +704,26 @@ export default function App() {
           state={gremlinState}
           aiThinking={gremlinAiThinking}
           aiStatusText={gremlinAiStatus}
-          onTeamMove={(slot) => setGremlinState((prev) => (prev ? applyGremlinTeamMove(prev, slot) : prev))}
-          onTeamAction={(id) => setGremlinState((prev) => (prev ? applyGremlinTeamAction(prev, id) : prev))}
-          onTeamSubstep={(payload) =>
-            setGremlinState((prev) => (prev ? applyGremlinTeamSubstep(prev, payload) : prev))
-          }
-          onTeamEndTurn={() => setGremlinState((prev) => (prev ? applyGremlinTeamEndTurn(prev) : prev))}
-          onGremlinPlay={(ci, slot) =>
-            setGremlinState((prev) => (prev ? applyGremlinPlay(prev, ci, slot) : prev))
-          }
+          onTeamMove={(slot) => {
+            setGremlinAiStatus(null);
+            setGremlinState((prev) => (prev ? applyGremlinTeamMove(prev, slot) : prev));
+          }}
+          onTeamAction={(id) => {
+            setGremlinAiStatus(null);
+            setGremlinState((prev) => (prev ? applyGremlinTeamAction(prev, id) : prev));
+          }}
+          onTeamSubstep={(payload) => {
+            setGremlinAiStatus(null);
+            setGremlinState((prev) => (prev ? applyGremlinTeamSubstep(prev, payload) : prev));
+          }}
+          onTeamEndTurn={() => {
+            setGremlinAiStatus(null);
+            setGremlinState((prev) => (prev ? applyGremlinTeamEndTurn(prev) : prev));
+          }}
+          onGremlinPlay={(ci, slot) => {
+            setGremlinAiStatus(null);
+            setGremlinState((prev) => (prev ? applyGremlinPlay(prev, ci, slot) : prev));
+          }}
           onAcknowledgeCurtain={() =>
             setGremlinState((prev) => (prev ? acknowledgeGremlinPrivacyCurtain(prev) : prev))
           }

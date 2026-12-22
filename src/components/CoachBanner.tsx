@@ -135,8 +135,14 @@ export function CoachBanner({
   } else if (state.phase === 'SUBSTEP' && state.pendingSubstep) {
     const sub = state.pendingSubstep;
     if (sub.kind === 'ICE_COFFEE_PICK') {
-      heading = 'Ice Coffee Boost — Select 1 or 2 Cluttered Rooms';
-      summary = 'Click 1 or 2 tilted Cluttered rooms on the board (or buttons below), then confirm.';
+      heading =
+        sub.selectedSlots.length > 0
+          ? `Ice Coffee Boost — ${sub.selectedSlots.length} Room Selected`
+          : 'Ice Coffee Boost — Select 1 or 2 Cluttered Rooms';
+      summary =
+        sub.selectedSlots.length > 0
+          ? `Room selected! Pick a 2nd Cluttered room on the board to clear both, or click “Clear Selected (${sub.selectedSlots.length})” below.`
+          : 'Click 1 or 2 tilted Cluttered rooms on the board (or buttons below), then click “Clear Selected”.';
     } else if (sub.kind === 'SNACK_SUMMONS_PICK') {
       heading = 'Strategic Snack Summons — Pick a Teammate';
       summary = `Choose any teammate below to pull straight into ${
@@ -170,15 +176,24 @@ export function CoachBanner({
         : 'Review the Event result below, then click to pass the turn clockwise to the next Helper.';
   }
 
-  const formatAiOutlook = (winProb: number): string => {
-    if (winProb >= 0.85) return 'Strong position';
-    if (winProb >= 0.65) return 'Looking good';
-    if (winProb >= 0.45) return 'Close race';
-    if (winProb >= 0.25) return 'Tough spot';
-    return 'Long shot';
-  };
-
   const canAskAi = (state.phase === 'TURN' || state.phase === 'SUBSTEP') && Boolean(onAskAiCoach);
+
+  const aiApplyButtonLabel = (() => {
+    if (!aiSuggestion) return 'Apply Move';
+    const ca = aiSuggestion.bestCanonicalAction;
+    if (ca === 18) return 'Clear Selected';
+    if (ca >= 9 && ca <= 17) {
+      const clutteredCount = state.rooms.filter((r) => r.state === 'CLUTTERED').length;
+      const icSub =
+        state.phase === 'SUBSTEP' && state.pendingSubstep?.kind === 'ICE_COFFEE_PICK'
+          ? state.pendingSubstep
+          : null;
+      if ((state.phase === 'TURN' && clutteredCount >= 2) || (icSub && icSub.selectedSlots.length === 0)) {
+        return 'Select Room';
+      }
+    }
+    return 'Apply Move';
+  })();
 
   return (
     <div className="coach-card" aria-live="polite">
@@ -201,8 +216,7 @@ export function CoachBanner({
         <div className="ai-suggestion-box" data-testid="ai-coach-result">
           <div className="ai-suggestion-copy">
             <div>
-              <strong>AI Coach ({formatAiOutlook(aiSuggestion.winProb)}):</strong>{' '}
-              {aiSuggestion.label}
+              <strong>AI Coach:</strong> {aiSuggestion.label}
             </div>
             {aiSuggestion.reason && (
               <div className="ai-coach-reason" data-testid="ai-coach-reason">
@@ -217,7 +231,7 @@ export function CoachBanner({
               data-testid="ai-coach-apply-btn"
               onClick={() => onApplyAiSuggestion(aiSuggestion.bestCanonicalAction)}
             >
-              Apply Move
+              {aiApplyButtonLabel}
             </button>
           )}
         </div>

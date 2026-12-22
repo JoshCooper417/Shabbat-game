@@ -393,6 +393,13 @@ export function getGremlinTeamActions(state: GremlinGameState): {
           detail: `Carry from ${ZONE_META[errand.zone].shortName} to ${ZONE_META[errand.endZone!].shortName}.`,
           bonusTag: mommyHasFreeErrand ? 'FREE Errand Express' : undefined,
         });
+      } else if (hasAP) {
+        disabledHints.push({
+          label: `Pick Up: ${errand.title}`,
+          reason: isBlocked
+            ? 'Cannot Pick Up Errands in a Red Blocked room.'
+            : 'Room is Cluttered — Tidy it first (or Mommy can Pick Up in Cluttered rooms).',
+        });
       }
     }
     for (const carried of activeHelper.carriedErrands) {
@@ -408,6 +415,13 @@ export function getGremlinTeamActions(state: GremlinGameState): {
           label: `Deliver: ${carried.title}`,
           detail: 'Move this carried Errand to the Done Pile.',
           bonusTag: mommyHasFreeErrand ? 'FREE Errand Express' : undefined,
+        });
+      } else if (hasAP) {
+        disabledHints.push({
+          label: `Deliver: ${carried.title}`,
+          reason: isBlocked
+            ? 'Cannot Deliver Errands in a Red Blocked room.'
+            : 'Room is Cluttered — Tidy it first (or Mommy can Deliver in Cluttered rooms).',
         });
       }
     }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { assetUrl, HELPER_DEFS, SEAT_ORDER, ZONE_META } from '../data/cards';
+import { assetUrl, COVER_IMAGE, HELPER_DEFS, SEAT_ORDER, ZONE_META } from '../data/cards';
 import {
   GremlinGameState,
   GremlinPlayCandidate,
@@ -54,10 +54,10 @@ export function GremlinBoardView({
 
   const legalMoves = isHumanTeamTurn && state.phase === 'TEAM_TURN' ? getGremlinTeamLegalMoves(state) : [];
   const moveSlotSet = new Set(legalMoves.map((m) => m.targetSlot));
-  const { legal: teamActions } =
+  const { legal: teamActions, disabledHints: teamDisabledHints } =
     isHumanTeamTurn && state.phase === 'TEAM_TURN'
       ? getGremlinTeamActions(state)
-      : { legal: [] };
+      : { legal: [], disabledHints: [] };
 
   const legalGremlinPlays: GremlinPlayCandidate[] = isHumanGremlinTurn
     ? getGremlinLegalPlays(state)
@@ -71,8 +71,33 @@ export function GremlinBoardView({
 
   const blockedCount = state.rooms.filter((r) => r.state === 'BLOCKED').length;
   const faceDownClocks = state.clockRow.filter((c) => !c.flipped).length;
+  const safeFlipsLeft = Math.max(0, faceDownClocks - 1);
   const gremlinDef = HELPER_DEFS[state.gremlinHelperId];
   const activeDef = HELPER_DEFS[state.activeHelperId];
+
+  const timeFliesLossNote = (() => {
+    if (state.phase !== 'GREMLIN_WIN' || state.lossKind !== 'SHABBAT_CLOCK') return null;
+    if (state.lossReason?.includes('Time Flies')) return null;
+    const tfFlips = state.log.filter(
+      (e) => e.kind === 'EVENT' && e.message.includes('Friday Afternoon flipped (Time Flies)'),
+    );
+    const tfThisRound = tfFlips.filter((e) => e.round === state.round);
+    if (tfThisRound.length > 0) {
+      return tfThisRound.length === 1
+        ? 'Time Flies flipped 1 extra Clock card this round.'
+        : `Time Flies flipped ${tfThisRound.length} extra Clock cards this round.`;
+    }
+    if (tfFlips.length > 0) {
+      const rounds = Array.from(new Set(tfFlips.map((e) => e.round)));
+      return rounds.length === 1
+        ? `Time Flies flipped 1 extra Clock card in Round ${rounds[0]}.`
+        : `Time Flies flipped ${tfFlips.length} extra Clock cards earlier (Rounds ${rounds.join(', ')}).`;
+    }
+    if (state.boxedSlowDowns.some((c) => c.kind === 'TIME_FLIES')) {
+      return 'Time Flies flipped 1 extra Clock card earlier in the game.';
+    }
+    return null;
+  })();
 
   const handleRoomClick = (slotIndex: number) => {
     if (aiThinking) return;
@@ -104,8 +129,12 @@ export function GremlinBoardView({
           <span className="pill-badge">
             Missions: {state.doneChores.length}/{state.totalMissionsTarget}
           </span>
-          <span className="pill-badge">
-            Clock: {faceDownClocks} left{state.clockShields.length > 0 ? ` (+${state.clockShields.length} Aviel)` : ''}
+          <span
+            className={`pill-badge ${safeFlipsLeft === 0 ? 'danger' : ''}`}
+            data-testid="gremlin-clock-meter"
+          >
+            Clock: {safeFlipsLeft} safe flip{safeFlipsLeft === 1 ? '' : 's'} left
+            {state.clockShields.length > 0 ? ` (+${state.clockShields.length} Aviel)` : ''}
           </span>
           <span className={`pill-badge ${blockedCount >= 4 ? 'danger' : ''}`} data-testid="gremlin-blocked-meter">
             Blocked: {blockedCount}/5
@@ -163,13 +192,51 @@ export function GremlinBoardView({
 
       {(state.phase === 'TEAM_WIN' || state.phase === 'GREMLIN_WIN') && (
         <div className="curtain-overlay" data-testid="gremlin-endgame-modal">
-          <div className="curtain-card">
+          <div className="curtain-card gremlin-endgame-card">
+            <img
+              src={assetUrl(
+                state.phase === 'TEAM_WIN'
+                  ? COVER_IMAGE
+                  : state.lossKind === 'SHABBAT_CLOCK'
+                    ? 'assets/cards/clock_72_shabbat_begins_QTY1.webp'
+                    : gremlinDef.avatarImage,
+              )}
+              alt={
+                state.phase === 'TEAM_WIN'
+                  ? 'Cooper Family Shabbat victory'
+                  : state.lossKind === 'SHABBAT_CLOCK'
+                    ? 'Shabbat Begins! card'
+                    : `${gremlinDef.name} the Balagan Gremlin`
+              }
+              className="gremlin-end-art"
+            />
             <h2>{state.phase === 'TEAM_WIN' ? 'Team Shabbat Wins!' : 'The Balagan Gremlin Wins!'}</h2>
             <p>
               {state.phase === 'TEAM_WIN'
                 ? `All ${state.totalMissionsTarget} Missions finished in Round ${state.round}!`
                 : state.lossReason ?? 'The house fell into balagan before Shabbat.'}
             </p>
+            {timeFliesLossNote && (
+              <p className="gremlin-end-extra-note" data-testid="gremlin-time-flies-note">
+                {timeFliesLossNote}
+              </p>
+            )}
+            <div className="end-stats-grid">
+              <div className="end-stat-box">
+                <span className="end-stat-val">
+                  {state.doneChores.length}/{state.totalMissionsTarget}
+                </span>
+                <span className="end-stat-lbl">Missions Done</span>
+              </div>
+              <div className="end-stat-box">
+                <span className="end-stat-val">Round {state.round}</span>
+                <span className="end-stat-lbl">Gremlin: {gremlinDef.name}</span>
+              </div>
+              <div className="end-stat-box">
+                <span className="end-stat-val">{blockedCount}/5</span>
+                <span className="end-stat-lbl">Blocked Rooms</span>
+              </div>
+            </div>
             <div className="start-cta-row">
               <button type="button" className="btn btn-gold" onClick={onNewGame}>
                 Play Again
@@ -344,7 +411,11 @@ export function GremlinBoardView({
 
             {isHumanTeamTurn && state.phase === 'TEAM_TURN' && (
               <div className="gremlin-action-list">
-                <p className="panel-hint">Click a highlighted room to move, or choose an action:</p>
+                <p className="panel-hint" data-testid="gremlin-turn-hint">
+                  {state.actionsRemaining === 0
+                    ? 'Take a free action or end your turn.'
+                    : 'Click a highlighted room to move, or choose an action:'}
+                </p>
                 {teamActions.map((act) => (
                   <button
                     key={act.id}
@@ -365,6 +436,20 @@ export function GremlinBoardView({
                 >
                   End {activeDef.name}&apos;s Turn
                 </button>
+                {teamDisabledHints.length > 0 && (
+                  <details className="disabled-hints-details" data-testid="gremlin-disabled-hints">
+                    <summary>
+                      Why can’t I do other actions here? ({teamDisabledHints.length})
+                    </summary>
+                    <ul className="disabled-hints-list">
+                      {teamDisabledHints.map((hint, idx) => (
+                        <li key={idx}>
+                          <strong>{hint.label}:</strong> {hint.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </div>
             )}
 

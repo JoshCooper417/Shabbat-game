@@ -1117,78 +1117,52 @@ img {
   transform: translateY(-10px) scale(1.08) rotate(-2deg);
 }
 
-/* STAGGERED 3D V-FORMATION FOR CROWDS (3-4 Helpers stay HUGE in 2 physical depth rows!) */
+/* CLEAN SIDE-BY-SIDE LAYOUT FOR CROWDS (3-4 Helpers stay clearly separated and visible) */
+.figurines-stage.crowd {
+  justify-content: space-evenly;
+  gap: 4px;
+  padding: 0 4px;
+}
+
 .figurines-stage.crowd .figurine-piece {
-  margin: 0 -10px;
+  margin: 0;
+  z-index: 6;
 }
 
 .figurines-stage.crowd .figurine-sprite {
-  height: 94px;
-}
-
-.figurines-stage.crowd .figurine-piece.is-mekimi .figurine-sprite {
   height: 74px;
 }
 
+.figurines-stage.crowd .figurine-piece.is-mekimi .figurine-sprite {
+  height: 60px;
+}
+
+.figurines-stage.crowd-4 .figurine-sprite {
+  height: 62px;
+}
+
+.figurines-stage.crowd-4 .figurine-piece.is-mekimi .figurine-sprite {
+  height: 50px;
+}
+
 .figurines-stage.crowd .figurine-token-socket {
-  width: 54px;
-  height: 17px;
+  width: 42px;
+  height: 14px;
+}
+
+.figurines-stage.crowd-4 .figurine-token-socket {
+  width: 36px;
+  height: 12px;
 }
 
 .figurines-stage.crowd .figurine-plate {
-  font-size: 0.58rem;
+  font-size: 0.56rem;
   padding: 1.5px 5px;
 }
 
-/* 3-Helper V-Formation: idx 0 & 2 in front, idx 1 raised in back center */
-.figurines-stage.crowd-3 .figurine-piece[data-idx='0'] {
-  z-index: 6;
-  transform: translate(-3px, 2px) scale(1.02);
-}
-
-.figurines-stage.crowd-3 .figurine-piece[data-idx='1'] {
-  z-index: 3;
-  transform: translateY(-20px) scale(0.91);
-  filter: brightness(0.96);
-}
-
-.figurines-stage.crowd-3 .figurine-piece[data-idx='2'] {
-  z-index: 7;
-  transform: translate(3px, 2px) scale(1.02);
-}
-
-.figurines-stage.crowd-3 .figurine-piece[data-idx='1'] .figurine-plate {
-  bottom: auto;
-  top: -15px;
-}
-
-/* 4-Helper V-Formation: idx 0 & 3 in front, idx 1 & 2 raised in back row with clear top tags */
-.figurines-stage.crowd-4 .figurine-piece[data-idx='0'] {
-  z-index: 6;
-  transform: translate(-4px, 2px) scale(1.02);
-}
-
-.figurines-stage.crowd-4 .figurine-piece[data-idx='1'] {
-  z-index: 3;
-  transform: translate(-3px, -21px) scale(0.9);
-  filter: brightness(0.95);
-}
-
-.figurines-stage.crowd-4 .figurine-piece[data-idx='2'] {
-  z-index: 4;
-  transform: translate(3px, -19px) scale(0.92);
-  filter: brightness(0.97);
-}
-
-.figurines-stage.crowd-4 .figurine-piece[data-idx='3'] {
-  z-index: 7;
-  transform: translate(4px, 2px) scale(1.03);
-}
-
-.figurines-stage.crowd-4 .figurine-piece[data-idx='1'] .figurine-plate,
-.figurines-stage.crowd-4 .figurine-piece[data-idx='2'] .figurine-plate {
-  bottom: auto;
-  top: -15px;
+.figurines-stage.crowd-4 .figurine-plate {
+  font-size: 0.52rem;
+  padding: 1px 4px;
 }
 
 .figurines-stage.crowd .figurine-piece.is-active {
@@ -3175,49 +3149,43 @@ img {
     border-width: 1.4px;
   }
 
+  .figurines-stage.crowd {
+    justify-content: space-evenly;
+    gap: 2px;
+    padding: 0 2px;
+  }
+
   .figurines-stage.crowd .figurine-piece {
-    margin: 0 -7px;
+    margin: 0;
+    transform: none;
   }
 
   .figurines-stage.crowd .figurine-sprite {
-    height: 52px;
+    height: 46px;
   }
 
   .figurines-stage.crowd .figurine-piece.is-mekimi .figurine-sprite {
-    height: 42px;
+    height: 38px;
+  }
+
+  .figurines-stage.crowd-4 .figurine-sprite {
+    height: 40px;
+  }
+
+  .figurines-stage.crowd-4 .figurine-piece.is-mekimi .figurine-sprite {
+    height: 33px;
   }
 
   .figurines-stage.crowd .figurine-token-socket {
-    width: 30px;
-    height: 10px;
+    width: 28px;
+    height: 9px;
   }
 
   .figurines-stage.crowd .figurine-plate {
+    top: auto;
+    bottom: -8px;
     font-size: 0.44rem;
     padding: 1px 3px;
-  }
-
-  .figurines-stage.crowd-3 .figurine-piece[data-idx='1'] {
-    transform: translateY(-12px) scale(0.89);
-  }
-
-  .figurines-stage.crowd-3 .figurine-piece[data-idx='1'] .figurine-plate {
-    top: -12px;
-    bottom: auto;
-  }
-
-  .figurines-stage.crowd-4 .figurine-piece[data-idx='1'] {
-    transform: translate(-6px, -13px) scale(0.88);
-  }
-
-  .figurines-stage.crowd-4 .figurine-piece[data-idx='2'] {
-    transform: translate(6px, -12px) scale(0.9);
-  }
-
-  .figurines-stage.crowd-4 .figurine-piece[data-idx='1'] .figurine-plate,
-  .figurines-stage.crowd-4 .figurine-piece[data-idx='2'] .figurine-plate {
-    top: -12px;
-    bottom: auto;
   }
 
   .chore-table-row {
@@ -3531,11 +3499,19 @@ img {
   }
 
   .figurines-stage.crowd .figurine-sprite {
-    height: 88px;
+    height: 72px;
   }
 
   .figurines-stage.crowd .figurine-piece.is-mekimi .figurine-sprite {
-    height: 70px;
+    height: 58px;
+  }
+
+  .figurines-stage.crowd-4 .figurine-sprite {
+    height: 62px;
+  }
+
+  .figurines-stage.crowd-4 .figurine-piece.is-mekimi .figurine-sprite {
+    height: 50px;
   }
 }
 
@@ -4525,11 +4501,19 @@ img {
   .mobile-only { display: inline-flex; }
   .desktop-only { display: none !important; }
 
+  .linen-playmat .playmat-header {
+    position: relative;
+  }
+
+  .room-states-help {
+    position: static;
+  }
+
   .room-states-popover {
-    position: fixed;
-    left: 10px;
-    right: 10px;
-    top: 64px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
     width: auto;
     max-width: calc(100vw - 20px);
     z-index: 70;
@@ -4540,9 +4524,9 @@ img {
     grid-template-rows: auto;
     grid-template-areas:
       'clock'
-      'missions'
       'board'
       'actions'
+      'missions'
       'toolbox'
       'helpers';
     padding: 6px 6px 76px;
@@ -4872,14 +4856,14 @@ img {
   }
 
   .start-cover-img-wrap {
-    max-height: 146px;
+    max-height: 185px;
     border-radius: 10px;
   }
 
   .start-cover-img {
-    height: 146px;
+    height: 185px;
     object-fit: cover;
-    object-position: center 46%;
+    object-position: center 26%;
   }
 
   .start-config {
@@ -5021,10 +5005,12 @@ img {
     gap: 4px;
   }
   .start-cover-img-wrap {
-    max-height: 104px;
+    max-height: 175px;
   }
   .start-cover-img {
-    height: 104px;
+    height: 175px;
+    object-fit: cover;
+    object-position: center 26%;
   }
   .start-config {
     gap: 7px;
@@ -5060,6 +5046,15 @@ img {
   .btn-xs {
     padding: 3px 7px;
     font-size: 0.72rem;
+  }
+}
+@media (max-width: 440px) {
+  .start-cover-img-wrap {
+    max-height: 138px;
+  }
+  .start-cover-img {
+    height: 138px;
+    object-position: center 25%;
   }
 }
 .stepper-inline {
@@ -5135,6 +5130,7 @@ img {
 
 /* Gremlin 1v3 Board View */
 .gremlin-shell {
+  width: 100%;
   max-width: 1180px;
   margin: 0 auto;
   padding: 12px 14px 36px;
@@ -5190,18 +5186,22 @@ img {
 }
 .gremlin-main-grid {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 14px;
   align-items: start;
 }
+.gremlin-board-section,
+.gremlin-controls-panel {
+  min-width: 0;
+}
 @media (max-width: 900px) {
   .gremlin-main-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .gremlin-3x3 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 .gremlin-room-tile {
@@ -5211,6 +5211,9 @@ img {
   border-radius: 10px;
   padding: 10px;
   min-height: 112px;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
   text-align: left;
   display: flex;
   flex-direction: column;
@@ -5316,6 +5319,7 @@ img {
   font-size: 0.68rem;
   font-weight: 700;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .gremlin-carried-strip {
   margin-top: 10px;
@@ -5367,7 +5371,7 @@ img {
   gap: 4px;
   font-size: 0.82rem;
   line-height: 1.35;
-  max-height: 180px;
+  max-height: 360px;
   overflow-y: auto;
 }
 .gremlin-controls-panel .gremlin-turn-card {
@@ -5441,7 +5445,7 @@ img {
   padding: 16px;
 }
 .curtain-card {
-  max-width: 440px;
+  max-width: 460px;
   width: 100%;
   background: #fbfaf7;
   color: #1c1b19;
@@ -5450,7 +5454,29 @@ img {
   text-align: center;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 12px;
+}
+.curtain-card .start-cta-row {
+  justify-content: center;
+  width: 100%;
+}
+.gremlin-end-art {
+  width: 150px;
+  max-height: 170px;
+  object-fit: cover;
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+.gremlin-end-extra-note {
+  margin: -4px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fff3df;
+  border: 1px solid #e6c07b;
+  color: #5d3b09;
+  font-size: 0.86rem;
+  font-weight: 600;
 }
 
 @media (max-width: 640px) {
