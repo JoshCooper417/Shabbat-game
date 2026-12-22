@@ -350,6 +350,8 @@ export function getGremlinTeamActions(state: GremlinGameState): {
   }
 
   // 2. Team Chores
+  const toolboxFull = state.readyTools.length >= 3;
+  const canRefillTool = !toolboxFull && (state.toolDeck.length > 0 || state.toolDiscard.length > 0);
   if (hasAP) {
     for (const chore of state.choreRow) {
       if (chore.type !== 'TEAM_CHORE' || chore.zone !== roomZone) continue;
@@ -361,8 +363,16 @@ export function getGremlinTeamActions(state: GremlinGameState): {
           choreId: chore.id,
           cardImage: chore.frontImage,
           label: `Team Chore: ${chore.title}`,
-          detail: 'Finish together (1 Action) and refill 1 Tool up to 3 face-up.',
-          bonusTag: naelBoost ? 'Learning Tower Power' : '+1 Tool Refill',
+          detail: canRefillTool
+            ? '1 Action · Finish together and draw 1 Tool.'
+            : toolboxFull
+              ? '1 Action · Finish together (Toolbox full: 3/3).'
+              : '1 Action · Finish together (no Tools left in deck).',
+          bonusTag: naelBoost
+            ? 'Learning Tower Power'
+            : canRefillTool
+              ? '+1 Tool Refill'
+              : undefined,
         });
       } else {
         disabledHints.push({
@@ -379,8 +389,19 @@ export function getGremlinTeamActions(state: GremlinGameState): {
 
   // 3. Errands
   if (hasAP || mommyHasFreeErrand) {
-    for (const errand of state.choreRow) {
-      if (errand.type !== 'ERRAND' || errand.zone !== roomZone) continue;
+    const matchingPickups = state.choreRow.filter(
+      (c) => c.type === 'ERRAND' && c.zone === roomZone,
+    );
+    const matchingDelivers = activeHelper.carriedErrands.filter((c) => c.endZone === roomZone);
+    const mommyLegalErrandCount =
+      mommyHasFreeErrand && canErrandHere ? matchingPickups.length + matchingDelivers.length : 0;
+    const mommyBonusTag = mommyHasFreeErrand
+      ? mommyLegalErrandCount > 1
+        ? '1 FREE this turn · Errand Express'
+        : 'FREE (1/turn) · Errand Express'
+      : undefined;
+
+    for (const errand of matchingPickups) {
       if (canErrandHere) {
         legal.push({
           id: `PICKUP_${errand.id}`,
@@ -390,8 +411,12 @@ export function getGremlinTeamActions(state: GremlinGameState): {
           choreId: errand.id,
           cardImage: errand.frontImage,
           label: `Pick Up: ${errand.title}`,
-          detail: `Carry from ${ZONE_META[errand.zone].shortName} to ${ZONE_META[errand.endZone!].shortName}.`,
-          bonusTag: mommyHasFreeErrand ? 'FREE Errand Express' : undefined,
+          detail: mommyHasFreeErrand
+            ? mommyLegalErrandCount > 1
+              ? `0 Actions for your 1st Errand this turn (any 2nd costs 1 Action) · Carry ${ZONE_META[errand.zone].shortName} → ${ZONE_META[errand.endZone!].shortName}.`
+              : `0 Actions (1 free/turn) · Carry ${ZONE_META[errand.zone].shortName} → ${ZONE_META[errand.endZone!].shortName}.`
+            : `1 Action · Carry ${ZONE_META[errand.zone].shortName} → ${ZONE_META[errand.endZone!].shortName}.`,
+          bonusTag: mommyBonusTag,
         });
       } else if (hasAP) {
         disabledHints.push({
@@ -402,8 +427,7 @@ export function getGremlinTeamActions(state: GremlinGameState): {
         });
       }
     }
-    for (const carried of activeHelper.carriedErrands) {
-      if (carried.endZone !== roomZone) continue;
+    for (const carried of matchingDelivers) {
       if (canErrandHere) {
         legal.push({
           id: `DELIVER_${carried.id}`,
@@ -413,8 +437,12 @@ export function getGremlinTeamActions(state: GremlinGameState): {
           choreId: carried.id,
           cardImage: carried.frontImage,
           label: `Deliver: ${carried.title}`,
-          detail: 'Move this carried Errand to the Done Pile.',
-          bonusTag: mommyHasFreeErrand ? 'FREE Errand Express' : undefined,
+          detail: mommyHasFreeErrand
+            ? mommyLegalErrandCount > 1
+              ? '0 Actions for your 1st Errand this turn (any 2nd costs 1 Action) · Move to Done Pile.'
+              : '0 Actions (1 free/turn) · Move this carried Errand to the Done Pile.'
+            : '1 Action · Move this carried Errand to the Done Pile.',
+          bonusTag: mommyBonusTag,
         });
       } else if (hasAP) {
         disabledHints.push({
@@ -473,37 +501,58 @@ export function getGremlinTeamActions(state: GremlinGameState): {
     for (const tool of state.readyTools) {
       if (seen.has(tool.kind)) continue;
       seen.add(tool.kind);
-      if (tool.kind === 'ICE_COFFEE' && hasCluttered) {
-        legal.push({
-          id: `USE_${tool.id}`,
-          type: 'USE_ICE_COFFEE',
-          category: 'TOOL',
-          toolId: tool.id,
-          cardImage: tool.frontImage,
-          label: 'Use: Ice Coffee Boost',
-          detail: 'Clear 1 or 2 Cluttered rooms anywhere, then discard to Tool Discard.',
-        });
-      } else if (tool.kind === 'SNACK_SUMMONS' && summonableTeam.length > 0) {
-        legal.push({
-          id: `USE_${tool.id}`,
-          type: 'USE_SNACK_SUMMONS',
-          category: 'TOOL',
-          toolId: tool.id,
-          cardImage: tool.frontImage,
-          label: 'Use: Strategic Snack Summons',
-          detail: 'Pull any Team Helper into your room (never the Gremlin), then discard to Tool Discard.',
-        });
-      } else if (tool.kind === 'EARLY_PREP' && state.clockShields.length < unflippedClocks) {
-        legal.push({
-          id: `USE_${tool.id}`,
-          type: 'USE_EARLY_PREP',
-          category: 'TOOL',
-          toolId: tool.id,
-          cardImage: tool.frontImage,
-          label: 'Use: Cousin Aviel Drops By!',
-          detail: 'Shield leftmost unshielded face-down Clock card (one-time, boxed when spent).',
-          bonusTag: 'One-Time Shield',
-        });
+      if (tool.kind === 'ICE_COFFEE') {
+        if (hasCluttered) {
+          legal.push({
+            id: `USE_${tool.id}`,
+            type: 'USE_ICE_COFFEE',
+            category: 'TOOL',
+            toolId: tool.id,
+            cardImage: tool.frontImage,
+            label: 'Use: Ice Coffee Boost',
+            detail: '1 Action · Clear 1 or 2 Cluttered rooms anywhere.',
+          });
+        } else {
+          disabledHints.push({
+            label: 'Use: Ice Coffee Boost',
+            reason: 'There are currently no Cluttered rooms on the board (does not fix Blocked).',
+          });
+        }
+      } else if (tool.kind === 'SNACK_SUMMONS') {
+        if (summonableTeam.length > 0) {
+          legal.push({
+            id: `USE_${tool.id}`,
+            type: 'USE_SNACK_SUMMONS',
+            category: 'TOOL',
+            toolId: tool.id,
+            cardImage: tool.frontImage,
+            label: 'Use: Strategic Snack Summons',
+            detail: '1 Action · Pull a teammate into your room.',
+          });
+        } else {
+          disabledHints.push({
+            label: 'Use: Strategic Snack Summons',
+            reason: 'Every Team Helper is already in your room.',
+          });
+        }
+      } else if (tool.kind === 'EARLY_PREP') {
+        if (state.clockShields.length < unflippedClocks) {
+          legal.push({
+            id: `USE_${tool.id}`,
+            type: 'USE_EARLY_PREP',
+            category: 'TOOL',
+            toolId: tool.id,
+            cardImage: tool.frontImage,
+            label: 'Use: Cousin Aviel Drops By!',
+            detail: '1 Action · Blocks the next Clock flip.',
+            bonusTag: 'One-Time Shield',
+          });
+        } else {
+          disabledHints.push({
+            label: 'Use: Cousin Aviel Drops By!',
+            reason: 'Every remaining face-down Clock card is already shielded.',
+          });
+        }
       }
     }
   }
@@ -664,8 +713,10 @@ export function applyGremlinTeamAction(state: GremlinGameState, actionId: string
       };
       next = refillOneToolOnTeamChore(next);
       const toolRefilled = next.readyTools.length > beforeTools;
+      const drawnTitle = toolRefilled ? next.readyTools[next.readyTools.length - 1].title : '';
+      const endPunct = /[.!?]$/.test(drawnTitle) ? '' : '.';
       const note = toolRefilled
-        ? `${getHelperName(activeId)} completed Team Chore "${chore.title}" and drew ${next.readyTools[next.readyTools.length - 1].title}.`
+        ? `${getHelperName(activeId)} completed Team Chore "${chore.title}" and drew ${drawnTitle}${endPunct}`
         : `${getHelperName(activeId)} completed Team Chore "${chore.title}".`;
       next = appendGremlinLog(next, 'ACTION', note, activeId);
       return finalizeTeamStep(next, note);
@@ -1231,7 +1282,7 @@ export function applyGremlinPlay(
     phase: needsTeamCurtain ? 'TEAM_CURTAIN' : 'TEAM_TURN',
     lastNotes: notes,
     highlightedSlots: highlighted,
-    lastActionNote: `Round ${nextRound} begins (${blockedCount}/5 Blocked). ${getHelperName(firstTeam)} is up.`,
+    lastActionNote: `${summary} ${eorClk.note.text} Round ${nextRound} begins (${blockedCount}/5 Blocked). ${getHelperName(firstTeam)} is up.`,
   };
 }
 

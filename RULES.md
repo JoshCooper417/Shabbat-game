@@ -69,7 +69,7 @@ Take up to 2 Actions in any order. You may repeat the same action twice or stop 
 - **Tidy Room (1 Action):** In a sideways Cluttered room, turn it upright to Clear (1 Helper). In a red Blocked room, flip it straight back to Clear (requires 2 or more Helpers in that room, or Abba alone).
 - **Do a Mission (1 Action):**
   - *Team Chore:* With 2 or more Helpers in a Clear room matching the Zone (or a Cluttered room with Nael and a teammate), move the card straight to the Done Pile.
-  - *Errand:* Pick Up in a Clear room matching the Start Zone and place the card on your Helper card (no carry limit). Deliver in a Clear room matching the End Zone to move 1 carried Errand to the Done Pile.
+  - *Errand:* Pick Up in a Clear room matching the Start Zone and place the card on your Helper card (no carry limit). Deliver in a Clear room matching the End Zone to move 1 carried Errand to the Done Pile. Both require a Clear room, except on Mommy's turn (Cluttered works too).
   - *Free Handoff (0 Actions):* Anytime during Step 1 of your turn, give or take any number of carried Errands with any teammate in your same room.
   - *Instant Refill:* Whenever a Mission leaves the Mission Row (completed or picked up), immediately flip the top card of the Mission Deck so 4 remain face-up while cards remain.
 - **Use a Household Tool (1 Action, from any room):** Play any face-up Tool from the Family Toolbox.
@@ -101,7 +101,7 @@ Only after Mekimi finishes her turn, do 1 Clock Flip (or return a *Cousin Aviel*
 
 | Helper | Start Corner | Power |
 | :--- | :--- | :--- |
-| **Abba** | Top-Left | **Solo Cleanup (your turn):** Unblock a Red Blocked room alone for 1 Action. **Clutter Guard (always on):** While Abba stands in a Cluttered room, Slow-Downs cannot flip it Red Blocked (that Zone's hit is canceled; on Double Trouble the other Zone still resolves). |
+| **Abba** | Top-Left | **Solo Cleanup (your turn):** Unblock a Red Blocked room alone for 1 Action. **Clutter Guard (always on):** While Abba stands in a Cluttered room, Slow-Downs cannot flip it Red Blocked (only the hit on Abba's room is canceled; on Double Trouble the other Zone's hit still resolves). |
 | **Nael** | Top-Right | **Learning Tower Power (always on):** While Nael shares a Cluttered room with a teammate, either one can finish a Team Chore there on either player's turn (not in Blocked rooms). |
 | **Mommy** | Bottom-Right | **Errand Express (your turn):** Once per turn, Pick Up or Deliver 1 Errand for free (before, between, or after your 2 Actions). Mommy can also Pick Up and Deliver in Cluttered rooms (not Blocked). |
 | **Mekimi** | Bottom-Left | **Turbo Crawl (your turn):** Whenever Mekimi spends 1 Action to Move, jump straight into any room on the board. |
@@ -169,7 +169,7 @@ One player becomes a playful Friday troublemaker trying to bury the house in bal
    - Play **3 Slow-Down cards** one at a time, drawing **1 replacement card after each play** so you always choose from a hand of 3 (reshuffle the Gremlin Discard Pile if the Gremlin Deck runs out).
    - On each play, move the Gremlin's 3D figure to **any non-Blocked room** matching a Zone printed on your card to mark where you struck (if every room in that Zone is already Red Blocked, nothing happens to that Zone):
      - **Single-Zone Slow-Down:** Hit your chosen non-Blocked room: Clear turns sideways to Cluttered; Cluttered flips to Red Blocked (unless Abba is on Team Shabbat and standing in that Cluttered room, in which case Abba's Clutter Guard cancels the flip). Discard to the Gremlin Discard Pile.
-     - **Double Trouble:** Pick any non-Blocked room in either Zone on the card and hit it, then automatically scan the other Zone left-to-right, top-to-bottom (first Cluttered becomes Blocked, else first Clear becomes Cluttered). Abba's Clutter Guard protects against both hits. Discard.
+     - **Double Trouble:** Pick any non-Blocked room in either Zone on the card and hit it, then automatically scan the other Zone left-to-right, top-to-bottom (first Cluttered becomes Blocked, else first Clear becomes Cluttered). Abba's Clutter Guard cancels only a hit on his own Cluttered room (whether chosen or auto-scanned); the other Zone's hit still resolves. Discard.
      - **Time Flies:** Trigger 1 Clock Flip immediately (blocked by *Cousin Aviel* if shielded; flipping *Shabbat Begins!* wins right away for the Gremlin), hit any non-Blocked Kitchen room (if all Kitchen rooms are Blocked, nothing happens), then return *Time Flies* to the box.
 3. **End of round (after the Gremlin's 3rd card):**
    - Do 1 Clock Flip (or box a *Cousin Aviel* shield resting on it). If *Shabbat Begins!* flips, the Gremlin wins.

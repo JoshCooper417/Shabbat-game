@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { assetUrl, COVER_IMAGE, HELPER_DEFS, SEAT_ORDER, ZONE_META } from '../data/cards';
 import {
   GremlinGameState,
@@ -7,7 +7,13 @@ import {
   getGremlinTeamActions,
   getGremlinTeamLegalMoves,
 } from '../engine/gremlin';
-import { HelperId } from '../engine/types';
+import { HelperId, ToolKind, ZoneId } from '../engine/types';
+
+const TOOL_SHORT_DESCS: Record<ToolKind, string> = {
+  ICE_COFFEE: 'Clear 1 or 2 Cluttered rooms anywhere (1 Action)',
+  SNACK_SUMMONS: 'Pull a teammate into your room (1 Action)',
+  EARLY_PREP: 'Blocks the next Clock flip (1 Action, one-time)',
+};
 
 interface GremlinBoardViewProps {
   state: GremlinGameState;
@@ -44,7 +50,13 @@ export function GremlinBoardView({
   onBackToMenu,
   onOpenBooklet,
 }: GremlinBoardViewProps) {
-  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
+  const [selectedCardIdx, setSelectedCardIdx] = useState<number | null>(null);
+  const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedCardIdx(null);
+    setHoveredSlot(null);
+  }, [state.phase, state.round, state.gremlinPlaysRemaining, state.seed]);
 
   const isHumanTeamTurn =
     (state.phase === 'TEAM_TURN' || state.phase === 'TEAM_SUBSTEP') &&
@@ -62,16 +74,47 @@ export function GremlinBoardView({
   const legalGremlinPlays: GremlinPlayCandidate[] = isHumanGremlinTurn
     ? getGremlinLegalPlays(state)
     : [];
-  const safeSelectedCardIdx = Math.min(selectedCardIdx, Math.max(0, state.gremlinHand.length - 1));
+  const safeSelectedCardIdx =
+    isHumanGremlinTurn &&
+    selectedCardIdx !== null &&
+    selectedCardIdx >= 0 &&
+    selectedCardIdx < state.gremlinHand.length
+      ? selectedCardIdx
+      : null;
+  const selectedCard =
+    safeSelectedCardIdx !== null ? state.gremlinHand[safeSelectedCardIdx] : null;
   const validTargetsForSelectedCard = new Set(
-    legalGremlinPlays
-      .filter((p) => p.cardIndex === safeSelectedCardIdx)
-      .map((p) => p.targetSlot),
+    safeSelectedCardIdx === null
+      ? []
+      : legalGremlinPlays
+          .filter((p) => p.cardIndex === safeSelectedCardIdx)
+          .map((p) => p.targetSlot),
   );
+
+  const getAutoScanSlot = (zone: ZoneId): number | null => {
+    const nonBlocked = state.rooms.filter((r) => r.card.zone === zone && r.state !== 'BLOCKED');
+    if (nonBlocked.length === 0) return null;
+    const target = nonBlocked.find((r) => r.state === 'CLUTTERED') ?? nonBlocked[0];
+    return target.slotIndex;
+  };
+
+  const doubleZones =
+    selectedCard?.kind === 'DOUBLE_TROUBLE' && selectedCard.zones ? selectedCard.zones : null;
+  const autoZ0 = doubleZones ? getAutoScanSlot(doubleZones[0]) : null;
+  const autoZ1 = doubleZones ? getAutoScanSlot(doubleZones[1]) : null;
+  const activeAutoHitSlot = (() => {
+    if (!doubleZones || hoveredSlot === null || !validTargetsForSelectedCard.has(hoveredSlot)) {
+      return null;
+    }
+    const hoveredZone = state.rooms[hoveredSlot].card.zone;
+    return hoveredZone === doubleZones[0] ? autoZ1 : autoZ0;
+  })();
 
   const blockedCount = state.rooms.filter((r) => r.state === 'BLOCKED').length;
   const faceDownClocks = state.clockRow.filter((c) => !c.flipped).length;
-  const safeFlipsLeft = Math.max(0, faceDownClocks - 1);
+  const baseSafeFlips = Math.max(0, faceDownClocks - 1);
+  const shieldCount = state.clockShields.length;
+  const totalSafeFlipsLeft = baseSafeFlips + shieldCount;
   const gremlinDef = HELPER_DEFS[state.gremlinHelperId];
   const activeDef = HELPER_DEFS[state.activeHelperId];
 
@@ -113,7 +156,13 @@ export function GremlinBoardView({
       onTeamSubstep({ type: 'TOGGLE_ICE_COFFEE_SLOT', slotIndex });
       return;
     }
-    if (isHumanGremlinTurn && validTargetsForSelectedCard.has(slotIndex)) {
+    if (
+      isHumanGremlinTurn &&
+      safeSelectedCardIdx !== null &&
+      validTargetsForSelectedCard.has(slotIndex)
+    ) {
+      setSelectedCardIdx(null);
+      setHoveredSlot(null);
       onGremlinPlay(safeSelectedCardIdx, slotIndex);
     }
   };
@@ -130,11 +179,11 @@ export function GremlinBoardView({
             Missions: {state.doneChores.length}/{state.totalMissionsTarget}
           </span>
           <span
-            className={`pill-badge ${safeFlipsLeft === 0 ? 'danger' : ''}`}
+            className={`pill-badge ${totalSafeFlipsLeft === 0 ? 'danger' : ''}`}
             data-testid="gremlin-clock-meter"
           >
-            Clock: {safeFlipsLeft} safe flip{safeFlipsLeft === 1 ? '' : 's'} left
-            {state.clockShields.length > 0 ? ` (+${state.clockShields.length} Aviel)` : ''}
+            Clock: {totalSafeFlipsLeft} safe flip{totalSafeFlipsLeft === 1 ? '' : 's'} left
+            {shieldCount > 0 ? ` (${shieldCount} from Aviel)` : ''}
           </span>
           <span className={`pill-badge ${blockedCount >= 4 ? 'danger' : ''}`} data-testid="gremlin-blocked-meter">
             Blocked: {blockedCount}/5
@@ -271,6 +320,18 @@ export function GremlinBoardView({
                 state.helpers.ABBA.slotIndex === room.slotIndex;
               const isHighlightedGremlinTarget = isGremlinTarget && !isAbbaGuarded;
               const isGuardedGremlinTarget = isGremlinTarget && isAbbaGuarded;
+              const isPotentialAutoSecondHit =
+                doubleZones !== null && (room.slotIndex === autoZ0 || room.slotIndex === autoZ1);
+              const isAutoSecondHitActive = activeAutoHitSlot === room.slotIndex;
+              const isAutoSecondHitPreview = activeAutoHitSlot === null && isPotentialAutoSecondHit;
+              const isAutoSecondHit = isAutoSecondHitActive || isAutoSecondHitPreview;
+              const isAutoSecondHitSuperseded = isPotentialAutoSecondHit && !isAutoSecondHit;
+              const triggerZoneForPreview =
+                doubleZones && room.slotIndex === autoZ0
+                  ? doubleZones[1]
+                  : doubleZones
+                    ? doubleZones[0]
+                    : null;
               const clickable = !aiThinking && (isMoveTarget || isIcTarget || isGremlinTarget);
 
               return (
@@ -279,11 +340,12 @@ export function GremlinBoardView({
                   type="button"
                   data-testid={`gremlin-room-${room.slotIndex}`}
                   data-abba-guarded={isAbbaGuarded ? 'true' : 'false'}
+                  data-auto-second-hit={isAutoSecondHit ? 'true' : 'false'}
                   title={
                     isGuardedGremlinTarget
-                      ? "Guarded by Abba: Clutter Guard cancels the Blocked flip here (only click to cycle or trigger Time Flies / Double Trouble's other zone)"
+                      ? "Abba would cancel this card: Clutter Guard prevents this Cluttered room from flipping Blocked (only click to cycle or trigger Time Flies / Double Trouble's other zone)"
                       : isAbbaGuarded
-                        ? "Guarded by Abba: Slow-Downs cannot flip this Cluttered room to Blocked while Abba stands here"
+                        ? 'Guarded by Abba: Slow-Downs cannot flip this Cluttered room to Blocked while Abba stands here'
                         : undefined
                   }
                   className={[
@@ -292,10 +354,24 @@ export function GremlinBoardView({
                     clickable ? 'clickable' : '',
                     isHighlightedGremlinTarget ? 'gremlin-target' : '',
                     isGuardedGremlinTarget ? 'gremlin-target-guarded' : '',
+                    isAutoSecondHit ? 'gremlin-auto-hit' : '',
+                    isAutoSecondHitActive ? 'gremlin-auto-hit-active' : '',
                     isIcSelected ? 'ic-selected' : '',
                   ].join(' ')}
                   style={{ borderColor: room.state === 'BLOCKED' ? '#a62c2b' : zm.color }}
                   disabled={!clickable}
+                  onMouseEnter={() => {
+                    if (isGremlinTarget) setHoveredSlot(room.slotIndex);
+                  }}
+                  onMouseLeave={() => {
+                    if (hoveredSlot === room.slotIndex) setHoveredSlot(null);
+                  }}
+                  onFocus={() => {
+                    if (isGremlinTarget) setHoveredSlot(room.slotIndex);
+                  }}
+                  onBlur={() => {
+                    if (hoveredSlot === room.slotIndex) setHoveredSlot(null);
+                  }}
                   onClick={() => handleRoomClick(room.slotIndex)}
                 >
                   <div className="gremlin-room-head">
@@ -305,12 +381,37 @@ export function GremlinBoardView({
                     <span className="room-state-tag">{room.state}</span>
                   </div>
                   <div className="gremlin-room-name">{room.card.name}</div>
+                  {isIcSelected && (
+                    <div
+                      className="ic-selected-badge"
+                      data-testid={`gremlin-ic-selected-${room.slotIndex}`}
+                    >
+                      ✓ Selected to Clear
+                    </div>
+                  )}
                   {isAbbaGuarded && (
                     <div
                       className="abba-guard-badge"
                       data-testid={`gremlin-abba-guard-${room.slotIndex}`}
                     >
-                      🛡️ Guarded by Abba{isGuardedGremlinTarget ? ' (flip canceled)' : ''}
+                      {isGuardedGremlinTarget
+                        ? '🛡️ Abba would cancel this card'
+                        : '🛡️ Guarded by Abba'}
+                    </div>
+                  )}
+                  {isPotentialAutoSecondHit && (
+                    <div
+                      className={`gremlin-auto-hit-badge ${isAutoSecondHitSuperseded ? 'is-superseded' : ''}`}
+                      data-testid={
+                        isAutoSecondHit ? `gremlin-auto-hit-${room.slotIndex}` : undefined
+                      }
+                      aria-hidden={isAutoSecondHitSuperseded || undefined}
+                    >
+                      {isAutoSecondHitActive
+                        ? `⚡ Auto 2nd hit${isAbbaGuarded ? ' (Abba guards)' : ''}`
+                        : `⚡ 2nd hit if ${
+                            triggerZoneForPreview ? ZONE_META[triggerZoneForPreview].shortName : ''
+                          }${isAbbaGuarded ? ' (Abba)' : ''}`}
                     </div>
                   )}
                   <div className="gremlin-room-helpers">
@@ -335,7 +436,7 @@ export function GremlinBoardView({
                               style={{ borderColor: ZONE_META[err.endZone!].color }}
                               title={`Carrying "${err.title}" — deliver to ${ZONE_META[err.endZone!].name}`}
                             >
-                              · {err.title} → {ZONE_META[err.endZone!].shortName}
+                              {err.title} → {ZONE_META[err.endZone!].shortName}
                             </span>
                           ))}
                         </span>
@@ -354,7 +455,7 @@ export function GremlinBoardView({
                 <div key={m.id} className="gremlin-mission-pill">
                   <span className="zone-pill" style={{ background: ZONE_META[m.zone].color }}>
                     {m.type === 'TEAM_CHORE'
-                      ? `Team · ${ZONE_META[m.zone].shortName}`
+                      ? `Team · Any ${ZONE_META[m.zone].shortName}`
                       : `${ZONE_META[m.zone].shortName} → ${ZONE_META[m.endZone!].shortName}`}
                   </span>
                   <strong>{m.title}</strong>
@@ -420,11 +521,16 @@ export function GremlinBoardView({
                   <button
                     key={act.id}
                     type="button"
-                    className="btn btn-secondary btn-block"
+                    data-testid={`gremlin-action-${act.id}`}
+                    className="btn btn-secondary btn-block gremlin-action-btn"
                     disabled={aiThinking}
                     onClick={() => onTeamAction(act.id)}
                   >
-                    {act.label} {act.bonusTag ? `(${act.bonusTag})` : ''}
+                    <span className="gremlin-action-title">
+                      {act.label}
+                      {act.bonusTag ? ` (${act.bonusTag})` : ''}
+                    </span>
+                    {act.detail && <span className="gremlin-action-detail">{act.detail}</span>}
                   </button>
                 ))}
                 <button
@@ -457,16 +563,21 @@ export function GremlinBoardView({
               <div className="gremlin-action-list">
                 {state.pendingSubstep.kind === 'ICE_COFFEE_PICK' ? (
                   <>
-                    <p className="panel-hint">
-                      Select 1 or 2 Cluttered rooms on the board ({state.pendingSubstep.selectedSlots.length}/2 selected).
+                    <p className="panel-hint" data-testid="gremlin-ic-hint">
+                      {state.pendingSubstep.selectedSlots.length >= 2
+                        ? '2 Rooms Selected — click Clear Selected (2) below to clear both.'
+                        : state.pendingSubstep.selectedSlots.length === 1
+                          ? '1 Room Selected — pick a 2nd Cluttered room or click Clear Selected (1) below.'
+                          : 'Select 1 or 2 Cluttered rooms on the board (0/2 selected).'}
                     </p>
                     <button
                       type="button"
+                      data-testid="gremlin-ice-coffee-confirm"
                       className="btn btn-gold btn-block"
                       disabled={state.pendingSubstep.selectedSlots.length === 0}
                       onClick={() => onTeamSubstep({ type: 'CONFIRM_ICE_COFFEE' })}
                     >
-                      Confirm Ice Coffee Boost
+                      Clear Selected ({state.pendingSubstep.selectedSlots.length})
                     </button>
                   </>
                 ) : (
@@ -507,19 +618,49 @@ export function GremlinBoardView({
                       type="button"
                       data-testid={`gremlin-hand-card-${idx}`}
                       className={`gremlin-hand-card ${safeSelectedCardIdx === idx ? 'selected' : ''}`}
-                      onClick={() => setSelectedCardIdx(idx)}
+                      onClick={() => {
+                        setHoveredSlot(null);
+                        setSelectedCardIdx((prev) => (prev === idx ? null : idx));
+                      }}
                     >
                       <span className="gremlin-card-title">{card.title}</span>
                       <span className="gremlin-card-zone">
                         {card.kind === 'SINGLE_ZONE' && card.zone
                           ? ZONE_META[card.zone].shortName
                           : card.kind === 'DOUBLE_TROUBLE' && card.zones
-                            ? `${ZONE_META[card.zones[0]].shortName} + ${ZONE_META[card.zones[1]].shortName}`
+                            ? `${ZONE_META[card.zones[0]].shortName} + ${ZONE_META[card.zones[1]].shortName} (double hit)`
                             : 'Time Flies (Clock + Kitchen)'}
                       </span>
                     </button>
                   ))}
                 </div>
+                {doubleZones && (
+                  <div className="gremlin-double-preview" data-testid="gremlin-double-preview">
+                    <strong>Double Trouble 2nd hit:</strong>{' '}
+                    {activeAutoHitSlot !== null ? (
+                      <>
+                        Automatically hits{' '}
+                        <strong>{state.rooms[activeAutoHitSlot].card.name}</strong>!
+                      </>
+                    ) : (
+                      <>
+                        Pick {ZONE_META[doubleZones[0]].shortName} → auto hits{' '}
+                        <strong>
+                          {autoZ1 !== null
+                            ? state.rooms[autoZ1].card.name
+                            : `all ${ZONE_META[doubleZones[1]].shortName} Blocked — no 2nd hit`}
+                        </strong>
+                        ; pick {ZONE_META[doubleZones[1]].shortName} → auto hits{' '}
+                        <strong>
+                          {autoZ0 !== null
+                            ? state.rooms[autoZ0].card.name
+                            : `all ${ZONE_META[doubleZones[0]].shortName} Blocked — no 2nd hit`}
+                        </strong>
+                        .
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -587,7 +728,10 @@ export function GremlinBoardView({
             ) : (
               <ul className="gremlin-tool-list">
                 {state.readyTools.map((t) => (
-                  <li key={t.id}>{t.title}</li>
+                  <li key={t.id}>
+                    <strong>{t.title}</strong>
+                    <span className="gremlin-tool-desc"> — {TOOL_SHORT_DESCS[t.kind]}</span>
+                  </li>
                 ))}
               </ul>
             )}

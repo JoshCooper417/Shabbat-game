@@ -10,10 +10,11 @@ interface ClockStripProps {
 export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
   const nextUnflippedIdx = state.clockRow.findIndex((c) => !c.flipped);
   const unflippedCount = state.clockRow.filter((c) => !c.flipped).length;
-  const safeFlipsLeft = Math.max(0, unflippedCount - 1);
+  const baseSafeFlips = Math.max(0, unflippedCount - 1);
   const shieldCount = state.clockShields.length;
+  const totalSafeFlipsLeft = baseSafeFlips + shieldCount;
 
-  const isFinalRound = safeFlipsLeft === 0;
+  const isFinalRound = baseSafeFlips === 0;
 
   return (
     <section
@@ -37,17 +38,15 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
           )}
           <span className="clock-strip-title">Shabbat Clock</span>
         </div>
-        <span className={`clock-strip-sub ${isFinalRound ? 'urgent' : ''}`}>
+        <span className={`clock-strip-sub ${totalSafeFlipsLeft === 0 ? 'urgent' : ''}`}>
           {state.phase === 'LOST'
             ? 'Shabbat Begins! — Candles are lit'
             : state.phase === 'WON'
               ? 'Shabbat Shalom — Finished in time!'
-              : isFinalRound
-                ? shieldCount > 0
-                  ? `FINAL ROUND (+${shieldCount} shielded by Cousin Aviel!)`
-                  : 'FINAL ROUND — Next flip is Shabbat Begins!'
-                : `${safeFlipsLeft} safe flip${safeFlipsLeft === 1 ? '' : 's'} left${
-                    shieldCount > 0 ? ` (+${shieldCount} shielded)` : ''
+              : totalSafeFlipsLeft === 0
+                ? 'FINAL ROUND — Next flip is Shabbat Begins!'
+                : `${totalSafeFlipsLeft} safe flip${totalSafeFlipsLeft === 1 ? '' : 's'} left${
+                    shieldCount > 0 ? ` (${shieldCount} from Aviel)` : ''
                   }`}
         </span>
       </div>

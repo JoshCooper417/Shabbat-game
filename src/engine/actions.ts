@@ -115,6 +115,19 @@ export function getActionEvaluation(state: GameState): ActionEvaluation {
     const matchingPickupErrands = state.choreRow.filter(
       (c) => c.type === 'ERRAND' && c.zone === roomZone,
     );
+    const matchingDeliverErrands = activeHelper.carriedErrands.filter(
+      (c) => c.endZone === roomZone,
+    );
+    const mommyLegalErrandCount =
+      mommyHasFreeErrand && canErrandHere
+        ? matchingPickupErrands.length + matchingDeliverErrands.length
+        : 0;
+    const mommyFreeBonusTag = mommyHasFreeErrand
+      ? mommyLegalErrandCount > 1
+        ? '1 FREE this turn · Errand Express'
+        : 'FREE · Errand Express!'
+      : undefined;
+
     for (const errand of matchingPickupErrands) {
       if (canErrandHere) {
         legal.push({
@@ -126,10 +139,12 @@ export function getActionEvaluation(state: GameState): ActionEvaluation {
           cardImage: errand.frontImage,
           label: `Pick Up: ${errand.title}`,
           detail: mommyHasFreeErrand
-            ? `FREE via Errand Express! Carry from ${ZONE_META[errand.zone].shortName} → deliver to ${ZONE_META[errand.endZone!].shortName}.`
+            ? mommyLegalErrandCount > 1
+              ? `FREE for your 1st Errand this turn (any 2nd costs 1 Action) · Carry from ${ZONE_META[errand.zone].shortName} → deliver to ${ZONE_META[errand.endZone!].shortName}.`
+              : `FREE via Errand Express! Carry from ${ZONE_META[errand.zone].shortName} → deliver to ${ZONE_META[errand.endZone!].shortName}.`
             : `Carry from ${ZONE_META[errand.zone].shortName} → deliver to ${ZONE_META[errand.endZone!].shortName} (1 Action).`,
           bonusTag: mommyHasFreeErrand
-            ? 'FREE · Errand Express!'
+            ? mommyFreeBonusTag
             : isCluttered && activeId === 'MOMMY'
               ? 'Errand Express'
               : undefined,
@@ -144,8 +159,7 @@ export function getActionEvaluation(state: GameState): ActionEvaluation {
       }
     }
 
-    for (const carried of activeHelper.carriedErrands) {
-      if (carried.endZone !== roomZone) continue;
+    for (const carried of matchingDeliverErrands) {
       if (canErrandHere) {
         legal.push({
           id: `DELIVER_${carried.id}`,
@@ -156,10 +170,12 @@ export function getActionEvaluation(state: GameState): ActionEvaluation {
           cardImage: carried.frontImage,
           label: `Deliver: ${carried.title}`,
           detail: mommyHasFreeErrand
-            ? 'FREE via Errand Express! Move this Errand straight to the Done Pile!'
+            ? mommyLegalErrandCount > 1
+              ? 'FREE for your 1st Errand this turn (any 2nd costs 1 Action) · Move this Errand straight to the Done Pile!'
+              : 'FREE via Errand Express! Move this Errand straight to the Done Pile!'
             : 'Move this Errand to the Done Pile (1 Action)!',
           bonusTag: mommyHasFreeErrand
-            ? 'FREE · Errand Express!'
+            ? mommyFreeBonusTag
             : isCluttered && activeId === 'MOMMY'
               ? 'Errand Express'
               : undefined,

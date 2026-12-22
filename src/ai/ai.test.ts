@@ -2,7 +2,7 @@ import coopJsonRaw from '../../public/assets/ai/final_coop_weights.json';
 import gremJsonRaw from '../../public/assets/ai/final_gremlin_weights.json';
 import cppRefsRaw from './cpp_reference_vectors.json';
 import { describe, expect, it } from 'vitest';
-import { SLOW_DOWN_DECK } from '../data/cards';
+import { CHORE_DECK, SLOW_DOWN_DECK, TOOL_DECK } from '../data/cards';
 import {
   GremlinGameState,
   acknowledgeGremlinPrivacyCurtain,
@@ -331,5 +331,134 @@ describe('Wave 9 Neural-Network Parity, Anti-Cheat, Friday Crunch & Gremlin Rule
       expect(res.reason.trim().length).toBeGreaterThan(10);
     }
   });
+
+  it('verifies Gremlin tool descriptions, disabled hints, full toolbox chore tag, Mommy wording, punctuation, and 3rd card round note', () => {
+    const base = createGremlinGameState({
+      seed: 88,
+      totalMissions: 10,
+      controlMode: 'PASS_AND_PLAY',
+      gremlinHelperId: 'MEKIMI',
+    });
+
+    const iceCoffee = TOOL_DECK.find((t) => t.kind === 'ICE_COFFEE')!;
+    const snack = TOOL_DECK.find((t) => t.kind === 'SNACK_SUMMONS')!;
+    const aviel = TOOL_DECK.find((t) => t.kind === 'EARLY_PREP')!;
+    const otherTools = TOOL_DECK.filter(
+      (t) => t.id !== iceCoffee.id && t.id !== snack.id && t.id !== aviel.id,
+    );
+
+    const kitchenChore = CHORE_DECK.find((c) => c.type === 'TEAM_CHORE' && c.zone === 'KITCHEN')!;
+    const kitchenErrand = CHORE_DECK.find((c) => c.type === 'ERRAND' && c.zone === 'KITCHEN')!;
+    const deliverKitchenErrand = CHORE_DECK.find(
+      (c) => c.type === 'ERRAND' && c.endZone === 'KITCHEN' && c.id !== kitchenErrand.id,
+    )!;
+    const fillerChore = CHORE_DECK.find(
+      (c) =>
+        c.id !== kitchenChore.id &&
+        c.id !== kitchenErrand.id &&
+        c.id !== deliverKitchenErrand.id,
+    )!;
+
+    // 1. All 3 tools ready, 1+ Cluttered room, Abba + Nael in Kitchen (slot 0), full Toolbox (3/3)
+    const kitchenSlot = base.rooms.findIndex((r) => r.card.zone === 'KITCHEN');
+    const otherSlot = base.rooms.findIndex((r) => r.slotIndex !== kitchenSlot);
+    const sFullTools: GremlinGameState = {
+      ...base,
+      rooms: base.rooms.map((r, i) => ({
+        ...r,
+        state: i === kitchenSlot ? 'CLEAR' : i === otherSlot ? 'CLUTTERED' : 'CLEAR',
+      })),
+      readyTools: [iceCoffee, snack, aviel],
+      toolDeck: otherTools,
+      toolDiscard: [],
+      choreRow: [kitchenChore, kitchenErrand, fillerChore],
+      activeHelperId: 'ABBA',
+      helpers: {
+        ...base.helpers,
+        ABBA: { ...base.helpers.ABBA, slotIndex: kitchenSlot, carriedErrands: [] },
+        NAEL: { ...base.helpers.NAEL, slotIndex: kitchenSlot, carriedErrands: [] },
+        MOMMY: {
+          ...base.helpers.MOMMY,
+          slotIndex: otherSlot,
+          carriedErrands: [deliverKitchenErrand],
+        },
+      },
+    };
+    const actsFull = getGremlinTeamActions(sFullTools);
+    const icAct = actsFull.legal.find((a) => a.type === 'USE_ICE_COFFEE')!;
+    const snAct = actsFull.legal.find((a) => a.type === 'USE_SNACK_SUMMONS')!;
+    const avAct = actsFull.legal.find((a) => a.type === 'USE_EARLY_PREP')!;
+    expect(icAct.detail).toContain('1 Action');
+    expect(icAct.detail).toContain('Clear 1 or 2 Cluttered rooms anywhere.');
+    expect(snAct.detail).toContain('1 Action');
+    expect(snAct.detail).toContain('Pull a teammate into your room.');
+    expect(avAct.detail).toContain('1 Action');
+    expect(avAct.detail).toContain('Blocks the next Clock flip.');
+
+    const choreAct = actsFull.legal.find((a) => a.type === 'TEAM_CHORE')!;
+    expect(choreAct.bonusTag).toBeUndefined();
+    expect(choreAct.detail).toContain('Toolbox full: 3/3');
+
+    // 2. When 0 rooms are Cluttered, Ice Coffee appears under disabledHints
+    const sNoClutter: GremlinGameState = {
+      ...sFullTools,
+      rooms: sFullTools.rooms.map((r) => ({ ...r, state: 'CLEAR' })),
+    };
+    const actsNoClutter = getGremlinTeamActions(sNoClutter);
+    expect(actsNoClutter.legal.some((a) => a.type === 'USE_ICE_COFFEE')).toBe(false);
+    expect(
+      actsNoClutter.disabledHints.some(
+        (h) => h.label === 'Use: Ice Coffee Boost' && h.reason.includes('no Cluttered rooms'),
+      ),
+    ).toBe(true);
+
+    // 3. When Mommy has 2 legal Errands in the same room, both clarify only 1 is free this turn
+    const sMommyTwo: GremlinGameState = {
+      ...sNoClutter,
+      activeHelperId: 'MOMMY',
+      stepInRound: 2,
+      mommyFreeErrandUsed: false,
+      helpers: {
+        ...sNoClutter.helpers,
+        MOMMY: { ...sNoClutter.helpers.MOMMY, slotIndex: kitchenSlot },
+      },
+    };
+    const mommyActs = getGremlinTeamActions(sMommyTwo).legal.filter(
+      (a) => a.type === 'PICK_UP_ERRAND' || a.type === 'DELIVER_ERRAND',
+    );
+    expect(mommyActs.length).toBeGreaterThanOrEqual(2);
+    for (const ma of mommyActs) {
+      expect(ma.bonusTag).toContain('1 FREE this turn');
+      expect(ma.detail).toContain('any 2nd costs 1 Action');
+    }
+
+    // 4. Drawing Cousin Aviel Drops By! on a Team Chore never produces double punctuation (!.)
+    const sDrawAviel: GremlinGameState = {
+      ...sFullTools,
+      readyTools: [iceCoffee, snack],
+      toolDeck: [aviel, ...otherTools],
+    };
+    const afterChore = applyGremlinTeamAction(sDrawAviel, `TEAM_${kitchenChore.id}`);
+    expect(afterChore.lastActionNote).toContain('Cousin Aviel Drops By!');
+    expect(afterChore.lastActionNote).not.toContain('!.');
+    expect(afterChore.log.some((e) => e.message.includes('!.'))).toBe(false);
+
+    // 5. Gremlin Play 3/3 keeps the 3rd card result in lastActionNote alongside Round 2 begins
+    let gTurn: GremlinGameState = {
+      ...base,
+      phase: 'GREMLIN_TURN',
+      stepInRound: 3,
+      activeHelperId: 'MEKIMI',
+      gremlinPlaysRemaining: 1,
+      rooms: base.rooms.map((r) => ({ ...r, state: 'CLEAR' })),
+    };
+    const plays = getGremlinLegalPlays(gTurn);
+    expect(plays.length).toBeGreaterThan(0);
+    gTurn = applyGremlinPlay(gTurn, plays[0].cardIndex, plays[0].targetSlot);
+    expect(gTurn.round).toBe(2);
+    expect(gTurn.lastActionNote).toContain('Gremlin Play 3/3');
+    expect(gTurn.lastActionNote).toContain('Round 2 begins');
+  });
 });
+
 

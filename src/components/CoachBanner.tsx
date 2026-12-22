@@ -135,14 +135,19 @@ export function CoachBanner({
   } else if (state.phase === 'SUBSTEP' && state.pendingSubstep) {
     const sub = state.pendingSubstep;
     if (sub.kind === 'ICE_COFFEE_PICK') {
-      heading =
-        sub.selectedSlots.length > 0
-          ? `Ice Coffee Boost — ${sub.selectedSlots.length} Room Selected`
-          : 'Ice Coffee Boost — Select 1 or 2 Cluttered Rooms';
-      summary =
-        sub.selectedSlots.length > 0
-          ? `Room selected! Pick a 2nd Cluttered room on the board to clear both, or click “Clear Selected (${sub.selectedSlots.length})” below.`
-          : 'Click 1 or 2 tilted Cluttered rooms on the board (or buttons below), then click “Clear Selected”.';
+      if (sub.selectedSlots.length >= 2) {
+        heading = 'Ice Coffee Boost — 2 Rooms Selected';
+        summary =
+          '2 rooms selected! Click “Clear Selected (2)” below to clear both rooms (or click another Cluttered room to swap).';
+      } else if (sub.selectedSlots.length === 1) {
+        heading = 'Ice Coffee Boost — 1 Room Selected';
+        summary =
+          '1 room selected! Pick a 2nd Cluttered room on the board to clear both, or click “Clear Selected (1)” below.';
+      } else {
+        heading = 'Ice Coffee Boost — Select 1 or 2 Cluttered Rooms';
+        summary =
+          'Click 1 or 2 tilted Cluttered rooms on the board (or buttons below), then click “Clear Selected”.';
+      }
     } else if (sub.kind === 'SNACK_SUMMONS_PICK') {
       heading = 'Strategic Snack Summons — Pick a Teammate';
       summary = `Choose any teammate below to pull straight into ${

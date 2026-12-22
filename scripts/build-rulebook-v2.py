@@ -22,20 +22,8 @@ BOOKLET_DIR = os.path.join(REPO_ROOT, "print-pack", "04_Small_Booklet")
 V1_BACKUP_DIR = os.path.join(BOOKLET_DIR, "v1_backup")
 COVER_PNG = os.path.join(BOOKLET_DIR, "small_booklet_page_01.png")
 OUT_PDF = os.path.join(BOOKLET_DIR, "Preparing_for_Shabbat_Rulebook_16pp_v2.pdf")
-INTERMEDIATE_DIR = os.path.join(
-    os.path.dirname(REPO_ROOT),
-    "artifacts",
-    "file_generation",
-    "ttl=63d",
-    "intermediate",
-)
-OUTPUT_DIR = os.path.join(
-    os.path.dirname(REPO_ROOT),
-    "artifacts",
-    "file_generation",
-    "ttl=63d",
-    "output",
-)
+INTERMEDIATE_DIR = os.path.join(tempfile.gettempdir(), "shabbat_booklet_v2", "intermediate")
+OUTPUT_DIR = os.path.join(tempfile.gettempdir(), "shabbat_booklet_v2", "output")
 
 
 def encode_cover_data_uri() -> str:
@@ -50,6 +38,9 @@ def build_html(cover_uri: str) -> str:
 <head>
 <meta charset="utf-8">
 <title>Preparing for Shabbat: Cooper Family Edition — Rulebook v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,700;1,400&family=Lora:wght@700&display=swap">
 <style>
   @page {{
     size: 2.75in 3.75in;
@@ -470,7 +461,7 @@ def build_html(cover_uri: str) -> str:
     <h2>3. Do a Mission (1 Action)</h2>
     <ul>
       <li><strong>Team Chore:</strong> With 2+ Helpers in a Clear room matching the Zone (or Cluttered with Nael and a teammate), move the card to the Done Pile.</li>
-      <li><strong>Errand:</strong> Pick Up in a Clear room matching the Start Zone and place on your Helper card (no carry limit). Deliver in a Clear room matching the End Zone to move 1 carried Errand to the Done Pile.</li>
+      <li><strong>Errand:</strong> Pick Up in a Clear room matching the Start Zone and place on your Helper card (no carry limit); Deliver in a Clear room matching the End Zone to move 1 carried Errand to the Done Pile. Both require a Clear room, except on Mommy's turn (Cluttered works too).</li>
       <li><strong>Free Handoff (0 Actions):</strong> Anytime during Step 1, give or take any carried Errands with a teammate in your same room.</li>
       <li><strong>Instant Refill:</strong> Whenever a Mission leaves the Row, flip the top Mission Deck card so 4 stay face-up while cards remain.</li>
     </ul>
@@ -523,7 +514,7 @@ def build_html(cover_uri: str) -> str:
       <tbody>
         <tr>
           <td><strong>Abba</strong><br><span class="muted">Top-Left<br>Turn 1</span></td>
-          <td><strong>Solo Cleanup (your turn):</strong> Unblock a Red Blocked room alone (1 Action).<br><strong>Clutter Guard (always on):</strong> While Abba stands in a Cluttered room, Slow-Downs cannot flip it Blocked (that Zone's hit cancels; on Double Trouble the other Zone still resolves).<br><span class="muted">Ex: Standing in Cluttered Fridge stops a Kitchen Slow-Down.</span></td>
+          <td><strong>Solo Cleanup (your turn):</strong> Unblock a Red Blocked room alone (1 Action).<br><strong>Clutter Guard (always on):</strong> While Abba stands in a Cluttered room, Slow-Downs cannot flip it Blocked (only the hit on Abba's room cancels; on Double Trouble the other Zone's hit still resolves).<br><span class="muted">Ex: Standing in Cluttered Fridge stops a Kitchen Slow-Down.</span></td>
         </tr>
         <tr>
           <td><strong>Nael</strong><br><span class="muted">Top-Right<br>Turn 2</span></td>
@@ -676,12 +667,12 @@ def build_html(cover_uri: str) -> str:
     <p>Play 3 cards in a row, drawing 1 replacement after each play to keep 3 cards (reshuffle Discard if empty). Move the Gremlin figure to any non-Blocked room in a matching Zone to mark the hit (if all are Blocked, nothing happens):</p>
     <ul>
       <li><strong>Single-Zone:</strong> Hit your chosen non-Blocked room (Clear to Cluttered, Cluttered to Blocked; Abba's Clutter Guard cancels). Discard.</li>
-      <li><strong>Double Trouble:</strong> Hit a chosen non-Blocked room in either Zone, then auto-scan the other Zone L-to-R, T-to-B. Abba guards both. Discard.</li>
+      <li><strong>Double Trouble:</strong> Hit a non-Blocked room in either Zone, then auto-scan the other Zone L-to-R, T-to-B (Cluttered first, else Clear). Abba cancels only his own room's hit. Discard.</li>
       <li><strong>Time Flies:</strong> Do 1 Clock Flip right away (Aviel shields), hit any non-Blocked Kitchen room, then box <em>Time Flies</em>.</li>
     </ul>
     <h2>3. End of round and winning</h2>
     <p>After the 3rd card, do 1 Clock Flip. <strong>Team wins</strong> on the last Mission. <strong>Gremlin wins immediately</strong> if <em>Shabbat Begins!</em> flips or <strong>5 rooms are Red Blocked</strong> (Total Balagan).</p>
-    <table style="margin:1.5pt 0 2pt 0;">
+    <table style="margin:1pt 0 1.5pt 0;">
       <thead>
         <tr><th>Matchup</th><th>Missions</th><th>Clock</th></tr>
       </thead>
@@ -691,7 +682,7 @@ def build_html(cover_uri: str) -> str:
         <tr><td>Kid Gremlin vs. Adults</td><td>11</td><td>6</td></tr>
       </tbody>
     </table>
-    <p class="muted" style="font-size:5.1pt; line-height:1.18;">Starting counts estimated from computer simulations, not human playtests. Drop to 9 Missions if Gremlin wins early, or 6–7 for an adult Gremlin vs. younger kids.</p>
+    <p class="muted" style="font-size:4.95pt; line-height:1.15;">Starting counts estimated from computer simulations, not human playtests. Drop to 9 Missions if Gremlin wins early, or 6–7 for an adult Gremlin vs. younger kids.</p>
   </div>
   <div class="footer"><span>Preparing for Shabbat</span><span>13</span></div>
 </section>
@@ -834,7 +825,14 @@ def compile_pdf(html_path: str, out_pdf: str) -> None:
             service=chrome_service.Service(env=env),
         )
         driver.get(f"file://{os.path.abspath(html_path)}")
-        time.sleep(1.2)
+        driver.execute_async_script(
+            "const done = arguments[0]; document.fonts.ready.then(() => done(true));"
+        )
+        loaded_fonts = driver.execute_script(
+            "return [...document.fonts].filter(f => f.status === 'loaded').map(f => `${f.family}:${f.weight}:${f.style}`);"
+        )
+        print("Loaded fonts:", sorted(set(loaded_fonts)))
+        time.sleep(1.0)
         overflows = driver.execute_script(
             """
             const issues = [];

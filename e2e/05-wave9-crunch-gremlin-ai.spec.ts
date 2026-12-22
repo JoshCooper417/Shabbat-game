@@ -293,9 +293,20 @@ test.describe('Wave 9: Friday Crunch, AI Coach Worker, and Balagan Gremlin 1v3',
       return targetRoom.slotIndex;
     });
 
-    await page.getByTestId('gremlin-hand-card-0').click();
     const guardedRoom = page.getByTestId(`gremlin-room-${guardedSlot}`);
-    await expect(page.getByTestId(`gremlin-abba-guard-${guardedSlot}`)).toContainText('Guarded by Abba');
+    await expect(page.getByTestId(`gremlin-abba-guard-${guardedSlot}`)).toHaveText('🛡️ Guarded by Abba');
+
+    // No Gremlin card is pre-selected when hand opens
+    await expect(page.locator('.gremlin-hand-card.selected')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="gremlin-room-"].gremlin-target')).toHaveCount(0);
+
+    await page.getByTestId('gremlin-hand-card-0').click();
+    await expect(page.getByTestId(`gremlin-abba-guard-${guardedSlot}`)).toContainText(
+      'Abba would cancel this card',
+    );
+    await expect(page.getByTestId(`gremlin-abba-guard-${guardedSlot}`)).not.toContainText(
+      'flip canceled',
+    );
     await expect(guardedRoom).not.toHaveClass(/(?:^|\s)gremlin-target(?:\s|$)/);
     await expect(guardedRoom).toHaveClass(/(?:^|\s)gremlin-target-guarded(?:\s|$)/);
 
@@ -593,6 +604,210 @@ test.describe('Wave 9: Friday Crunch, AI Coach Worker, and Balagan Gremlin 1v3',
     });
     expect(btnCentered).toBeLessThan(6);
   });
+
+  test('verifies Gremlin playtest fixes: tool descriptions, no pre-select, Double Trouble preview, Aviel clock total, Ice Coffee emerald highlight & 2-room copy, no stray dot, and 3rd card note', async ({
+    page,
+  }) => {
+    await page.goto('/?seed=19');
+    await page.getByTestId('mode-GREMLIN').click();
+    await page.getByTestId('gremlin-ctrl-PASS_AND_PLAY').click();
+    await page.getByTestId('gremlin-helper-MOMMY').click();
+    await page.getByTestId('start-gremlin-btn').click();
+    await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
+
+    // 1. Setup: all 3 tools ready, 1 Aviel shield + 4 face-down clocks (= 3 safe base + 1 Aviel = 4 safe flips left),
+    //    2 Cluttered rooms, and Abba carrying an Errand
+    const carriedErrId = await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      const allTools = [...cur.readyTools, ...cur.toolDeck, ...cur.toolDiscard, ...cur.boxedTools];
+      const ic = allTools.find((t) => t.kind === 'ICE_COFFEE')!;
+      const sn = allTools.find((t) => t.kind === 'SNACK_SUMMONS')!;
+      const av1 = allTools.find((t) => t.kind === 'EARLY_PREP')!;
+      const av2 = allTools.find((t) => t.kind === 'EARLY_PREP' && t.id !== av1.id)!;
+      const usedIds = new Set([ic.id, sn.id, av1.id, av2.id]);
+      const restDeck = allTools.filter((t) => !usedIds.has(t.id));
+
+      const errIdx = cur.choreRow.findIndex((c) => c.type === 'ERRAND');
+      const err = errIdx >= 0 ? cur.choreRow[errIdx] : cur.choreDeck.find((c) => c.type === 'ERRAND')!;
+      const nextRow = errIdx >= 0 ? cur.choreRow.filter((c) => c.id !== err.id) : cur.choreRow;
+      const nextDeck = errIdx >= 0 ? cur.choreDeck : cur.choreDeck.filter((c) => c.id !== err.id);
+
+      api.loadGremlinScenario({
+        ...cur,
+        choreRow: nextRow,
+        choreDeck: nextDeck,
+        readyTools: [ic, sn, av1],
+        toolDeck: restDeck,
+        toolDiscard: [],
+        boxedTools: [],
+        clockShields: [av2],
+        clockRow: cur.clockRow.map((c, idx) => (idx < 2 ? { ...c, flipped: true } : c)), // 4 face-down -> 3 base + 1 Aviel = 4 total
+        rooms: cur.rooms.map((r, i) => ({
+          ...r,
+          state: i === 1 || i === 7 ? 'CLUTTERED' : 'CLEAR',
+        })),
+        helpers: {
+          ...cur.helpers,
+          ABBA: { ...cur.helpers.ABBA, slotIndex: 0, carriedErrands: [err] },
+          NAEL: { ...cur.helpers.NAEL, slotIndex: 2, carriedErrands: [] },
+          MEKIMI: { ...cur.helpers.MEKIMI, slotIndex: 8, carriedErrands: [] },
+        },
+      });
+      return err.id;
+    });
+
+    // Tool buttons show 1-line description including "1 Action"
+    await expect(page.locator('[data-testid^="gremlin-action-USE_"]').nth(0)).toContainText('1 Action');
+    await expect(page.getByTestId('gremlin-board-view')).toContainText(
+      'Clear 1 or 2 Cluttered rooms anywhere.',
+    );
+    await expect(page.getByTestId('gremlin-board-view')).toContainText(
+      'Pull a teammate into your room.',
+    );
+    await expect(page.getByTestId('gremlin-board-view')).toContainText(
+      'Blocks the next Clock flip.',
+    );
+
+    // Team Chore zone pill says "Team · Any <Zone>"
+    const hasAnyTeamPill = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.gremlin-mission-pill .zone-pill')).some((el) =>
+        el.textContent?.includes('Team · Any '),
+      ),
+    );
+    const hasTeamChoreInRow = await page.evaluate(() =>
+      window.__SHABBAT_E2E__!.getGremlinState()!.choreRow.some((m) => m.type === 'TEAM_CHORE'),
+    );
+    if (hasTeamChoreInRow) expect(hasAnyTeamPill).toBe(true);
+
+    // Carried errand pill on board does NOT start with a stray dot
+    const carriedTagText = await page.getByTestId(`gremlin-carried-${carriedErrId}`).textContent();
+    expect(carriedTagText?.trim().startsWith('·')).toBe(false);
+
+    // Clock meter counts Aviel shield in the total ("4 safe flips left (1 from Aviel)")
+    await expect(page.getByTestId('gremlin-clock-meter')).toHaveText(
+      /Clock:\s*4 safe flips left \(1 from Aviel\)/,
+    );
+
+    // Ice Coffee Boost: select 2 rooms -> strong emerald highlight + checkmark + "2 Rooms Selected"
+    await page.locator('[data-testid^="gremlin-action-USE_"]').first().click();
+    await page.getByTestId('gremlin-room-1').click();
+    await expect(page.getByTestId('gremlin-ic-selected-1')).toContainText('Selected to Clear');
+    await expect(page.getByTestId('gremlin-ic-hint')).toContainText('1 Room Selected');
+    await page.getByTestId('gremlin-room-7').click();
+    await expect(page.getByTestId('gremlin-ic-selected-7')).toContainText('Selected to Clear');
+    await expect(page.getByTestId('gremlin-ic-hint')).toContainText('2 Rooms Selected');
+    await expect(page.getByTestId('gremlin-ice-coffee-confirm')).toContainText('Clear Selected (2)');
+    await page.getByTestId('gremlin-ice-coffee-confirm').click();
+
+    // Put another Ice Coffee in Toolbox while 0 Cluttered rooms remain -> appears under "Why can’t I do other actions here?"
+    await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      const extraIc = cur.toolDeck.find((t) => t.kind === 'ICE_COFFEE')!;
+      api.loadGremlinScenario({
+        ...cur,
+        readyTools: [...cur.readyTools, extraIc],
+        toolDeck: cur.toolDeck.filter((t) => t.id !== extraIc.id),
+      });
+    });
+    const hints = page.getByTestId('gremlin-disabled-hints');
+    await hints.locator('summary').click();
+    await expect(hints).toContainText('Use: Ice Coffee Boost');
+    await expect(hints).toContainText('no Cluttered rooms');
+
+    // 1 face-down clock + 1 Aviel shield -> "1 safe flip left (1 from Aviel)" and NOT danger
+    await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      api.loadGremlinScenario({
+        ...cur,
+        clockRow: cur.clockRow.map((c, idx) => (idx < 5 ? { ...c, flipped: true } : c)),
+      });
+    });
+    await expect(page.getByTestId('gremlin-clock-meter')).toHaveText(
+      /Clock:\s*1 safe flip left \(1 from Aviel\)/,
+    );
+    await expect(page.getByTestId('gremlin-clock-meter')).not.toHaveClass(/danger/);
+
+    // 2. Gremlin Turn: Double Trouble card preview + no pre-selected card + 3rd card result in Round 2 note
+    await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      const allSlows = [
+        ...cur.gremlinHand,
+        ...cur.gremlinDeck,
+        ...cur.gremlinDiscard,
+        ...cur.boxedSlowDowns,
+      ];
+      const dbl = allSlows.find((c) => c.kind === 'DOUBLE_TROUBLE')!;
+      const single = allSlows.find((c) => c.kind === 'SINGLE_ZONE')!;
+      const single2 = allSlows.find((c) => c.kind === 'SINGLE_ZONE' && c.id !== single.id)!;
+      const used = new Set([dbl.id, single.id, single2.id]);
+      api.loadGremlinScenario({
+        ...cur,
+        phase: 'GREMLIN_TURN',
+        stepInRound: 3,
+        activeHelperId: cur.gremlinHelperId,
+        gremlinPlaysRemaining: 2,
+        rooms: cur.rooms.map((r) => ({ ...r, state: 'CLEAR' })),
+        clockShields: [],
+        clockRow: cur.clockRow.map((c) => ({ ...c, flipped: false })),
+        gremlinHand: [dbl, single, single2],
+        gremlinDeck: allSlows.filter((c) => !used.has(c.id)),
+        gremlinDiscard: [],
+        boxedSlowDowns: [],
+      });
+    });
+
+    // Starts with 0 cards selected
+    await expect(page.locator('.gremlin-hand-card.selected')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="gremlin-room-"].gremlin-target')).toHaveCount(0);
+
+    // Select Double Trouble card -> auto second hit badges + preview box appear
+    await page.getByTestId('gremlin-hand-card-0').click();
+    await expect(page.getByTestId('gremlin-double-preview')).toBeVisible();
+    expect(await page.locator('[data-testid^="gremlin-auto-hit-"]').count()).toBeGreaterThanOrEqual(1);
+
+    // Play Double Trouble -> selection resets back to 0 cards selected!
+    await page.locator('[data-testid^="gremlin-room-"].gremlin-target').first().click();
+    await expect(page.locator('.gremlin-hand-card.selected')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="gremlin-room-"].gremlin-target')).toHaveCount(0);
+
+    // Play 3rd card -> Round 2 message includes "Gremlin Play 3/3" and "Round 2 begins"
+    await page.getByTestId('gremlin-hand-card-0').click();
+    await page.locator('[data-testid^="gremlin-room-"].gremlin-target').first().click();
+    await expect(page.getByTestId('gremlin-last-note')).toContainText('Gremlin Play 3/3');
+    await expect(page.getByTestId('gremlin-last-note')).toContainText('Round 2 begins');
+    await page.getByTestId('gremlin-curtain-continue').click();
+
+    // 3. Regular game: Ice Coffee with 2 rooms selected shows "2 Rooms Selected" and doesn't ask for a 2nd room
+    await openNavMenuIfMobile(page);
+    await page.getByTestId('nav-menu-btn').click();
+    await page.getByTestId('mode-COOP').click();
+    await page.getByTestId('start-game-btn').click();
+    await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getState()!;
+      api.loadScenario({
+        ...cur,
+        rooms: cur.rooms.map((r, i) =>
+          i === 1 || i === 2 ? { ...r, state: 'CLUTTERED' as const } : r,
+        ),
+        phase: 'SUBSTEP',
+        pendingSubstep: {
+          kind: 'ICE_COFFEE_PICK',
+          toolId: 'TOOL_ICE_COFFEE_1',
+          selectedSlots: [1, 2],
+          eligibleSlots: [1, 2],
+        },
+      });
+    });
+    await expect(page.locator('.coach-card')).toContainText('2 Rooms Selected');
+    await expect(page.locator('.coach-card')).toContainText('Clear Selected (2)');
+    await expect(page.locator('.coach-card')).not.toContainText('Pick a 2nd Cluttered room');
+  });
 });
+
 
 
