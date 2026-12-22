@@ -323,4 +323,73 @@ test.describe('Wave 9: Friday Crunch, AI Coach Worker, and Balagan Gremlin 1v3',
     await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Balagan Gremlin (Mommy) Wins!');
     await expect(page.getByTestId('gremlin-turn-heading')).not.toContainText('Team Shabbat');
   });
+
+  test('verifies AI Coach room name/qualitative outlook/reason, AI cancel on switch, and AI Gremlin recap', async ({
+    page,
+  }) => {
+    // 1. Coop AI Coach shows room name (never bare "Walk (1 Action)"), qualitative outlook (no "% est. win"), and a Why reason
+    await page.goto('/?seed=77');
+    await page.getByTestId('diff-STANDARD').click();
+    await page.getByTestId('start-game-btn').click();
+    await page.getByTestId('ai-coach-suggest-btn').click();
+
+    const coachResult = page.getByTestId('ai-coach-result');
+    await expect(coachResult).toBeVisible({ timeout: 25_000 });
+    await expect(coachResult).not.toContainText('% est. win');
+    await expect(coachResult).not.toContainText('AI Coach: Walk (1 Action)');
+    await expect(coachResult).not.toContainText('AI Coach: Turbo Crawl (1 Action)');
+    await expect(coachResult).toContainText(
+      /(Strong position|Looking good|Close race|Tough spot|Long shot)/,
+    );
+    const reasonEl = page.getByTestId('ai-coach-reason');
+    await expect(reasonEl).toBeVisible();
+    await expect(reasonEl).toContainText(/Why:\s+\S.{8,}/);
+
+    // 2. Exiting GREMLIN_VS_AI while AI Team is thinking and starting TEAM_VS_AI clears thinking banner & enables buttons
+    await openNavMenuIfMobile(page);
+    await page.getByTestId('nav-menu-btn').click();
+    await page.getByTestId('mode-GREMLIN').click();
+    await page.getByTestId('gremlin-ctrl-GREMLIN_VS_AI').click();
+    await page.getByTestId('gremlin-ai-BALANCED').click();
+    await page.getByTestId('start-gremlin-btn').click();
+    await expect(page.getByTestId('ai-thinking-banner')).toContainText('Neural-Network AI thinking');
+
+    // Immediately leave via Menu while AI is thinking, then start Team vs AI Gremlin
+    await openNavMenuIfMobile(page);
+    await page.getByTestId('nav-menu-btn').click();
+    await page.getByTestId('mode-GREMLIN').click();
+    await page.getByTestId('gremlin-ctrl-TEAM_VS_AI').click();
+    await page.getByTestId('gremlin-ai-FAST').click();
+    await page.getByTestId('start-gremlin-btn').click();
+
+    await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
+    await expect(page.getByTestId('ai-thinking-banner')).toHaveCount(0);
+    await expect(page.getByTestId('gremlin-team-end-turn')).toBeEnabled();
+
+    // 3. End all 3 Team turns -> AI Gremlin plays 3 cards + End-of-Round Clock flip, all listed in persistent recap panel
+    for (let i = 0; i < 3; i++) {
+      await page.getByTestId('gremlin-team-end-turn').click();
+    }
+    await expect
+      .poll(
+        async () => {
+          const s = await page.evaluate(() => window.__SHABBAT_E2E__!.getGremlinState());
+          return s ? `${s.round}:${s.phase}` : 'none';
+        },
+        { timeout: 30_000 },
+      )
+      .toMatch(/^(2:TEAM_TURN|\d+:GREMLIN_WIN)$/);
+
+    const recap = page.getByTestId('gremlin-ai-recap');
+    await expect(recap).toBeVisible();
+    await expect(recap).toContainText('What AI Gremlin');
+    await expect(recap).toContainText('Gremlin Play 1/3');
+    const gState = await page.evaluate(() => window.__SHABBAT_E2E__!.getGremlinState()!);
+    if (gState.round === 2) {
+      await expect(recap).toContainText('Gremlin Play 2/3');
+      await expect(recap).toContainText('Gremlin Play 3/3');
+      await expect(recap).toContainText(/(Friday Afternoon flipped|Cousin Aviel)/);
+    }
+  });
 });
+

@@ -5121,6 +5121,17 @@ img {
   gap: 8px;
   font-size: 0.86rem;
 }
+.ai-suggestion-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 200px;
+}
+.ai-coach-reason {
+  font-size: 0.82rem;
+  color: #4d4841;
+  line-height: 1.35;
+}
 
 /* Gremlin 1v3 Board View */
 .gremlin-shell {
@@ -5339,6 +5350,7 @@ img {
 }
 .gremlin-missions-strip,
 .gremlin-turn-card,
+.gremlin-recap-card,
 .gremlin-toolbox-card {
   background: rgba(251, 250, 247, 0.95);
   color: #1c1b19;
@@ -5346,6 +5358,17 @@ img {
   padding: 12px;
   border: 1px solid rgba(92, 88, 83, 0.25);
   margin-top: 12px;
+}
+.gremlin-recap-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  max-height: 180px;
+  overflow-y: auto;
 }
 .gremlin-controls-panel .gremlin-turn-card {
   margin-top: 0;

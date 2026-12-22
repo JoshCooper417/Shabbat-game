@@ -439,6 +439,62 @@ export function GremlinBoardView({
             )}
           </div>
 
+          {(() => {
+            const isAiMode = state.controlMode !== 'PASS_AND_PLAY';
+            const aiSideIsGremlin = state.controlMode === 'TEAM_VS_AI';
+            let recapTitle = 'Recent Moves';
+            let recapEntries: typeof state.log = [];
+
+            if (aiSideIsGremlin) {
+              // Gather all entries from the most recent Gremlin turn (all 3 plays + End-of-Round Clock flip)
+              const gremEntries = state.log.filter(
+                (e) =>
+                  e.kind === 'EVENT' ||
+                  (e.kind === 'ROUND' && !e.message.startsWith('Round ')) ||
+                  (e.kind === 'END' && state.phase === 'GREMLIN_WIN'),
+              );
+              if (gremEntries.length > 0) {
+                const lastRound = gremEntries[gremEntries.length - 1].round;
+                recapEntries = gremEntries.filter((e) => e.round === lastRound);
+                recapTitle = `What AI Gremlin (${gremlinDef.name}) did in Round ${lastRound}`;
+              }
+            } else if (state.controlMode === 'GREMLIN_VS_AI') {
+              // Gather all AI Team moves & actions from the most recent Team round
+              const teamEntries = state.log.filter(
+                (e) =>
+                  (e.kind === 'MOVE' ||
+                    e.kind === 'ACTION' ||
+                    (e.kind === 'END' && state.phase === 'TEAM_WIN')) &&
+                  e.helperId !== state.gremlinHelperId &&
+                  !e.message.includes('ended their turn'),
+              );
+              if (teamEntries.length > 0) {
+                const lastRound = teamEntries[teamEntries.length - 1].round;
+                recapEntries = teamEntries.filter((e) => e.round === lastRound);
+                recapTitle = `What AI Team Shabbat did in Round ${lastRound}`;
+              }
+            } else {
+              recapEntries = state.log.filter((e) => e.kind !== 'SETUP').slice(-5);
+            }
+
+            if (recapEntries.length === 0 && !isAiMode) return null;
+
+            return (
+              <div className="gremlin-recap-card" data-testid="gremlin-ai-recap">
+                <h3>{recapTitle}</h3>
+                {recapEntries.length === 0 ? (
+                  <p className="panel-hint">No AI moves yet this game.</p>
+                ) : (
+                  <ul className="gremlin-recap-list">
+                    {recapEntries.map((entry) => (
+                      <li key={entry.id}>{entry.message}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="gremlin-toolbox-card">
             <h3>Family Toolbox ({state.readyTools.length}/3 · Deck {state.toolDeck.length})</h3>
             {state.readyTools.length === 0 ? (

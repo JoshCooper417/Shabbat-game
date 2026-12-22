@@ -1,4 +1,4 @@
-import { CHORE_DECK, HELPER_DEFS, SEAT_ORDER, SLOW_DOWN_DECK, TOOL_DECK } from '../data/cards';
+import { CHORE_DECK, HELPER_DEFS, SEAT_ORDER, SLOW_DOWN_DECK, TOOL_DECK, ZONE_META } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
 import { advanceAfterEvent, resolveEventFlip } from '../engine/events';
 import { getOrthogonalNeighbors, mulberry32, shuffleWithRng } from '../engine/helpers';
@@ -665,7 +665,12 @@ export function getCoopCanonicalActions(state: GameState): {
   if (state.phase !== 'TURN') return { actions, legalMask: mask };
 
   for (const m of getLegalMoves(state)) {
-    add(m.targetSlot, m.label, (s) => applyMove(s, m.targetSlot));
+    const roomName = state.rooms[m.targetSlot].card.name;
+    const moveLabel =
+      m.kind === 'TURBO_CRAWL'
+        ? `Turbo Crawl to ${roomName} (1 Action)`
+        : `Walk to ${roomName} (1 Action)`;
+    add(m.targetSlot, moveLabel, (s) => applyMove(s, m.targetSlot));
   }
 
   const { legal } = getActionEvaluation(state);
@@ -779,9 +784,152 @@ function advanceCoopEventsIfNeeded(state: GameState): GameState {
 export interface CoopSearchResult {
   bestCanonicalAction: number;
   label: string;
+  reason: string;
   winProb: number;
   simulations: number;
   topAlternatives: { canonicalAction: number; label: string; visits: number; q: number }[];
+}
+
+function explainCoopSuggestion(state: GameState, canonicalAction: number): string {
+  const activeId = state.activeHelperId;
+  const activeName = HELPER_DEFS[activeId].name;
+  const curSlot = state.helpers[activeId].slotIndex;
+  const curRoom = state.rooms[curSlot];
+
+  const manhattan = (a: number, b: number) =>
+    Math.abs(Math.floor(a / 3) - Math.floor(b / 3)) + Math.abs((a % 3) - (b % 3));
+
+  if (canonicalAction >= 0 && canonicalAction <= 8) {
+    const dst = state.rooms[canonicalAction];
+    const dstZone = dst.card.zone;
+    const dstMates = SEAT_ORDER.filter(
+      (hid) => hid !== activeId && state.helpers[hid].slotIndex === canonicalAction,
+    );
+    const usableByActive =
+      dst.state === 'CLEAR' || (dst.state === 'CLUTTERED' && activeId === 'MOMMY');
+    const usableTeamChore =
+      dst.state === 'CLEAR' ||
+      (dst.state === 'CLUTTERED' && (activeId === 'NAEL' || dstMates.includes('NAEL')));
+
+    const deliverErrand = state.helpers[activeId].carriedErrands.find((e) => e.endZone === dstZone);
+    if (deliverErrand && usableByActive) {
+      return `puts ${activeName} in ${dst.card.name} to deliver "${deliverErrand.title}" next.`;
+    }
+    const teamChore = state.choreRow.find((c) => c.type === 'TEAM_CHORE' && c.zone === dstZone);
+    if (teamChore && dstMates.length > 0 && usableTeamChore) {
+      return `joins ${HELPER_DEFS[dstMates[0]].name} so you can finish "${teamChore.title}" together.`;
+    }
+    const pickupErrand = state.choreRow.find((c) => c.type === 'ERRAND' && c.zone === dstZone);
+    if (pickupErrand && usableByActive) {
+      return `gets ${activeName} in position to pick up "${pickupErrand.title}" (for ${ZONE_META[pickupErrand.endZone!].shortName}).`;
+    }
+    if (dst.state === 'BLOCKED' && (activeId === 'ABBA' || dstMates.length > 0)) {
+      return activeId === 'ABBA'
+        ? `uses Abba’s Solo Cleanup to unblock ${dst.card.name} next.`
+        : `joins ${HELPER_DEFS[dstMates[0]].name} to unblock ${dst.card.name} together.`;
+    }
+    if (dst.state === 'CLUTTERED' && activeId === 'ABBA') {
+      return `protects ${dst.card.name} with Abba’s Clutter Guard (or tidies it next).`;
+    }
+    if (
+      dst.state === 'CLUTTERED' &&
+      (state.choreRow.some((c) => c.zone === dstZone) ||
+        SEAT_ORDER.some((h) => state.helpers[h].carriedErrands.some((e) => e.endZone === dstZone)))
+    ) {
+      return `moves to tidy ${dst.card.name} so an active ${ZONE_META[dstZone].shortName} Mission can be finished.`;
+    }
+    if (teamChore && dst.state !== 'BLOCKED') {
+      return `moves into ${ZONE_META[dstZone].shortName} so a teammate can join for "${teamChore.title}".`;
+    }
+    for (const err of state.helpers[activeId].carriedErrands) {
+      const targetSlots = state.rooms
+        .filter((r) => r.card.zone === err.endZone && r.state !== 'BLOCKED')
+        .map((r) => r.slotIndex);
+      if (targetSlots.length > 0) {
+        const curMin = Math.min(...targetSlots.map((s) => manhattan(curSlot, s)));
+        const dstMin = Math.min(...targetSlots.map((s) => manhattan(canonicalAction, s)));
+        if (dstMin < curMin) {
+          return `moves ${activeName} closer to ${ZONE_META[err.endZone!].shortName} to deliver "${err.title}".`;
+        }
+      }
+    }
+    for (const ch of state.choreRow) {
+      const targetSlots = state.rooms
+        .filter((r) => r.card.zone === ch.zone && r.state !== 'BLOCKED')
+        .map((r) => r.slotIndex);
+      if (targetSlots.length > 0) {
+        const curMin = Math.min(...targetSlots.map((s) => manhattan(curSlot, s)));
+        const dstMin = Math.min(...targetSlots.map((s) => manhattan(canonicalAction, s)));
+        if (dstMin < curMin) {
+          return `moves ${activeName} closer to ${ZONE_META[ch.zone].shortName} for "${ch.title}".`;
+        }
+      }
+    }
+    return `improves ${activeName}’s position on the board for upcoming Missions.`;
+  }
+
+  if (canonicalAction >= 9 && canonicalAction <= 18) {
+    return 'clears Cluttered rooms before Slow-Downs can flip them Red Blocked.';
+  }
+  if (canonicalAction === 19) {
+    return curRoom.state === 'BLOCKED'
+      ? `reopens ${curRoom.card.name} so Missions work there again.`
+      : `clears ${curRoom.card.name} so Slow-Downs cannot flip it Blocked next.`;
+  }
+  if (canonicalAction === 20) {
+    const ch = state.choreRow.find((c) => c.type === 'TEAM_CHORE' && c.zone === curRoom.card.zone);
+    return ch
+      ? `completes "${ch.title}" right now toward winning.`
+      : 'completes a Team Chore right now toward winning.';
+  }
+  if (canonicalAction >= 21 && canonicalAction <= 24) {
+    const endZone = (['KITCHEN', 'DOWNSTAIRS', 'TABLE', 'UPSTAIRS'] as ZoneId[])[canonicalAction - 21];
+    const ch = state.choreRow.find(
+      (c) => c.type === 'ERRAND' && c.zone === curRoom.card.zone && c.endZone === endZone,
+    );
+    return ch
+      ? `picks up "${ch.title}" so it can be delivered to ${ZONE_META[endZone].shortName}.`
+      : `picks up an Errand to deliver to ${ZONE_META[endZone].shortName}.`;
+  }
+  if (canonicalAction === 25) {
+    const err = state.helpers[activeId].carriedErrands.find((e) => e.endZone === curRoom.card.zone);
+    return err
+      ? `delivers "${err.title}" straight to the Done Pile.`
+      : 'delivers a carried Errand straight to the Done Pile.';
+  }
+  if (canonicalAction >= 26 && canonicalAction <= 29) {
+    const mateId = SEAT_ORDER[canonicalAction - 26];
+    const mateName = HELPER_DEFS[mateId].name;
+    const ch = state.choreRow.find((c) => c.type === 'TEAM_CHORE' && c.zone === curRoom.card.zone);
+    if (ch && curRoom.state !== 'BLOCKED') {
+      return `pulls ${mateName} into ${curRoom.card.name} so you can finish "${ch.title}" together.`;
+    }
+    if (curRoom.state === 'BLOCKED') {
+      return `pulls ${mateName} here so two Helpers can unblock ${curRoom.card.name}.`;
+    }
+    return `brings ${mateName} directly into ${curRoom.card.name} to save walking actions.`;
+  }
+  if (canonicalAction === 30) {
+    return 'places Cousin Aviel on the Shabbat Clock to absorb the next Clock flip.';
+  }
+  if (canonicalAction === 31) {
+    return state.actionsRemaining === 0
+      ? 'wraps up the turn cleanly and moves to the Event flip.'
+      : 'holds position and moves on to the Event flip.';
+  }
+  if (canonicalAction >= 32 && canonicalAction < 48) {
+    const idx = canonicalAction - 32;
+    const mateName = HELPER_DEFS[SEAT_ORDER[Math.floor(idx / 4)]].name;
+    const endZone = (['KITCHEN', 'DOWNSTAIRS', 'TABLE', 'UPSTAIRS'] as ZoneId[])[idx % 4];
+    return `hands off the ${ZONE_META[endZone].shortName} Errand to ${mateName} for free to speed up delivery.`;
+  }
+  if (canonicalAction >= 48 && canonicalAction < 64) {
+    const idx = canonicalAction - 48;
+    const mateName = HELPER_DEFS[SEAT_ORDER[Math.floor(idx / 4)]].name;
+    const endZone = (['KITCHEN', 'DOWNSTAIRS', 'TABLE', 'UPSTAIRS'] as ZoneId[])[idx % 4];
+    return `takes the ${ZONE_META[endZone].shortName} Errand from ${mateName} for free so ${activeName} can deliver it faster.`;
+  }
+  return 'gives the family the strongest odds on the next few turns.';
 }
 
 interface MctsEdge {
@@ -821,6 +969,7 @@ export function searchCoopBestAction(
     return {
       bestCanonicalAction: 31,
       label: 'End Turn Actions',
+      reason: explainCoopSuggestion(state, 31),
       winProb: 0.5,
       simulations: 0,
       topAlternatives: [],
@@ -913,6 +1062,7 @@ export function searchCoopBestAction(
   return {
     bestCanonicalAction: best.action,
     label: labelMap.get(best.action) ?? 'End Turn Actions',
+    reason: explainCoopSuggestion(state, best.action),
     winProb: best.visits > 0 ? best.valueSum / best.visits : rootVal,
     simulations,
     topAlternatives: edges.slice(0, 3).map((e) => ({

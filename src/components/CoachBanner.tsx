@@ -170,6 +170,14 @@ export function CoachBanner({
         : 'Review the Event result below, then click to pass the turn clockwise to the next Helper.';
   }
 
+  const formatAiOutlook = (winProb: number): string => {
+    if (winProb >= 0.85) return 'Strong position';
+    if (winProb >= 0.65) return 'Looking good';
+    if (winProb >= 0.45) return 'Close race';
+    if (winProb >= 0.25) return 'Tough spot';
+    return 'Long shot';
+  };
+
   const canAskAi = (state.phase === 'TURN' || state.phase === 'SUBSTEP') && Boolean(onAskAiCoach);
 
   return (
@@ -191,10 +199,17 @@ export function CoachBanner({
       <p className="coach-text">{summary}</p>
       {aiSuggestion && (
         <div className="ai-suggestion-box" data-testid="ai-coach-result">
-          <span>
-            <strong>AI Coach ({Math.round(aiSuggestion.winProb * 100)}% est. win):</strong>{' '}
-            {aiSuggestion.label}
-          </span>
+          <div className="ai-suggestion-copy">
+            <div>
+              <strong>AI Coach ({formatAiOutlook(aiSuggestion.winProb)}):</strong>{' '}
+              {aiSuggestion.label}
+            </div>
+            {aiSuggestion.reason && (
+              <div className="ai-coach-reason" data-testid="ai-coach-reason">
+                Why: {aiSuggestion.reason}
+              </div>
+            )}
+          </div>
           {onApplyAiSuggestion && (
             <button
               type="button"

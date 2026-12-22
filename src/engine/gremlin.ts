@@ -1203,6 +1203,7 @@ export function applyGremlinPlay(
   const nextRound = next.round + 1;
   const firstTeam = next.teamOrder[0];
   const needsTeamCurtain = next.controlMode === 'PASS_AND_PLAY';
+  next = appendGremlinLog(next, 'ROUND', eorClk.note.text);
   next = appendGremlinLog(next, 'ROUND', `Round ${nextRound} begins. ${getHelperName(firstTeam)} starts for Team Shabbat.`);
   return {
     ...next,

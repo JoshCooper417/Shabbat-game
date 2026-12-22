@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AiCancelledError,
   AiStrengthPreset,
+  cancelPendingAiRequests,
   requestCoopAiSuggestion,
   requestGremlinAiPlay,
   requestGremlinTeamAiMove,
@@ -92,12 +94,39 @@ export default function App() {
   // Gremlin AI state (Web Worker)
   const [gremlinAiThinking, setGremlinAiThinking] = useState(false);
   const [gremlinAiStatus, setGremlinAiStatus] = useState<string | null>(null);
+  const coopAiReqSeqRef = useRef(0);
+  const gremlinAiTurnHistoryRef = useRef<{
+    turnKey: string;
+    seenPositions: Set<string>;
+    steps: number;
+  }>({ turnKey: '', seenPositions: new Set(), steps: 0 });
 
   const [bookletOpen, setBookletOpen] = useState(false);
   const [bookletPage, setBookletPage] = useState(1);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [inspectedCard, setInspectedCard] = useState<InspectedCard | null>(null);
+
+  const resetAiState = () => {
+    coopAiReqSeqRef.current += 1;
+    cancelPendingAiRequests();
+    setCoopAiThinking(false);
+    setCoopAiSuggestion(null);
+    setCoopAiError(null);
+    setGremlinAiThinking(false);
+    setGremlinAiStatus(null);
+    gremlinAiTurnHistoryRef.current = { turnKey: '', seenPositions: new Set(), steps: 0 };
+  };
+
+  const exitToMenu = () => {
+    resetAiState();
+    setGameState(null);
+    setGremlinState(null);
+    setUndoStack([]);
+    setLockedSightline(null);
+    setHoverSightline(null);
+    setMobileMenuOpen(false);
+  };
 
   useEffect(() => {
     window.__SHABBAT_E2E__ = {
@@ -107,11 +136,10 @@ export default function App() {
       countCards: () => (gameState ? countAllPhysicalCards(gameState) : null),
       countGremlinCards: () => (gremlinState ? countAllGremlinCards(gremlinState) : null),
       loadScenario: (nextState: GameState) => {
+        resetAiState();
         setGremlinState(null);
         setGameState(nextState);
         setUndoStack([]);
-        setCoopAiSuggestion(null);
-        setCoopAiError(null);
         setLockedSightline(null);
         setHoverSightline(null);
         setBookletOpen(false);
@@ -121,10 +149,9 @@ export default function App() {
         setMobileMenuOpen(false);
       },
       loadGremlinScenario: (nextState: GremlinGameState) => {
+        resetAiState();
         setGameState(null);
         setGremlinState(nextState);
-        setGremlinAiThinking(false);
-        setGremlinAiStatus(null);
         setBookletOpen(false);
         setGalleryOpen(false);
         setLogOpen(false);
@@ -139,13 +166,18 @@ export default function App() {
 
   // Clear stale Coop AI suggestion whenever gameState changes
   useEffect(() => {
+    coopAiReqSeqRef.current += 1;
+    setCoopAiThinking(false);
     setCoopAiSuggestion(null);
     setCoopAiError(null);
   }, [gameState]);
 
   // Autonomous Gremlin Web Worker turn driver (TEAM_VS_AI or GREMLIN_VS_AI)
   useEffect(() => {
-    if (!gremlinState) return;
+    if (!gremlinState) {
+      setGremlinAiThinking(false);
+      return;
+    }
     if (gremlinState.phase === 'TEAM_WIN' || gremlinState.phase === 'GREMLIN_WIN') {
       setGremlinAiThinking(false);
       return;
@@ -157,19 +189,64 @@ export default function App() {
       gremlinState.controlMode === 'GREMLIN_VS_AI' &&
       (gremlinState.phase === 'TEAM_TURN' || gremlinState.phase === 'TEAM_SUBSTEP');
 
-    if (!aiShouldPlayGremlin && !aiShouldPlayTeam) return;
+    if (!aiShouldPlayGremlin && !aiShouldPlayTeam) {
+      setGremlinAiThinking(false);
+      return;
+    }
+
+    // Belt-and-suspenders anti-loop guard for AI Team turns (prevents any repeated state or runaway free actions)
+    if (aiShouldPlayTeam) {
+      const turnKey = `${gremlinState.seed}:${gremlinState.round}:${gremlinState.totalTurns}:${gremlinState.activeHelperId}`;
+      const posSig = [
+        gremlinState.phase,
+        gremlinState.actionsRemaining,
+        gremlinState.mommyFreeErrandUsed ? 1 : 0,
+        gremlinState.rooms.map((r) => r.state[0]).join(''),
+        SEAT_ORDER.map(
+          (h) =>
+            `${gremlinState.helpers[h].slotIndex}:${gremlinState.helpers[h].carriedErrands
+              .map((e) => e.id)
+              .sort()
+              .join(',')}`,
+        ).join('|'),
+        gremlinState.doneChores.length,
+        gremlinState.readyTools.map((t) => t.id).join(','),
+      ].join('#');
+
+      const hist = gremlinAiTurnHistoryRef.current;
+      if (hist.turnKey !== turnKey) {
+        hist.turnKey = turnKey;
+        hist.seenPositions = new Set([posSig]);
+        hist.steps = 1;
+      } else if (hist.seenPositions.has(posSig) || hist.steps >= 10) {
+        setGremlinAiThinking(false);
+        setGremlinAiStatus(`AI Team (${HELPER_DEFS[gremlinState.activeHelperId].name}) finished turn.`);
+        setGremlinState((prev) =>
+          prev && (prev.phase === 'TEAM_TURN' || prev.phase === 'TEAM_SUBSTEP')
+            ? applyGremlinTeamEndTurn(prev)
+            : prev,
+        );
+        return;
+      } else {
+        hist.seenPositions.add(posSig);
+        hist.steps += 1;
+      }
+    }
 
     let cancelled = false;
     setGremlinAiThinking(true);
-    setGremlinAiStatus(null);
 
     const timer = window.setTimeout(async () => {
       try {
         if (aiShouldPlayGremlin) {
           const res = await requestGremlinAiPlay(gremlinState, aiStrength);
           if (cancelled) return;
+          const playedCard = gremlinState.gremlinHand[res.cardIndex];
+          const targetRoom = gremlinState.rooms[res.targetSlot];
           setGremlinAiStatus(
-            `AI Gremlin (${res.simulations} sims, ${Math.round(res.gremlinWinProb * 100)}% Gremlin est.)`,
+            `AI Gremlin (${HELPER_DEFS[gremlinState.gremlinHelperId].name}): ${
+              playedCard?.title ?? 'Slow-Down'
+            } → ${targetRoom?.card.name ?? 'room'}`,
           );
           setGremlinState((prev) =>
             prev && prev.phase === 'GREMLIN_TURN'
@@ -180,7 +257,7 @@ export default function App() {
           const res = await requestGremlinTeamAiMove(gremlinState, aiStrength);
           if (cancelled) return;
           setGremlinAiStatus(
-            `AI Team: ${res.label} (${Math.round(res.teamWinProb * 100)}% Team est.)`,
+            `AI Team (${HELPER_DEFS[gremlinState.activeHelperId].name}): ${res.label}`,
           );
           setGremlinState((prev) =>
             prev && (prev.phase === 'TEAM_TURN' || prev.phase === 'TEAM_SUBSTEP')
@@ -189,7 +266,7 @@ export default function App() {
           );
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && !(err instanceof AiCancelledError)) {
           setGremlinAiStatus(
             `AI error: ${err instanceof Error ? err.message : String(err)}`,
           );
@@ -197,11 +274,12 @@ export default function App() {
       } finally {
         if (!cancelled) setGremlinAiThinking(false);
       }
-    }, 180);
+    }, 500);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      setGremlinAiThinking(false);
     };
   }, [gremlinState, aiStrength]);
 
@@ -228,6 +306,7 @@ export default function App() {
   }, [gameState]);
 
   const startNewGame = (diff = selectedDifficulty) => {
+    resetAiState();
     const fresh = createInitialGameState({
       difficulty: diff,
       seed: getSeedFromUrl(),
@@ -243,6 +322,7 @@ export default function App() {
   };
 
   const startNewGremlinGame = () => {
+    resetAiState();
     const fresh = createGremlinGameState({
       seed: getSeedFromUrl(),
       totalMissions: gremlinMissions,
@@ -251,7 +331,6 @@ export default function App() {
     });
     setGameState(null);
     setUndoStack([]);
-    setGremlinAiStatus(null);
     setGremlinState(fresh);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
@@ -267,15 +346,22 @@ export default function App() {
 
   const handleAskCoopAiCoach = async () => {
     if (!gameState || coopAiThinking) return;
+    const reqSeq = ++coopAiReqSeqRef.current;
     setCoopAiThinking(true);
     setCoopAiError(null);
     try {
       const res = await requestCoopAiSuggestion(gameState, aiStrength);
-      setCoopAiSuggestion(res);
+      if (coopAiReqSeqRef.current === reqSeq) {
+        setCoopAiSuggestion(res);
+      }
     } catch (err) {
-      setCoopAiError(err instanceof Error ? err.message : String(err));
+      if (coopAiReqSeqRef.current === reqSeq && !(err instanceof AiCancelledError)) {
+        setCoopAiError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setCoopAiThinking(false);
+      if (coopAiReqSeqRef.current === reqSeq) {
+        setCoopAiThinking(false);
+      }
     }
   };
 
@@ -488,12 +574,7 @@ export default function App() {
             <button
               type="button"
               className="topbar-title-btn"
-              onClick={() => {
-                setGameState(null);
-                setGremlinState(null);
-                setUndoStack([]);
-                setMobileMenuOpen(false);
-              }}
+              onClick={exitToMenu}
             >
               <span className="topbar-title">Preparing for Shabbat</span>
               <span className="topbar-sub">Cooper Family Edition</span>
@@ -610,12 +691,7 @@ export default function App() {
               type="button"
               className="nav-btn"
               data-testid="nav-menu-btn"
-              onClick={() => {
-                setGameState(null);
-                setGremlinState(null);
-                setUndoStack([]);
-                setMobileMenuOpen(false);
-              }}
+              onClick={exitToMenu}
             >
               Menu
             </button>
@@ -641,7 +717,7 @@ export default function App() {
             setGremlinState((prev) => (prev ? acknowledgeGremlinPrivacyCurtain(prev) : prev))
           }
           onNewGame={startNewGremlinGame}
-          onBackToMenu={() => setGremlinState(null)}
+          onBackToMenu={exitToMenu}
           onOpenBooklet={openBooklet}
         />
       ) : !gameState ? (
@@ -870,10 +946,7 @@ export default function App() {
           <EndGameModal
             state={gameState}
             onPlayAgain={() => startNewGame(gameState.difficulty)}
-            onBackToMenu={() => {
-              setGameState(null);
-              setUndoStack([]);
-            }}
+            onBackToMenu={exitToMenu}
           />
         </>
       )}

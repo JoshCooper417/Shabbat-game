@@ -18,12 +18,31 @@ export const GREMLIN_SIMS_BY_PRESET: Record<AiStrengthPreset, number> = {
   STRONG: 250,
 };
 
+export class AiCancelledError extends Error {
+  constructor() {
+    super('AI request cancelled');
+    this.name = 'AiCancelledError';
+  }
+}
+
 let workerInstance: Worker | null = null;
 let nextReqId = 1;
 const pending = new Map<
   number,
   { resolve: (res: AiWorkerResponse) => void; reject: (err: Error) => void }
 >();
+
+export function cancelPendingAiRequests(): void {
+  if (workerInstance) {
+    workerInstance.terminate();
+    workerInstance = null;
+  }
+  if (pending.size > 0) {
+    const err = new AiCancelledError();
+    for (const [, p] of pending) p.reject(err);
+    pending.clear();
+  }
+}
 
 function getBaseUrl(): string {
   if (typeof window === 'undefined') return './';

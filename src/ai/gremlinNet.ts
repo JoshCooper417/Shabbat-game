@@ -505,8 +505,32 @@ function getGremlinTeamActionMappings(state: GremlinGameState): GremlinTeamActio
 
   if (state.phase !== 'TEAM_TURN') return out;
 
+  // Prevent infinite Free Handoff ping-pong loops: each errand may be handed off at most once per helper's turn
+  const handedOffTitlesThisTurn = new Set<string>();
+  let handoffsThisTurn = 0;
+  for (let i = state.log.length - 1; i >= 0; i--) {
+    const entry = state.log[i];
+    if (
+      entry.round !== state.round ||
+      entry.turn !== state.totalTurns ||
+      entry.helperId !== state.activeHelperId
+    ) {
+      break;
+    }
+    if (entry.message.startsWith('Free Handoff:')) {
+      handoffsThisTurn++;
+      const m = entry.message.match(/"([^"]+)"/);
+      if (m) handedOffTitlesThisTurn.add(m[1]);
+    }
+  }
+
   for (const m of getGremlinTeamLegalMoves(state)) {
-    add(m.targetSlot, m.label, (s) => applyGremlinTeamMove(s, m.targetSlot));
+    const roomName = state.rooms[m.targetSlot].card.name;
+    const moveLabel =
+      m.kind === 'TURBO_CRAWL'
+        ? `Turbo Crawl to ${roomName} (1 Action)`
+        : `Walk to ${roomName} (1 Action)`;
+    add(m.targetSlot, moveLabel, (s) => applyGremlinTeamMove(s, m.targetSlot));
   }
   const { legal } = getGremlinTeamActions(state);
   for (const cand of legal) {
@@ -544,13 +568,13 @@ function getGremlinTeamActionMappings(state: GremlinGameState): GremlinTeamActio
       add(30, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
     } else if (cand.type === 'GIVE_ERRAND' && cand.targetHelperId && cand.choreId) {
       const ch = state.helpers[state.activeHelperId].carriedErrands.find((c) => c.id === cand.choreId);
-      if (ch?.endZone) {
+      if (ch?.endZone && handoffsThisTurn < 2 && !handedOffTitlesThisTurn.has(ch.title)) {
         const code = 41 + HELPER_TO_IDX[cand.targetHelperId] * 4 + ZONE_TO_IDX[ch.endZone];
         add(code, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
       }
     } else if (cand.type === 'TAKE_ERRAND' && cand.targetHelperId && cand.choreId) {
       const ch = state.helpers[cand.targetHelperId].carriedErrands.find((c) => c.id === cand.choreId);
-      if (ch?.endZone) {
+      if (ch?.endZone && handoffsThisTurn < 2 && !handedOffTitlesThisTurn.has(ch.title)) {
         const code = 57 + HELPER_TO_IDX[cand.targetHelperId] * 4 + ZONE_TO_IDX[ch.endZone];
         add(code, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
       }

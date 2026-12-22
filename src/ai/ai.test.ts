@@ -4,6 +4,7 @@ import cppRefsRaw from './cpp_reference_vectors.json';
 import { describe, expect, it } from 'vitest';
 import { SLOW_DOWN_DECK } from '../data/cards';
 import {
+  GremlinGameState,
   acknowledgeGremlinPrivacyCurtain,
   applyGremlinPlay,
   applyGremlinTeamAction,
@@ -268,4 +269,67 @@ describe('Wave 9 Neural-Network Parity, Anti-Cheat, Friday Crunch & Gremlin Rule
     expect(typeof applyGremlinTeamMove).toBe('function');
     expect(typeof applyGremlinTeamAction).toBe('function');
   });
+
+  it('prevents AI Team from looping Free Handoffs when 0 Actions remain', () => {
+    const base = createGremlinGameState({
+      seed: 41,
+      totalMissions: 10,
+      controlMode: 'GREMLIN_VS_AI',
+      gremlinHelperId: 'MOMMY',
+    });
+    const errandIdx = base.choreRow.findIndex((c) => c.type === 'ERRAND');
+    const errand =
+      errandIdx >= 0 ? base.choreRow[errandIdx] : base.choreDeck.find((c) => c.type === 'ERRAND')!;
+    const choreRow =
+      errandIdx >= 0 ? base.choreRow.filter((c) => c.id !== errand.id) : base.choreRow;
+    const choreDeck =
+      errandIdx >= 0 ? base.choreDeck : base.choreDeck.filter((c) => c.id !== errand.id);
+
+    let g: GremlinGameState = {
+      ...base,
+      choreRow,
+      choreDeck,
+      actionsRemaining: 0,
+      helpers: {
+        ...base.helpers,
+        ABBA: { ...base.helpers.ABBA, slotIndex: 4, carriedErrands: [errand] },
+        MEKIMI: { ...base.helpers.MEKIMI, slotIndex: 4, carriedErrands: [] },
+      },
+    };
+    expect(countAllGremlinCards(g)).toBe(72);
+
+    let steps = 0;
+    while (g.phase === 'TEAM_TURN' && g.activeHelperId === 'ABBA' && steps < 6) {
+      const res = searchGremlinTeamBestAction(g, gremWeights, 12, 700 + steps);
+      g = applyGremlinTeamActionCode(g, res.actionCode);
+      steps++;
+    }
+    expect(steps).toBeLessThanOrEqual(2);
+    expect(g.activeHelperId).not.toBe('ABBA');
+    const handoffLogs = g.log.filter((e) => e.message.startsWith('Free Handoff:'));
+    expect(handoffLogs.length).toBeLessThanOrEqual(1);
+    expect(countAllGremlinCards(g)).toBe(72);
+  });
+
+  it('formats Coop AI Coach move labels with room names and returns a clear teaching reason', () => {
+    for (const seed of [12, 55, 77]) {
+      const s = createInitialGameState({ difficulty: 'STANDARD', seed });
+      const { actions } = getCoopCanonicalActions(s);
+      for (const act of actions) {
+        if (act.canonicalAction <= 8) {
+          expect(act.label).toContain(s.rooms[act.canonicalAction].card.name);
+          expect(act.label).not.toBe('Walk (1 Action)');
+          expect(act.label).not.toBe('Turbo Crawl (1 Action)');
+        }
+      }
+      const res = searchCoopBestAction(s, coopWeights, 15, 100 + seed);
+      expect(res.label).not.toBe('Walk (1 Action)');
+      expect(res.label).not.toBe('Turbo Crawl (1 Action)');
+      if (res.bestCanonicalAction <= 8) {
+        expect(res.label).toContain(s.rooms[res.bestCanonicalAction].card.name);
+      }
+      expect(res.reason.trim().length).toBeGreaterThan(10);
+    }
+  });
 });
+
