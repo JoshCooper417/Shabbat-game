@@ -55,6 +55,7 @@ declare global {
       countCards: () => ReturnType<typeof countAllPhysicalCards> | null;
       countGremlinCards: () => number | null;
       loadScenario: (nextState: GameState) => void;
+      loadGremlinScenario: (nextState: GremlinGameState) => void;
     };
   }
 }
@@ -113,6 +114,17 @@ export default function App() {
         setCoopAiError(null);
         setLockedSightline(null);
         setHoverSightline(null);
+        setBookletOpen(false);
+        setGalleryOpen(false);
+        setLogOpen(false);
+        setInspectedCard(null);
+        setMobileMenuOpen(false);
+      },
+      loadGremlinScenario: (nextState: GremlinGameState) => {
+        setGameState(null);
+        setGremlinState(nextState);
+        setGremlinAiThinking(false);
+        setGremlinAiStatus(null);
         setBookletOpen(false);
         setGalleryOpen(false);
         setLogOpen(false);

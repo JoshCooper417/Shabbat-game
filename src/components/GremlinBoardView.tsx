@@ -198,6 +198,12 @@ export function GremlinBoardView({
                 state.pendingSubstep?.kind === 'ICE_COFFEE_PICK' &&
                 state.pendingSubstep.selectedSlots.includes(room.slotIndex);
               const isGremlinTarget = isHumanGremlinTurn && validTargetsForSelectedCard.has(room.slotIndex);
+              const isAbbaGuarded =
+                state.gremlinHelperId !== 'ABBA' &&
+                room.state === 'CLUTTERED' &&
+                state.helpers.ABBA.slotIndex === room.slotIndex;
+              const isHighlightedGremlinTarget = isGremlinTarget && !isAbbaGuarded;
+              const isGuardedGremlinTarget = isGremlinTarget && isAbbaGuarded;
               const clickable = !aiThinking && (isMoveTarget || isIcTarget || isGremlinTarget);
 
               return (
@@ -205,11 +211,20 @@ export function GremlinBoardView({
                   key={room.slotIndex}
                   type="button"
                   data-testid={`gremlin-room-${room.slotIndex}`}
+                  data-abba-guarded={isAbbaGuarded ? 'true' : 'false'}
+                  title={
+                    isGuardedGremlinTarget
+                      ? "Guarded by Abba: Clutter Guard cancels the Blocked flip here (only click to cycle or trigger Time Flies / Double Trouble's other zone)"
+                      : isAbbaGuarded
+                        ? "Guarded by Abba: Slow-Downs cannot flip this Cluttered room to Blocked while Abba stands here"
+                        : undefined
+                  }
                   className={[
                     'gremlin-room-tile',
                     `state-${room.state.toLowerCase()}`,
                     clickable ? 'clickable' : '',
-                    isGremlinTarget ? 'gremlin-target' : '',
+                    isHighlightedGremlinTarget ? 'gremlin-target' : '',
+                    isGuardedGremlinTarget ? 'gremlin-target-guarded' : '',
                     isIcSelected ? 'ic-selected' : '',
                   ].join(' ')}
                   style={{ borderColor: room.state === 'BLOCKED' ? '#a62c2b' : zm.color }}
@@ -223,17 +238,42 @@ export function GremlinBoardView({
                     <span className="room-state-tag">{room.state}</span>
                   </div>
                   <div className="gremlin-room-name">{room.card.name}</div>
+                  {isAbbaGuarded && (
+                    <div
+                      className="abba-guard-badge"
+                      data-testid={`gremlin-abba-guard-${room.slotIndex}`}
+                    >
+                      🛡️ Guarded by Abba{isGuardedGremlinTarget ? ' (flip canceled)' : ''}
+                    </div>
+                  )}
                   <div className="gremlin-room-helpers">
-                    {helpersHere.map((hid) => (
-                      <span
-                        key={hid}
-                        className={`mini-helper-chip ${hid === state.gremlinHelperId ? 'is-gremlin' : ''}`}
-                      >
-                        <img src={assetUrl(HELPER_DEFS[hid].avatarImage)} alt={HELPER_DEFS[hid].name} />
-                        {HELPER_DEFS[hid].name}
-                        {hid === state.gremlinHelperId ? ' (Gremlin)' : ''}
-                      </span>
-                    ))}
+                    {helpersHere.map((hid) => {
+                      const carried = state.helpers[hid].carriedErrands;
+                      return (
+                        <span
+                          key={hid}
+                          data-testid={`gremlin-helper-chip-${hid}`}
+                          className={`mini-helper-chip ${hid === state.gremlinHelperId ? 'is-gremlin' : ''}`}
+                        >
+                          <img src={assetUrl(HELPER_DEFS[hid].avatarImage)} alt={HELPER_DEFS[hid].name} />
+                          <span>
+                            {HELPER_DEFS[hid].name}
+                            {hid === state.gremlinHelperId ? ' (Gremlin)' : ''}
+                          </span>
+                          {carried.map((err) => (
+                            <span
+                              key={err.id}
+                              data-testid={`gremlin-carried-${err.id}`}
+                              className="mini-errand-tag"
+                              style={{ borderColor: ZONE_META[err.endZone!].color }}
+                              title={`Carrying "${err.title}" — deliver to ${ZONE_META[err.endZone!].name}`}
+                            >
+                              · {err.title} → {ZONE_META[err.endZone!].shortName}
+                            </span>
+                          ))}
+                        </span>
+                      );
+                    })}
                   </div>
                 </button>
               );
@@ -254,15 +294,52 @@ export function GremlinBoardView({
                 </div>
               ))}
             </div>
+            {(() => {
+              const allCarried = state.teamOrder.flatMap((hid) =>
+                state.helpers[hid].carriedErrands.map((err) => ({ hid, err })),
+              );
+              if (allCarried.length === 0) return null;
+              return (
+                <div className="gremlin-carried-strip" data-testid="gremlin-carried-strip">
+                  <span className="gremlin-carried-label">Carried Errands:</span>
+                  <div className="gremlin-carried-list">
+                    {allCarried.map(({ hid, err }) => (
+                      <span
+                        key={err.id}
+                        className="gremlin-carried-pill"
+                        style={{ borderColor: ZONE_META[err.endZone!].color }}
+                      >
+                        <strong>{HELPER_DEFS[hid].name}</strong> · {err.title}{' '}
+                        <span className="zone-pill" style={{ background: ZONE_META[err.endZone!].color }}>
+                          → {ZONE_META[err.endZone!].shortName}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </section>
 
         <aside className="gremlin-controls-panel">
           <div className="gremlin-turn-card">
-            <h3>
+            <h3 data-testid="gremlin-turn-heading">
               {state.phase === 'GREMLIN_TURN'
-                ? `Gremlin Turn (${gremlinDef.name}) · ${state.gremlinPlaysRemaining} of 3 plays left`
-                : `Team Shabbat: ${activeDef.name} · ${state.actionsRemaining} Actions left`}
+                ? `Gremlin’s Turn (${gremlinDef.name}) · ${state.gremlinPlaysRemaining} ${
+                    state.gremlinPlaysRemaining === 1 ? 'play' : 'plays'
+                  } left (of 3)`
+                : state.phase === 'GREMLIN_CURTAIN'
+                  ? `Gremlin’s Turn (${gremlinDef.name}) · Hand hidden`
+                  : state.phase === 'TEAM_CURTAIN'
+                    ? `Team Shabbat (${activeDef.name}) · Ready for Round ${state.round}`
+                    : state.phase === 'TEAM_WIN'
+                      ? 'Team Shabbat Wins!'
+                      : state.phase === 'GREMLIN_WIN'
+                        ? `The Balagan Gremlin (${gremlinDef.name}) Wins!`
+                        : `Team Shabbat: ${activeDef.name} · ${state.actionsRemaining} ${
+                            state.actionsRemaining === 1 ? 'Action' : 'Actions'
+                          } left`}
             </h3>
 
             {isHumanTeamTurn && state.phase === 'TEAM_TURN' && (

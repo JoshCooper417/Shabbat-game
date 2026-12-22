@@ -212,4 +212,115 @@ test.describe('Wave 9: Friday Crunch, AI Coach Worker, and Balagan Gremlin 1v3',
     expect(overflow.rowScrollW).toBeLessThanOrEqual(overflow.rowClientW + 1);
     expect(overflow.docScrollW).toBeLessThanOrEqual(overflow.docClientW + 1);
   });
+
+  test('verifies Gremlin turn heading, singular Action pluralization, carried errands display, and Abba Clutter Guard', async ({
+    page,
+  }) => {
+    await page.goto('/?seed=19');
+    await page.getByTestId('mode-GREMLIN').click();
+    await page.getByTestId('gremlin-ctrl-PASS_AND_PLAY').click();
+    await page.getByTestId('gremlin-missions-10').click();
+    await page.getByTestId('gremlin-helper-MOMMY').click();
+    await page.getByTestId('start-gremlin-btn').click();
+    await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
+
+    // 1. Singular "1 Action left" after spending 1 Action
+    await expect(page.getByTestId('gremlin-turn-heading')).toHaveText('Team Shabbat: Abba · 2 Actions left');
+    await page.locator('[data-testid^="gremlin-room-"].clickable').first().click();
+    await expect(page.getByTestId('gremlin-turn-heading')).toHaveText('Team Shabbat: Abba · 1 Action left');
+    await expect(page.getByTestId('gremlin-turn-heading')).not.toContainText('1 Actions');
+
+    // 2. Carried errand appears on helper chip AND in the Carried Errands strip
+    const carriedTitle = await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      const errIdx = cur.choreRow.findIndex((c) => c.type === 'ERRAND');
+      const err = errIdx >= 0 ? cur.choreRow[errIdx] : cur.choreDeck.find((c) => c.type === 'ERRAND')!;
+      const nextRow = errIdx >= 0 ? cur.choreRow.filter((c) => c.id !== err.id) : cur.choreRow;
+      const nextDeck = errIdx >= 0 ? cur.choreDeck : cur.choreDeck.filter((c) => c.id !== err.id);
+      api.loadGremlinScenario({
+        ...cur,
+        choreRow: nextRow,
+        choreDeck: nextDeck,
+        helpers: {
+          ...cur.helpers,
+          ABBA: { ...cur.helpers.ABBA, carriedErrands: [err] },
+        },
+      });
+      return err.title;
+    });
+    await expect(page.getByTestId('gremlin-helper-chip-ABBA')).toContainText(carriedTitle);
+    await expect(page.getByTestId('gremlin-carried-strip')).toBeVisible();
+    await expect(page.getByTestId('gremlin-carried-strip')).toContainText('Abba');
+    await expect(page.getByTestId('gremlin-carried-strip')).toContainText(carriedTitle);
+
+    // 3. After last Team helper ends turn, side panel names Mommy as Gremlin (not Team!) behind curtain
+    for (let i = 0; i < 3; i++) {
+      await page.getByTestId('gremlin-team-end-turn').click();
+    }
+    await expect(page.getByTestId('gremlin-privacy-curtain')).toBeVisible();
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Gremlin’s Turn (Mommy)');
+    await expect(page.getByTestId('gremlin-turn-heading')).not.toContainText('Team Shabbat');
+
+    // Reveal hand -> heading shows Gremlin's Turn (Mommy)
+    await page.getByTestId('gremlin-curtain-continue').click();
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Gremlin’s Turn (Mommy)');
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('3 plays left');
+
+    // 4. Abba standing in a Cluttered room matching Gremlin's card: labeled "Guarded by Abba",
+    //    NOT highlighted red as .gremlin-target, and clicking confirms Abba's Clutter Guard cancels the flip
+    const guardedSlot = await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      const card0 = cur.gremlinHand[0];
+      const zone =
+        card0.kind === 'SINGLE_ZONE' && card0.zone
+          ? card0.zone
+          : card0.kind === 'DOUBLE_TROUBLE' && card0.zones
+            ? card0.zones[0]
+            : 'KITCHEN';
+      const targetRoom = cur.rooms.find((r) => r.card.zone === zone)!;
+      api.loadGremlinScenario({
+        ...cur,
+        rooms: cur.rooms.map((r) =>
+          r.slotIndex === targetRoom.slotIndex ? { ...r, state: 'CLUTTERED' } : r,
+        ),
+        helpers: {
+          ...cur.helpers,
+          ABBA: { ...cur.helpers.ABBA, slotIndex: targetRoom.slotIndex },
+        },
+      });
+      return targetRoom.slotIndex;
+    });
+
+    await page.getByTestId('gremlin-hand-card-0').click();
+    const guardedRoom = page.getByTestId(`gremlin-room-${guardedSlot}`);
+    await expect(page.getByTestId(`gremlin-abba-guard-${guardedSlot}`)).toContainText('Guarded by Abba');
+    await expect(guardedRoom).not.toHaveClass(/(?:^|\s)gremlin-target(?:\s|$)/);
+    await expect(guardedRoom).toHaveClass(/(?:^|\s)gremlin-target-guarded(?:\s|$)/);
+
+    // Clicking confirms Abba's Clutter Guard holds and cancels the Blocked flip
+    await guardedRoom.click();
+    await expect(page.getByTestId('gremlin-last-note')).toContainText("Abba's Clutter Guard canceled");
+    const roomStateAfter = await page.evaluate(
+      (slot) => window.__SHABBAT_E2E__!.getGremlinState()!.rooms[slot].state,
+      guardedSlot,
+    );
+    expect(roomStateAfter).toBe('CLUTTERED');
+
+    // 5. On GREMLIN_WIN end screen, side panel still names Gremlin, never Team Shabbat
+    await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      api.loadGremlinScenario({
+        ...cur,
+        phase: 'GREMLIN_WIN',
+        lossKind: 'TOTAL_BALAGAN',
+        lossReason: 'Total Balagan! 5 rooms are Red Blocked — Gremlin wins!',
+      });
+    });
+    await expect(page.getByTestId('gremlin-endgame-modal')).toBeVisible();
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Balagan Gremlin (Mommy) Wins!');
+    await expect(page.getByTestId('gremlin-turn-heading')).not.toContainText('Team Shabbat');
+  });
 });
