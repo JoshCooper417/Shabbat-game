@@ -570,7 +570,13 @@ export default function App() {
               </button>
             </>
           )}
-          <button type="button" className="nav-btn" data-testid="nav-howto-btn" onClick={() => openBooklet(14)}>
+          <button
+            type="button"
+            className="nav-btn"
+            data-testid="nav-howto-btn"
+            title="Opens Kid's Guide (Page 14 of 16)"
+            onClick={() => openBooklet(14)}
+          >
             How to Play
           </button>
           <button type="button" className="nav-btn" data-testid="nav-rulebook-btn" onClick={() => openBooklet(1)}>

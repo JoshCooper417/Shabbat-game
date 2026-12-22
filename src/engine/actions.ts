@@ -191,7 +191,7 @@ export function getActionEvaluation(state: GameState): ActionEvaluation {
           targetHelperId: teammateId,
           cardImage: carried.frontImage,
           label: `Give “${carried.title}” → ${getHelperName(teammateId)}`,
-          detail: `Free Handoff (0 Actions, works in any room). Deliver to ${ZONE_META[carried.endZone!].shortName}.`,
+          detail: `Free Handoff (0 Actions, same room — even if Cluttered or Blocked). Deliver to ${ZONE_META[carried.endZone!].shortName}.`,
           bonusTag: 'FREE Handoff',
         });
       }
@@ -206,7 +206,7 @@ export function getActionEvaluation(state: GameState): ActionEvaluation {
           targetHelperId: teammateId,
           cardImage: carried.frontImage,
           label: `Take “${carried.title}” ← ${getHelperName(teammateId)}`,
-          detail: `Free Handoff (0 Actions, works in any room). Deliver to ${ZONE_META[carried.endZone!].shortName}.`,
+          detail: `Free Handoff (0 Actions, same room — even if Cluttered or Blocked). Deliver to ${ZONE_META[carried.endZone!].shortName}.`,
           bonusTag: 'FREE Handoff',
         });
       }

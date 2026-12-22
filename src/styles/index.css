@@ -4156,6 +4156,12 @@ img {
   z-index: 3;
 }
 
+.living-phys-card .living-card-cta {
+  left: 5px;
+  bottom: 4px;
+  transform: none;
+}
+
 .living-card-cta.gold {
   background: linear-gradient(180deg, #fbbf24, #d97706);
   color: #111827;
@@ -4163,7 +4169,8 @@ img {
 
 .living-card-zoom-btn {
   position: absolute;
-  top: 4px;
+  top: auto;
+  bottom: 4px;
   right: 4px;
   width: 20px;
   height: 20px;
@@ -4176,7 +4183,7 @@ img {
   align-items: center;
   justify-content: center;
   padding: 0;
-  z-index: 4;
+  z-index: 5;
 }
 
 .living-card-zoom-btn:hover {
@@ -4574,8 +4581,11 @@ img {
   }
 
   .clock-strip.living-zone .clock-cards-row {
-    gap: 3px;
+    gap: 4px;
     flex-shrink: 0;
+    flex-wrap: wrap;
+    overflow: visible;
+    padding: 5px 6px 2px 0;
   }
 
   .clock-strip.living-zone .clock-slot {
@@ -4610,14 +4620,15 @@ img {
   .living-card-cta {
     font-size: 0.56rem;
     padding: 1.5px 5px;
-    bottom: 3px;
+    bottom: 4px;
   }
 
   .living-card-zoom-btn {
     width: 24px;
     height: 24px;
-    top: 2px;
-    right: 2px;
+    top: auto;
+    bottom: 4px;
+    right: 4px;
     font-size: 0.6rem;
   }
 
@@ -5354,4 +5365,11 @@ img {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .living-mission-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
 }

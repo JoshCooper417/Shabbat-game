@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openNavMenuIfMobile } from './helpers/browserAgent';
 
 test.describe('Wave 9: Friday Crunch, AI Coach Worker, and Balagan Gremlin 1v3', () => {
   test('triggers 2-card Friday Crunch when 3 or fewer face-down Clocks remain and runs AI Coach Worker', async ({
@@ -116,5 +117,99 @@ test.describe('Wave 9: Friday Crunch, AI Coach Worker, and Balagan Gremlin 1v3',
 
     const count = await page.evaluate(() => window.__SHABBAT_E2E__!.countGremlinCards());
     expect(count).toBe(72);
+  });
+
+  test('verifies Kid Guide p.14 link, Cover p.1 jump, Coach label, and 500px Mission/Clock layout', async ({
+    page,
+  }) => {
+    // 1. Start Screen: Coach checkbox label never claims "On" when unchecked
+    await page.goto('/?seed=77');
+    const coachLabel = page.locator('label.coach-checkbox');
+    await expect(coachLabel).toHaveText('Live Turn Coach');
+    await page.getByTestId('coach-toggle').uncheck();
+    await expect(coachLabel).toHaveText('Live Turn Coach');
+    await expect(coachLabel).not.toContainText('On');
+
+    // 2. How to Play opens p.14, Cover (p.1) jumps to p.1, Kid's Guide (p.14) returns to p.14
+    await openNavMenuIfMobile(page);
+    await page.getByTestId('nav-howto-btn').click();
+    await expect(page.getByTestId('booklet-modal')).toBeVisible();
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 14 of 16');
+    await page.getByTestId('booklet-cover-btn').click();
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 16');
+    await expect(page.getByTestId('booklet-kids-btn')).toContainText('p.14');
+    await page.getByTestId('booklet-kids-btn').click();
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 14 of 16');
+    await expect(page.getByTestId('booklet-page-label')).toContainText("Kid's first-game guide");
+    await page.getByTestId('modal-close-btn').click();
+
+    // 3. Narrow 500px viewport with 2 Cousin Aviel shields on the Clock
+    await page.setViewportSize({ width: 500, height: 844 });
+    await page.getByTestId('start-game-btn').click();
+    await expect(page.getByTestId('room-slot-0')).toBeVisible();
+
+    await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getState()!;
+      const shields = [...cur.clockShields];
+      const boxed = [...cur.boxedTools];
+      const ready = [...cur.readyTools];
+      const deck = [...cur.eventDeck];
+      const pullShield = () => {
+        const bi = boxed.findIndex((t) => t.kind === 'EARLY_PREP');
+        if (bi >= 0) return boxed.splice(bi, 1)[0];
+        const ri = ready.findIndex((t) => t.kind === 'EARLY_PREP');
+        if (ri >= 0) return ready.splice(ri, 1)[0];
+        const di = deck.findIndex((e) => e.category === 'TOOL' && e.card.kind === 'EARLY_PREP');
+        if (di >= 0) {
+          const ev = deck.splice(di, 1)[0];
+          return ev.category === 'TOOL' ? ev.card : null;
+        }
+        return null;
+      };
+      while (shields.length < 2) {
+        const sh = pullShield();
+        if (!sh) break;
+        shields.push(sh);
+      }
+      api.loadScenario({
+        ...cur,
+        clockShields: shields,
+        boxedTools: boxed,
+        readyTools: ready,
+        eventDeck: deck,
+      });
+    });
+
+    await expect(page.getByTestId('clock-shield-badge')).toBeVisible();
+
+    // Mission cards: 2 per row at 500px
+    const cards = page.locator('.living-mission-grid .living-phys-card');
+    await expect(cards).toHaveCount(4);
+    const boxes = await Promise.all([0, 1, 2, 3].map((i) => cards.nth(i).boundingBox()));
+    expect(boxes.every(Boolean)).toBe(true);
+    expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(6);
+    expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height * 0.5);
+
+    // Zoom button sits in the lower half, clear of the top zone label
+    const zoomBtn = cards.nth(0).locator('.living-card-zoom-btn');
+    const zoomBox = await zoomBtn.boundingBox();
+    expect(zoomBox).not.toBeNull();
+    expect(zoomBox!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height * 0.5);
+
+    // Clock row wraps with zero horizontal scrollbar, and page has zero horizontal overflow
+    const overflow = await page.evaluate(() => {
+      const row = document.querySelector('.clock-strip.living-zone .clock-cards-row') as HTMLElement;
+      return {
+        rowScrollW: row.scrollWidth,
+        rowClientW: row.clientWidth,
+        rowOverflowX: getComputedStyle(row).overflowX,
+        docScrollW: document.documentElement.scrollWidth,
+        docClientW: document.documentElement.clientWidth,
+      };
+    });
+    expect(overflow.rowOverflowX).toBe('visible');
+    expect(overflow.rowScrollW).toBeLessThanOrEqual(overflow.rowClientW + 1);
+    expect(overflow.docScrollW).toBeLessThanOrEqual(overflow.docClientW + 1);
   });
 });

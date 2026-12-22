@@ -104,10 +104,19 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
                 </button>
                 <button
                   type="button"
+                  data-testid="booklet-cover-btn"
                   className="btn btn-ghost btn-sm"
-                  onClick={() => setPageIdx(14)}
+                  onClick={() => setPageIdx(0)}
                 >
-                  Kid’s Guide (p.15)
+                  Cover (p.1)
+                </button>
+                <button
+                  type="button"
+                  data-testid="booklet-kids-btn"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setPageIdx(13)}
+                >
+                  Kid’s Guide (p.14)
                 </button>
                 <button
                   type="button"

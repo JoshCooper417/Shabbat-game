@@ -197,7 +197,7 @@ export function StartScreen({
                     checked={coachEnabled}
                     onChange={(e) => onToggleCoach(e.target.checked)}
                   />
-                  Live Turn Coach On
+                  Live Turn Coach
                 </label>
 
                 <div className="stepper-inline" aria-label="AI Coach Strength">

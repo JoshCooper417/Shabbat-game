@@ -319,10 +319,18 @@ describe('Preparing for Shabbat: Cooper Family Edition — D2* Rules Engine', ()
       },
     };
 
+    const giveEval = getActionEvaluation(state).legal.find((a) => a.id === `GIVE_${errand.id}_TO_MEKIMI`);
+    expect(giveEval?.detail).toContain('same room');
+    expect(giveEval?.detail).not.toContain('works in any room');
+
     const afterGive = applyAction(state, `GIVE_${errand.id}_TO_MEKIMI`);
     expect(afterGive.actionsRemaining).toBe(2); // 0 Actions!
     expect(afterGive.helpers.ABBA.carriedErrands).toHaveLength(0);
     expect(afterGive.helpers.MEKIMI.carriedErrands).toHaveLength(1);
+
+    const takeEval = getActionEvaluation(afterGive).legal.find((a) => a.id === `TAKE_${errand.id}_FROM_MEKIMI`);
+    expect(takeEval?.detail).toContain('same room');
+    expect(takeEval?.detail).not.toContain('works in any room');
 
     const afterTake = applyAction(afterGive, `TAKE_${errand.id}_FROM_MEKIMI`);
     expect(afterTake.actionsRemaining).toBe(2); // 0 Actions!
