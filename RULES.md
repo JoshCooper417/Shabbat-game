@@ -150,6 +150,8 @@ Suppose it is a Standard game with 4 Clock cards still face-down (so each player
 
 One player becomes a playful Friday troublemaker trying to bury the house in balagan before Shabbat begins. The other 1 to 3 players team up as the remaining three Cooper Helpers (**Team Shabbat**).
 
+> **Important note — printed card text:** Because the physical cards were printed for 4-Helper Cooperative mode, the Gremlin rules below override a few Co-op lines on the cards: ignore printed auto-scan on Slow-Downs (except Double Trouble's 2nd Zone), put spent reusable Tools in the **Tool Discard Pile** (not Event Discard), skip the drawn Gremlin's Helper power, and flip the Clock after the Gremlin's 3rd card (ignore the "Mekimi/Abba" turn-order line on *Friday Afternoon* Clock cards).
+
 ### Setup changes from Cooperative mode
 
 1. **Pick the Gremlin randomly:** Shuffle the 4 Helper Power Cards face-down and draw 1 at random. That Helper is the **Gremlin** for this game. Set the Gremlin's 3D figure in the Center room to start; during the game, the figure simply marks whichever room the Gremlin just messed up (it never blocks teammates from walking or working there). The other 3 Helpers are **Team Shabbat** and start in their printed corner rooms. The Gremlin grants no Team superpower this game.

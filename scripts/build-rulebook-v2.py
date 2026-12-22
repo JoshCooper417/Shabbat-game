@@ -642,17 +642,20 @@ def build_html(cover_uri: str) -> str:
     <h1>Bonus: The Friday Balagan Gremlin</h1>
     <p class="muted">1-versus-3 mode. One player causes Friday balagan; 1 to 3 players team up as the other three Helpers (Team Shabbat).</p>
     <h2>Setup changes</h2>
-    <ol class="steps">
-      <li><strong>Pick the Gremlin randomly:</strong> Shuffle the 4 Helper Power Cards face-down and draw 1 at random. Set that Helper's 3D figure in the Center room to start; during play, the figure simply marks whichever room the Gremlin just hit (it never blocks teammates). The other 3 Helpers are Team Shabbat in their printed corners. The Gremlin grants no Team superpower.</li>
-      <li><strong>Build the 3×3 house:</strong> Same 9-room shuffle with all four Zones present, and 2 starting Cluttered rooms (Top-Center and Bottom-Center).</li>
-      <li><strong>Separate Tools and Slow-Downs (no Event Deck):</strong>
-        <ul style="margin-top:1.5pt; margin-bottom:1.5pt;">
+    <ol class="steps" style="margin-bottom:1.5pt;">
+      <li style="margin-bottom:1pt;"><strong>Pick the Gremlin randomly:</strong> Shuffle the 4 Helper Power Cards face-down and draw 1 at random. Set that Helper's 3D figure in the Center room; during play it simply marks whichever room the Gremlin just hit (never blocks teammates). The other 3 Helpers are Team Shabbat in their printed corners. The Gremlin grants no Team superpower.</li>
+      <li style="margin-bottom:1pt;"><strong>Build the 3×3 house:</strong> Same 9-room shuffle with all four Zones present, and 2 starting Cluttered rooms (Top-Center and Bottom-Center).</li>
+      <li style="margin-bottom:1pt;"><strong>Separate Tools and Slow-Downs (no Event Deck):</strong>
+        <ul style="margin-top:1pt; margin-bottom:1pt;">
           <li><strong>Tools (10 cards):</strong> Shuffle face-down. Place 2 face-up in the Family Toolbox and stack 8 face-down as the <strong>Tool Deck</strong>. Leave space for a Tool Discard Pile.</li>
           <li><strong>Slow-Downs (18 cards):</strong> Shuffle all 18 Slow-Downs (including Double Trouble and <em>Time Flies</em>) into a <strong>Gremlin Deck</strong>. The Gremlin draws <strong>3 cards</strong> into a private hand hidden from Team Shabbat. Leave space for a Gremlin Discard Pile.</li>
         </ul>
       </li>
-      <li><strong>Missions and Clock:</strong> Deal <strong>10 Missions</strong> (4 face-up, 6 face-down, 8 boxed). Build a <strong>6-card Clock</strong> (5 Friday Afternoon + Shabbat Begins!; 4 boxed).</li>
+      <li style="margin-bottom:1pt;"><strong>Missions and Clock:</strong> Deal <strong>10 Missions</strong> (4 face-up, 6 face-down, 8 boxed). Build a <strong>6-card Clock</strong> (5 Friday Afternoon + Shabbat Begins!; 4 boxed).</li>
     </ol>
+    <div class="rule-box" style="margin:2pt 0 0 0; padding:2.2pt 0;">
+      <p style="font-size:4.9pt; line-height:1.15;"><strong>Important note (printed card text):</strong> Because the cards were printed for 4-Helper Co-op, pages 12–13 override four Co-op card lines in Gremlin mode: ignore printed auto-scan on Slow-Downs (except Double Trouble's 2nd Zone), put spent reusable Tools in <strong>Tool Discard</strong> (not Event Discard), skip the Gremlin's Helper power, and ignore "Mekimi/Abba" on Clock cards.</p>
+    </div>
   </div>
   <div class="footer"><span>Preparing for Shabbat</span><span>12</span></div>
 </section>
