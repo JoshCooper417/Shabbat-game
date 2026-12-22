@@ -649,10 +649,10 @@ def build_html(cover_uri: str) -> str:
 <section class="page tight">
   <div class="page-body">
     <h1>Bonus: The Friday Balagan Gremlin</h1>
-    <p class="muted">1-versus-3 mode (3-Card / 5-Blocked / 6-Clock Edition). One player causes Friday balagan; 1 to 3 players team up as the other three Helpers (Team Shabbat).</p>
+    <p class="muted">1-versus-3 mode. One player causes Friday balagan; 1 to 3 players team up as the other three Helpers (Team Shabbat).</p>
     <h2>Setup changes</h2>
     <ol class="steps">
-      <li><strong>Pick the Gremlin randomly:</strong> Shuffle the 4 Helper Power Cards face-down and draw 1 at random. That Helper is the Gremlin for this game (never single out one character permanently). Set the Gremlin's 3D figure in the <strong>Center</strong> room. The other 3 Helpers are Team Shabbat in their printed corners. The Gremlin grants no Team superpower this game.</li>
+      <li><strong>Pick the Gremlin randomly:</strong> Shuffle the 4 Helper Power Cards face-down and draw 1 at random. Set that Helper's 3D figure in the Center room to start; during play, the figure simply marks whichever room the Gremlin just hit (it never blocks teammates). The other 3 Helpers are Team Shabbat in their printed corners. The Gremlin grants no Team superpower.</li>
       <li><strong>Build the 3×3 house:</strong> Same 9-room shuffle with all four Zones present, and 2 starting Cluttered rooms (Top-Center and Bottom-Center).</li>
       <li><strong>Separate Tools and Slow-Downs (no Event Deck):</strong>
         <ul style="margin-top:1.5pt; margin-bottom:1.5pt;">
@@ -671,27 +671,27 @@ def build_html(cover_uri: str) -> str:
   <div class="page-body">
     <h1>Gremlin rules and skill dial</h1>
     <h2>1. Team Shabbat turns</h2>
-    <p>All 3 Team Helpers take normal printed turns clockwise (skip the Gremlin; 4 printed actions only; no Event flips). Completing a <strong>Team Chore</strong> flips 1 Tool Deck card face-up into the Toolbox (max 3; reshuffle Tool Discard if empty; Errands do not refill). <em>Snack Summons</em> pulls Team only. <em>Cousin Aviel</em> keeps its printed one-time shield rule.</p>
-    <h2>2. Gremlin turn (3 cards, 1 per Team Helper)</h2>
-    <p>Play 3 Slow-Downs one at a time, refilling immediately to 3 cards after each play (reshuffle Discard if empty). Jump your Gremlin into any room matching a printed Zone on the card:</p>
+    <p>All 3 Team Helpers take normal turns clockwise (skip the Gremlin; do not flip Event cards). Completing a <strong>Team Chore</strong> flips 1 Tool Deck card face-up into the Toolbox (max 3; reshuffle Tool Discard if empty; Errands do not refill). <em>Snack Summons</em> pulls Team Helpers only. <em>Cousin Aviel</em> keeps its printed one-time shield rule.</p>
+    <h2>2. Gremlin turn (3 Slow-Down cards in a row)</h2>
+    <p>Play 3 cards in a row, drawing 1 replacement after each play to keep 3 cards (reshuffle Discard if empty). Move the Gremlin figure to any non-Blocked room in a matching Zone to mark the hit (if all are Blocked, nothing happens):</p>
     <ul>
-      <li><strong>Single-Zone:</strong> Hit that room (Clear to Cluttered, Cluttered to Blocked; Abba's Clutter Guard cancels). If already Blocked, auto-scan that Zone L-to-R, T-to-B. Discard.</li>
-      <li><strong>Double Trouble:</strong> Hit a room in either Zone (or auto-scan if Blocked), then auto-scan the other Zone. Abba guards both. Discard.</li>
-      <li><strong>Time Flies:</strong> Land on any Kitchen, do 1 Clock Flip right away (Aviel shields), hit that Kitchen (or auto-scan), then box <em>Time Flies</em>.</li>
+      <li><strong>Single-Zone:</strong> Hit your chosen non-Blocked room (Clear to Cluttered, Cluttered to Blocked; Abba's Clutter Guard cancels). Discard.</li>
+      <li><strong>Double Trouble:</strong> Hit a chosen non-Blocked room in either Zone, then auto-scan the other Zone L-to-R, T-to-B. Abba guards both. Discard.</li>
+      <li><strong>Time Flies:</strong> Do 1 Clock Flip right away (Aviel shields), hit any non-Blocked Kitchen room, then box <em>Time Flies</em>.</li>
     </ul>
     <h2>3. End of round and winning</h2>
-    <p>After the Gremlin's 3rd card, do 1 Clock Flip, then count Red Blocked rooms: <strong>5 or more Blocked</strong> wins for the Gremlin (Total Balagan). Team wins immediately upon finishing the last Mission (even if 5 rooms are Blocked).</p>
-    <table>
+    <p>After the 3rd card, do 1 Clock Flip. <strong>Team wins</strong> on the last Mission. <strong>Gremlin wins immediately</strong> if <em>Shabbat Begins!</em> flips or <strong>5 rooms are Red Blocked</strong> (Total Balagan).</p>
+    <table style="margin:1.5pt 0 2pt 0;">
       <thead>
-        <tr><th>Matchup</th><th>Missions</th><th>Bot / AI Team*</th></tr>
+        <tr><th>Matchup</th><th>Missions</th><th>Clock</th></tr>
       </thead>
       <tbody>
-        <tr><td>Adult Gremlin vs. Kids</td><td>8</td><td>82% / 83.5%</td></tr>
-        <tr><td><strong>Evenly Matched (Default)</strong></td><td><strong>10</strong></td><td><strong>47% / 56%</strong></td></tr>
-        <tr><td>Kid Gremlin vs. Adults</td><td>11</td><td>26% / 39%</td></tr>
+        <tr><td>Adult Gremlin vs. Kids</td><td>8</td><td>6</td></tr>
+        <tr><td><strong>Evenly Matched (Default)</strong></td><td><strong>10</strong></td><td><strong>6</strong></td></tr>
+        <tr><td>Kid Gremlin vs. Adults</td><td>11</td><td>6</td></tr>
       </tbody>
     </table>
-    <p class="muted" style="font-size:5.1pt; line-height:1.18;">*Simulator benchmarks (6 Clocks; drop to 9 Missions if Gremlin wins early). Hydrogen playtest: 2 Team / 5 Gremlin at 10 Missions.</p>
+    <p class="muted" style="font-size:5.1pt; line-height:1.18;">Starting counts estimated from computer simulations, not human playtests. Drop to 9 Missions if Gremlin wins early, or 6–7 for an adult Gremlin vs. younger kids.</p>
   </div>
   <div class="footer"><span>Preparing for Shabbat</span><span>13</span></div>
 </section>
@@ -791,7 +791,7 @@ def build_html(cover_uri: str) -> str:
     </ul>
     <div class="rule-box" style="margin:1.5pt 0; padding:2.5pt 0;">
       <p style="font-size:5.3pt; line-height:1.2;"><strong>Cooperative modes:</strong> Beginner 10 Missions / 7 Clocks (box Time Flies). Standard 15 / 6. Hard 17 / 6.<br>
-      <strong>Gremlin 1v3:</strong> Random Gremlin in Center; 3 Team turns (no Events; Team Chores refill Tools up to 3); Gremlin plays 3 Slow-Downs (refill to 3 each); End of Round Clock Flip + 5+ Blocked = Gremlin win. Default 10 Missions / 6 Clocks (dial 8 or 11).</p>
+      <strong>Gremlin 1v3:</strong> Random Gremlin; 3 Team turns (no Events; Team Chores refill Tools up to 3); Gremlin plays 3 Slow-Downs in a row (draw 1 after each to keep 3); Clock Flip after 3rd card. 5 Blocked = instant Gremlin win. Default 10 Missions / 6 Clocks (dial 8 or 11).</p>
     </div>
   </div>
   <div class="footer"><span>Preparing for Shabbat: Cooper Family Edition</span><span>16</span></div>
