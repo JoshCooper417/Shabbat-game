@@ -7,13 +7,15 @@
 
 namespace shabbat {
 
-constexpr int SLOT_FEAT_DIM = 32;  // Multiple of 16 for AVX-512
-constexpr int GLOB_FEAT_DIM = 112;  // Multiple of 16 for AVX-512
+constexpr int SLOT_FEAT_DIM = 32;   // Multiple of 16 for AVX-512
+constexpr int GLOB_FEAT_DIM = 144;  // 112 base + 32 exact Bayesian card-counting & relay/tempo features
 
 // Strictly observable spatial-equivariant feature tensor (zero hidden fields!)
 struct alignas(64) ObsFeatures {
     alignas(64) float slot_x[9][SLOT_FEAT_DIM];
     alignas(64) float glob_x[GLOB_FEAT_DIM];
+    uint8_t room_zones[9]{};
+    uint8_t active_slot = 0;
 };
 
 // Extract strictly observable features from ObservableState + TurnCanonState + legal_mask.

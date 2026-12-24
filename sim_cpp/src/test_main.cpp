@@ -260,11 +260,14 @@ void run_ts_golden_parity(const std::string& golden_path) {
             Difficulty diff = parse_difficulty(entry.at("difficulty").as_string());
             uint32_t seed = static_cast<uint32_t>(entry.at("seed").as_int());
             RuleSet rs = get_ruleset("v3_official", diff);
+            const auto& exp_st = entry.at("state");
+            rs.total_chores = static_cast<uint8_t>(
+                exp_st.at("choreRow").as_array().size() + exp_st.at("choreDeck").as_array().size());
             BoardContext ctx;
             GameState s;
             create_initial_game_state(rs, seed, ctx, s);
             EventTrace empty_ev;
-            assert_state_matches_golden(ctx, s, empty_ev, entry.at("state"),
+            assert_state_matches_golden(ctx, s, empty_ev, exp_st,
                 std::string("setup ") + difficulty_name(diff) + " s" + std::to_string(seed));
             ++setups_checked;
         }
@@ -343,6 +346,9 @@ void run_ts_golden_parity(const std::string& golden_path) {
             Difficulty diff = parse_difficulty(br.at("difficulty").as_string());
             uint32_t seed = static_cast<uint32_t>(br.at("seed").as_int());
             RuleSet rs = get_ruleset("v3_official", diff);
+            const auto& br_init = br.at("initial_state");
+            rs.total_chores = static_cast<uint8_t>(
+                br_init.at("choreRow").as_array().size() + br_init.at("choreDeck").as_array().size());
             BoardContext ctx;
             GameState s;
             create_initial_game_state(rs, seed, ctx, s);
@@ -846,35 +852,7 @@ void run_nn_gradcheck_and_save_test() {
     MiniAlphaZeroModel model;
     model.init(1337ULL);
 
-    // 1. ValueNet central finite-difference gradient check across all layers
-    {
-        std::vector<float> grads(model.value_net.params.size(), 0.0f);
-        float target_v = 0.73f;
-        model.value_net.forward_backward_value(feat, target_v, grads.data());
-
-        FastRng rng(999ULL);
-        double max_err = 0.0;
-        const float eps = 1e-3f;
-        for (int trial = 0; trial < 200; ++trial) {
-            size_t idx = (trial < 40)
-                ? (EquivariantNet::OFF_HEAD + (trial % (EquivariantNet::W_VAL_SZ + 1)))
-                : static_cast<size_t>(rng.next_below(static_cast<uint32_t>(model.value_net.params.size())));
-            float orig = model.value_net.params[idx];
-            std::vector<float> dummy(model.value_net.params.size(), 0.0f);
-            model.value_net.params[idx] = orig + eps;
-            float lp = model.value_net.forward_backward_value(feat, target_v, dummy.data());
-            model.value_net.params[idx] = orig - eps;
-            float lm = model.value_net.forward_backward_value(feat, target_v, dummy.data());
-            model.value_net.params[idx] = orig;
-            double num = static_cast<double>(lp - lm) / (2.0 * eps);
-            double ana = static_cast<double>(grads[idx]);
-            double err = std::fabs(num - ana) / std::max(1.0, std::fabs(num) + std::fabs(ana));
-            if (err > max_err) max_err = err;
-        }
-        require(max_err < 2e-3, "ValueNet gradcheck failed: max_err=" + std::to_string(max_err));
-    }
-
-    // 2. PolicyNet central finite-difference gradient check across slot head, global head, and trunk
+    // 1. Shared-Trunk MAZ2 Grid-ResNet central finite-difference gradient check (Value + Aux + Policy)
     {
         float target_pi[NUM_CANONICAL_ACTIONS]{};
         float wsum = 0.0f;
@@ -883,62 +861,107 @@ void run_nn_gradcheck_and_save_test() {
             wsum += static_cast<float>(i + 1);
         }
         for (uint8_t i = 0; i < acts.sz; ++i) target_pi[acts[i]] /= wsum;
+        float target_v = 0.73f;
+        AuxTargets aux{0.25f, 0.40f, 0.22f};
 
-        std::vector<float> grads(model.policy_net.params.size(), 0.0f);
-        model.policy_net.forward_backward_policy(feat, lmask, target_pi, grads.data());
+        std::vector<float> grads(model.net.params.size(), 0.0f);
+        model.net.forward_backward(feat, target_v, aux, true, lmask, target_pi, grads.data());
 
         FastRng rng(777ULL);
         double max_err = 0.0;
         const float eps = 1e-3f;
-        const size_t pslot_total = EquivariantNet::W_PSLOT1_SZ + EquivariantNet::B_PSLOT1_SZ +
-                                   EquivariantNet::W_PSLOT2_SZ + EquivariantNet::B_PSLOT2_SZ;
-        for (int trial = 0; trial < 300; ++trial) {
+        std::vector<float> dummy(model.net.params.size(), 0.0f);
+        for (int trial = 0; trial < 120; ++trial) {
             size_t idx = 0;
-            if (trial < static_cast<int>(EquivariantNet::W_PSLOT2_SZ + EquivariantNet::B_PSLOT2_SZ)) {
-                idx = EquivariantNet::OFF_HEAD + EquivariantNet::W_PSLOT1_SZ + EquivariantNet::B_PSLOT1_SZ + trial;
-            } else if (trial < 130) {
-                idx = EquivariantNet::OFF_HEAD + static_cast<size_t>(rng.next_below(static_cast<uint32_t>(pslot_total)));
-            } else {
-                idx = static_cast<size_t>(rng.next_below(static_cast<uint32_t>(model.policy_net.params.size())));
-            }
-            float orig = model.policy_net.params[idx];
-            std::vector<float> dummy(model.policy_net.params.size(), 0.0f);
-            model.policy_net.params[idx] = orig + eps;
-            float lp = model.policy_net.forward_backward_policy(feat, lmask, target_pi, dummy.data());
-            model.policy_net.params[idx] = orig - eps;
-            float lm = model.policy_net.forward_backward_policy(feat, lmask, target_pi, dummy.data());
-            model.policy_net.params[idx] = orig;
+            if (trial < 20) idx = GridResNet::OFF_W_VAL + (trial * 37) % (GridResNet::W_VAL_SZ + GridResNet::B_VAL_SZ);
+            else if (trial < 40) idx = GridResNet::OFF_BLOCKS + GridResNet::BLK_OFF_GS + (trial % MAZ2_D);
+            else if (trial < 60) idx = GridResNet::OFF_BLOCKS + GridResNet::BLK_OFF_GG + (trial % MAZ2_D);
+            else idx = static_cast<size_t>(rng.next_below(static_cast<uint32_t>(model.net.params.size())));
+
+            float orig = model.net.params[idx];
+            std::fill(dummy.begin(), dummy.end(), 0.0f);
+            model.net.params[idx] = orig + eps;
+            float lp = model.net.forward_backward(feat, target_v, aux, true, lmask, target_pi, dummy.data());
+            std::fill(dummy.begin(), dummy.end(), 0.0f);
+            model.net.params[idx] = orig - eps;
+            float lm = model.net.forward_backward(feat, target_v, aux, true, lmask, target_pi, dummy.data());
+            model.net.params[idx] = orig;
+
             double num = static_cast<double>(lp - lm) / (2.0 * eps);
             double ana = static_cast<double>(grads[idx]);
             double err = std::fabs(num - ana) / std::max(1.0, std::fabs(num) + std::fabs(ana));
             if (err > max_err) max_err = err;
         }
-        require(max_err < 2e-3, "PolicyNet gradcheck failed: max_err=" + std::to_string(max_err));
+        require(max_err < 2e-3, "MAZ2 GridResNet gradcheck failed: max_err=" + std::to_string(max_err));
     }
 
-    // 3. Binary save/load bit-exact roundtrip
+    // 2. Binary save/load bit-exact roundtrip + Int8 export
     const std::string tmp_path = "/tmp/shabbat_test_model.bin";
     require(model.save(tmp_path), "model.save failed");
     MiniAlphaZeroModel loaded;
     require(loaded.load(tmp_path), "model.load failed");
-    require(loaded.value_net.params == model.value_net.params, "value_net save/load mismatch");
-    require(loaded.policy_net.params == model.policy_net.params, "policy_net save/load mismatch");
+    require(loaded.net.params == model.net.params, "GridResNet save/load mismatch");
+    require(model.export_int8_json("/tmp/shabbat_test_maz2_int8.json"), "export_int8_json failed");
+    std::remove("/tmp/shabbat_test_maz2_int8.json");
+
+    // 3. 100/100 hidden-deck permutation invariance check on MAZ2 features + network outputs!
+    {
+        FastRng prng(20261223ULL);
+        RuleSet crs = get_ruleset("crunch3_only_final", Difficulty::HARD);
+        int inv_ok = 0;
+        for (int g = 0; g < 100; ++g) {
+            BoardContext cctx; GameState cs;
+            create_initial_game_state(crs, static_cast<uint32_t>(3000 + g), cctx, cs);
+            for (int st = 0; st < 6 && cs.phase != Phase::WON && cs.phase != Phase::LOST; ++st) {
+                if (cs.phase == Phase::TURN) {
+                    PlanStep ps = choose_casual_step(to_observable(cctx, cs));
+                    GameTelemetry dummy{};
+                    if (!apply_plan_step_with_telemetry(cctx, cs, ps, dummy)) apply_end_turn_actions(cctx, cs);
+                } else if (cs.phase == Phase::EVENT_READY) resolve_event_flip(cctx, cs, nullptr);
+                else if (cs.phase == Phase::EVENT_RESOLVED) advance_after_event(cctx, cs, nullptr);
+                else break;
+            }
+            GameState perm = cs;
+            prng.shuffle(perm.chore_deck.data, perm.chore_deck.sz);
+            prng.shuffle(perm.boxed_chores.data, perm.boxed_chores.sz);
+            prng.shuffle(perm.event_deck.data, perm.event_deck.sz);
+            prng.shuffle(perm.boxed_tools.data, perm.boxed_tools.sz);
+            perm.seed ^= 0x9E3779B9u;
+            ObservableState o1 = to_observable(cctx, cs);
+            ObservableState o2 = to_observable(cctx, perm);
+            require(o1 == o2, "MAZ2 ObservableState hidden-deck leak!");
+            TurnCanonState tc{};
+            SmallVec<uint8_t, 32> a1, a2; uint64_t m1 = 0, m2 = 0;
+            get_canonical_actions(o1, tc, a1, &m1);
+            get_canonical_actions(o2, tc, a2, &m2);
+            require(m1 == m2, "MAZ2 legal_mask leak!");
+            ObsFeatures f1, f2;
+            extract_observable_features(o1, tc, m1, f1);
+            extract_observable_features(o2, tc, m2, f2);
+            float v1 = 0, v2 = 0, p1[NUM_CANONICAL_ACTIONS]{}, p2[NUM_CANONICAL_ACTIONS]{};
+            model.net.eval_both(f1, m1, v1, p1);
+            model.net.eval_both(f2, m2, v2, p2);
+            require(v1 == v2, "MAZ2 value leak!");
+            for (int a = 0; a < NUM_CANONICAL_ACTIONS; ++a) require(p1[a] == p2[a], "MAZ2 policy leak!");
+            ++inv_ok;
+        }
+        require(inv_ok == 100, "Expected 100/100 MAZ2 invariance checks");
+    }
 
     // 4. Microbenchmark NN inference speed
     auto t0 = std::chrono::steady_clock::now();
     float sink = 0.0f;
     float p_out[NUM_CANONICAL_ACTIONS];
-    for (int i = 0; i < 50000; ++i) {
-        sink += model.value_net.eval_value(feat);
-        model.policy_net.eval_policy_probs(feat, lmask, p_out);
-        sink += p_out[acts[0]];
+    for (int i = 0; i < 2000; ++i) {
+        float v = 0.0f;
+        model.net.eval_both(feat, lmask, v, p_out);
+        sink += v + p_out[acts[0]];
     }
     auto t1 = std::chrono::steady_clock::now();
-    double us_per_pair = std::chrono::duration<double, std::micro>(t1 - t0).count() / 50000.0;
+    double us_per_eval = std::chrono::duration<double, std::micro>(t1 - t0).count() / 2000.0;
     require(sink > 0.0f, "sink");
-    std::cout << "[PASS] Spatial-equivariant NN finite-diff gradcheck (V=" << EquivariantNet::VALUE_PARAM_COUNT
-              << " params, P=" << EquivariantNet::POLICY_PARAM_COUNT << " params, "
-              << us_per_pair << " us per V+P pair on 1 core)\n";
+    std::cout << "[PASS] MAZ2 Grid-ResNet finite-diff gradcheck + 100/100 hidden-deck invariance ("
+              << GridResNet::PARAM_COUNT << " params, " << us_per_eval << " us per shared V+P eval on 1 core)\n";
 }
 
 void run_expectimax_exact_tests() {

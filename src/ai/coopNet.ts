@@ -8,34 +8,90 @@ import { EventCard, GameState, HelperId, ToolCardDef, ZoneId } from '../engine/t
 
 export interface CoopWeightsJson {
   format: string;
-  value: number[];
-  policy: number[];
+  dims?: {
+    slot_feat: number;
+    glob_feat: number;
+    d: number;
+    blocks: number;
+    trunk_hid: number;
+    slot_head_hid: number;
+    val_out: number;
+    glob_acts: number;
+    total_params: number;
+  };
+  scales: number[];
+  biases: number[];
+  q_b64: string;
 }
 
 export interface CoopWeights {
-  value: Float32Array;
-  policy: Float32Array;
+  params: Float32Array;
 }
 
 export const MAZ_SLOT_FEAT = 32;
-export const MAZ_GLOB_FEAT = 112;
-export const MAZ_SLOT_HID = 24;
-export const MAZ_POOL_DIM = 48;
-export const MAZ_TRUNK_IN = 160;
-export const MAZ_HID1 = 64;
-export const MAZ_HID2 = 32;
-export const MAZ_SLOT_HEAD_IN = 56;
-export const MAZ_SLOT_HEAD_HID = 16;
+export const MAZ_GLOB_FEAT = 144;
+export const MAZ2_D = 96;
+export const MAZ2_BLOCKS = 4;
+export const MAZ2_TRUNK_IN = MAZ2_D * 4; // 384
+export const MAZ2_TRUNK_HID = 192;
+export const MAZ2_VAL_OUT = 4;
+export const MAZ2_SLOT_HEAD_IN = MAZ2_D + MAZ2_TRUNK_HID; // 288
+export const MAZ2_SLOT_HEAD_HID = 64;
 export const MAZ_NUM_ACTIONS = 64;
 export const MAZ_GLOB_ACTIONS = 46;
+const MAZ2_RMS_EPS = 1e-5;
 
+// Block layout (74,208 params/block)
+const BLK_W1_SZ = MAZ2_D * (3 * MAZ2_D);
+const BLK_WG_SZ = MAZ2_D * MAZ2_D;
+const BLK_B1_SZ = MAZ2_D;
+const BLK_W2_SZ = MAZ2_D * MAZ2_D;
+const BLK_B2_SZ = MAZ2_D;
+const BLK_GS_SZ = MAZ2_D;
+const BLK_WGU_SZ = MAZ2_D * (3 * MAZ2_D);
+const BLK_BGU_SZ = MAZ2_D;
+const BLK_GG_SZ = MAZ2_D;
+
+const BLK_OFF_W1 = 0;
+const BLK_OFF_WG = BLK_OFF_W1 + BLK_W1_SZ;
+const BLK_OFF_B1 = BLK_OFF_WG + BLK_WG_SZ;
+const BLK_OFF_W2 = BLK_OFF_B1 + BLK_B1_SZ;
+const BLK_OFF_B2 = BLK_OFF_W2 + BLK_W2_SZ;
+const BLK_OFF_GS = BLK_OFF_B2 + BLK_B2_SZ;
+const BLK_OFF_WGU = BLK_OFF_GS + BLK_GS_SZ;
+const BLK_OFF_BGU = BLK_OFF_WGU + BLK_WGU_SZ;
+const BLK_OFF_GG = BLK_OFF_BGU + BLK_BGU_SZ;
+const BLOCK_SZ = BLK_OFF_GG + BLK_GG_SZ;
+
+// Global offsets (416,116 total params)
 const OFF_W_SLOT = 0;
-const OFF_B_SLOT = 768;
-const OFF_W_FC1 = 792;
-const OFF_B_FC1 = 11032;
-const OFF_W_FC2 = 11096;
-const OFF_B_FC2 = 13144;
-const OFF_HEAD = 13176;
+const OFF_B_SLOT = OFF_W_SLOT + MAZ2_D * MAZ_SLOT_FEAT;
+const OFF_W_GLOB = OFF_B_SLOT + MAZ2_D;
+const OFF_B_GLOB = OFF_W_GLOB + MAZ2_D * MAZ_GLOB_FEAT;
+const OFF_BLOCKS = OFF_B_GLOB + MAZ2_D;
+const OFF_W_TRUNK = OFF_BLOCKS + MAZ2_BLOCKS * BLOCK_SZ;
+const OFF_B_TRUNK = OFF_W_TRUNK + MAZ2_TRUNK_HID * MAZ2_TRUNK_IN;
+const OFF_W_VAL = OFF_B_TRUNK + MAZ2_TRUNK_HID;
+const OFF_B_VAL = OFF_W_VAL + MAZ2_VAL_OUT * MAZ2_TRUNK_HID;
+const OFF_W_PS1 = OFF_B_VAL + MAZ2_VAL_OUT;
+const OFF_B_PS1 = OFF_W_PS1 + MAZ2_SLOT_HEAD_HID * MAZ2_SLOT_HEAD_IN;
+const OFF_W_PS2 = OFF_B_PS1 + MAZ2_SLOT_HEAD_HID;
+const OFF_B_PS2 = OFF_W_PS2 + 2 * MAZ2_SLOT_HEAD_HID;
+const OFF_W_PG = OFF_B_PS2 + 2;
+const OFF_B_PG = OFF_W_PG + MAZ_GLOB_ACTIONS * MAZ2_TRUNK_HID;
+export const MAZ2_PARAM_COUNT = OFF_B_PG + MAZ_GLOB_ACTIONS;
+
+const ORTHO_NEIGHBORS: readonly (readonly number[])[] = [
+  [1, 3],
+  [0, 2, 4],
+  [1, 5],
+  [0, 4, 6],
+  [1, 3, 5, 7],
+  [2, 4, 8],
+  [3, 7],
+  [4, 6, 8],
+  [5, 7],
+];
 
 const ZONE_TO_IDX: Record<ZoneId, number> = {
   KITCHEN: 0,
@@ -70,14 +126,61 @@ const ORTHO_MASK = [
   (1 << 5) | (1 << 7),
 ];
 
-export function parseCoopWeights(json: CoopWeightsJson): CoopWeights {
-  if (json.format !== 'MAZ1') {
-    throw new Error(`Expected MAZ1 weights, got ${json.format}`);
+function decodeBase64ToUint8(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function maz2WeightMatrices(): Array<{ off: number; rows: number; cols: number }> {
+  const m: Array<{ off: number; rows: number; cols: number }> = [
+    { off: OFF_W_SLOT, rows: MAZ2_D, cols: MAZ_SLOT_FEAT },
+    { off: OFF_W_GLOB, rows: MAZ2_D, cols: MAZ_GLOB_FEAT },
+  ];
+  for (let b = 0; b < MAZ2_BLOCKS; b++) {
+    const bo = OFF_BLOCKS + b * BLOCK_SZ;
+    m.push({ off: bo + BLK_OFF_W1, rows: MAZ2_D, cols: 3 * MAZ2_D });
+    m.push({ off: bo + BLK_OFF_WG, rows: MAZ2_D, cols: MAZ2_D });
+    m.push({ off: bo + BLK_OFF_W2, rows: MAZ2_D, cols: MAZ2_D });
+    m.push({ off: bo + BLK_OFF_WGU, rows: MAZ2_D, cols: 3 * MAZ2_D });
   }
-  return {
-    value: Float32Array.from(json.value),
-    policy: Float32Array.from(json.policy),
-  };
+  m.push({ off: OFF_W_TRUNK, rows: MAZ2_TRUNK_HID, cols: MAZ2_TRUNK_IN });
+  m.push({ off: OFF_W_VAL, rows: MAZ2_VAL_OUT, cols: MAZ2_TRUNK_HID });
+  m.push({ off: OFF_W_PS1, rows: MAZ2_SLOT_HEAD_HID, cols: MAZ2_SLOT_HEAD_IN });
+  m.push({ off: OFF_W_PS2, rows: 2, cols: MAZ2_SLOT_HEAD_HID });
+  m.push({ off: OFF_W_PG, rows: MAZ_GLOB_ACTIONS, cols: MAZ2_TRUNK_HID });
+  return m;
+}
+
+export function parseCoopWeights(json: CoopWeightsJson): CoopWeights {
+  if (json.format !== 'MAZ2_INT8') {
+    throw new Error(`Expected MAZ2_INT8 weights, got ${json.format}`);
+  }
+  const params = new Float32Array(MAZ2_PARAM_COUNT);
+  const isMat = new Uint8Array(MAZ2_PARAM_COUNT);
+  const qbytes = decodeBase64ToUint8(json.q_b64);
+  const mats = maz2WeightMatrices();
+
+  let si = 0;
+  let qi = 0;
+  for (const m of mats) {
+    for (let r = 0; r < m.rows; r++) {
+      const sc = json.scales[si++];
+      const rowOff = m.off + r * m.cols;
+      for (let c = 0; c < m.cols; c++) {
+        const b = qbytes[qi++];
+        const q = b >= 128 ? b - 256 : b;
+        params[rowOff + c] = q * sc;
+        isMat[rowOff + c] = 1;
+      }
+    }
+  }
+  let bi = 0;
+  for (let i = 0; i < MAZ2_PARAM_COUNT; i++) {
+    if (!isMat[i]) params[i] = json.biases[bi++];
+  }
+  return { params };
 }
 
 function manhattan(a: number, b: number): number {
@@ -120,7 +223,14 @@ export interface CoopObservable {
   knownToolsInDeck: [number, number, number];
   remainingSlowdownCounts: number[]; // length 7 (EVT 3..9)
   crunchThreshold: number; // 3 for Friday Crunch Only
+  seenMissionMask: number; // bitmask of CHORE_DECK indices seen in choreRow/doneChores/carriedErrands
+  totalChores: number;
+  clockLength: number;
 }
+
+const CHORE_ID_TO_IDX: Record<string, number> = Object.fromEntries(
+  CHORE_DECK.map((c, idx) => [c.id, idx]),
+);
 
 function eventCardToType(ev: EventCard): number {
   if (ev.category === 'TOOL') return TOOL_KIND_TO_IDX[ev.card.kind];
@@ -161,16 +271,9 @@ export function extractCoopObservable(state: GameState): CoopObservable {
   );
   const remSlowSum = remainingSlowdownCounts.reduce((a, b) => a + b, 0);
   const toolsRemainingInDeck = Math.max(0, state.eventDeck.length - remSlowSum);
-  // Before any reshuffle, all tools in deck are unknown from the unseen pool.
-  // After a reshuffle, we know exact tool types from everRevealedToolIds vs ready/discard/shields/boxed,
-  // or conservatively treat toolsRemainingInDeck as unknown when reshuffleCount === 0.
   const reshuffleCount = state.reshuffleCount ?? 0;
   const knownToolsInDeck: [number, number, number] = [0, 0, 0];
-  let unknownToolCountInDeck = toolsRemainingInDeck;
-  if (reshuffleCount > 0) {
-    // Every tool that was ever in the event deck is now in everRevealedToolIds or still unknown
-    unknownToolCountInDeck = toolsRemainingInDeck;
-  }
+  const unknownToolCountInDeck = toolsRemainingInDeck;
 
   const icSelectedSlot0 =
     state.phase === 'SUBSTEP' &&
@@ -178,6 +281,27 @@ export function extractCoopObservable(state: GameState): CoopObservable {
     state.pendingSubstep.selectedSlots.length > 0
       ? state.pendingSubstep.selectedSlots[0]
       : -1;
+
+  // Strictly zero-cheating: only face-up chores (choreRow, doneChores, carriedErrands)
+  let seenMissionMask = 0;
+  for (const c of state.choreRow) {
+    const idx = CHORE_ID_TO_IDX[c.id];
+    if (idx !== undefined) seenMissionMask |= 1 << idx;
+  }
+  for (const c of state.doneChores) {
+    const idx = CHORE_ID_TO_IDX[c.id];
+    if (idx !== undefined) seenMissionMask |= 1 << idx;
+  }
+  let carriedCount = 0;
+  for (const id of SEAT_ORDER) {
+    for (const e of state.helpers[id].carriedErrands) {
+      carriedCount++;
+      const idx = CHORE_ID_TO_IDX[e.id];
+      if (idx !== undefined) seenMissionMask |= 1 << idx;
+    }
+  }
+  const totalChores =
+    state.doneChores.length + state.choreRow.length + state.choreDeck.length + carriedCount;
 
   return {
     roomZones,
@@ -211,6 +335,9 @@ export function extractCoopObservable(state: GameState): CoopObservable {
     knownToolsInDeck,
     remainingSlowdownCounts,
     crunchThreshold: 3,
+    seenMissionMask,
+    totalChores,
+    clockLength: state.clockRow.length,
   };
 }
 
@@ -254,7 +381,9 @@ function computeNextEventTypeProbs(obs: CoopObservable): Float64Array {
 
 export interface CoopFeatures {
   slotX: Float32Array; // 9 * 32 = 288
-  globX: Float32Array; // 112
+  globX: Float32Array; // 144
+  roomZones: Uint8Array; // 9
+  activeSlot: number; // 0..8
 }
 
 export function extractCoopFeatures(
@@ -500,114 +629,343 @@ export function extractCoopFeatures(
   }
   for (let ez = 0; ez < 4; ez++) globX[gi++] = (errandEzHere & (1 << ez)) !== 0 ? 1 : 0;
 
-  return { slotX, globX };
-}
+  // 3. Exact Zero-Cheating Card-Counting & Relay/Tempo Features (32) -> 144
+  for (let i = 0; i < 4; i++) globX[gi++] = obs.remainingSlowdownCounts[i] * 0.25;
+  for (let i = 4; i < 7; i++) globX[gi++] = obs.remainingSlowdownCounts[i];
+  globX[gi++] = obs.knownToolsInDeck[0] * 0.25;
+  globX[gi++] = obs.knownToolsInDeck[1] * 0.333333;
+  globX[gi++] = obs.knownToolsInDeck[2] * 0.333333;
+  globX[gi++] = obs.unknownToolCountInDeck * 0.25;
 
-function forwardTrunk(
-  params: Float32Array,
-  feat: CoopFeatures,
-): { slotAct: Float32Array; h2: Float32Array } {
-  const slotAct = new Float32Array(9 * MAZ_SLOT_HID);
-  const meanPool = new Float32Array(MAZ_SLOT_HID);
-  const maxPool = new Float32Array(MAZ_SLOT_HID);
-  maxPool.fill(-1e30);
+  const unseenTp = [4, 3, 3];
+  const revealedSet = new Set(obs.everRevealedToolIds);
+  for (const t of TOOL_DECK) {
+    if (revealedSet.has(t.id)) unseenTp[TOOL_KIND_TO_IDX[t.kind]]--;
+  }
+  globX[gi++] = Math.max(0, unseenTp[0]) * 0.25;
+  globX[gi++] = Math.max(0, unseenTp[1]) * 0.333333;
+  globX[gi++] = Math.max(0, unseenTp[2]) * 0.333333;
 
-  for (let sl = 0; sl < 9; sl++) {
-    const xBase = sl * MAZ_SLOT_FEAT;
-    const sBase = sl * MAZ_SLOT_HID;
-    for (let o = 0; o < MAZ_SLOT_HID; o++) {
-      let sum = params[OFF_B_SLOT + o];
-      const wOff = OFF_W_SLOT + o * MAZ_SLOT_FEAT;
-      for (let i = 0; i < MAZ_SLOT_FEAT; i++) sum += params[wOff + i] * feat.slotX[xBase + i];
-      const a = sum > 0 ? sum : 0;
-      slotAct[sBase + o] = a;
-      meanPool[o] += a;
-      if (a > maxPool[o]) maxPool[o] = a;
+  globX[gi++] = obs.eventDiscardTypes.length / 22.0;
+  const discTools =
+    obs.discardedToolCounts[0] + obs.discardedToolCounts[1] + obs.discardedToolCounts[2];
+  globX[gi++] = obs.eventDiscardTypes.length > 0 ? discTools / obs.eventDiscardTypes.length : 0;
+
+  const unseenTc = [0, 0, 0, 0];
+  const unseenErr = [0, 0, 0, 0];
+  let totalUnseenM = 0;
+  for (let c = 0; c < CHORE_DECK.length; c++) {
+    if ((obs.seenMissionMask & (1 << c)) !== 0) continue;
+    totalUnseenM++;
+    const card = CHORE_DECK[c];
+    const sz = ZONE_TO_IDX[card.zone];
+    if (card.type === 'ERRAND') unseenErr[sz]++;
+    else unseenTc[sz]++;
+  }
+  const mScale = totalUnseenM > 0 ? (obs.choreDeckCount / totalUnseenM) * 0.25 : 0;
+  for (let z = 0; z < 4; z++) globX[gi++] = unseenTc[z] * mScale;
+  for (let z = 0; z < 4; z++) globX[gi++] = unseenErr[z] * mScale;
+
+  const actionsLeftRound = obs.actionsRemaining + (4 - obs.turnInRound) * 2;
+  globX[gi++] = actionsLeftRound * 0.125;
+  globX[gi++] = obs.turnInRound <= 3 ? 1 : 0;
+  globX[gi++] = obs.turnInRound <= 4 ? 1 : 0;
+  globX[gi++] = obs.roomStates[obs.helperPos[0]] === 1 ? 1 : 0;
+
+  let canDelNow = false;
+  const effAp = obs.actionsRemaining + (active === 2 && !obs.mommyFreeErrandUsed ? 1 : 0);
+  for (const ez of obs.carriedEndZones[active]) {
+    for (const sl of zoneSlots[ez]) {
+      const st = obs.roomStates[sl];
+      if (st === 2) continue;
+      const cost = helperDist(active, aslot, sl) + (st === 1 && active !== 2 ? 1 : 0) + 1;
+      if (cost <= effAp) {
+        canDelNow = true;
+        break;
+      }
+    }
+    if (canDelNow) break;
+  }
+  globX[gi++] = canDelNow ? 1 : 0;
+
+  let bestRelay = 6;
+  for (let h = 0; h < 4; h++) {
+    if (obs.carriedEndZones[h].length === 0) continue;
+    for (const ez of obs.carriedEndZones[h]) {
+      for (let m = 0; m < 4; m++) {
+        if (m === h) continue;
+        const meet = Math.min(
+          helperDist(h, obs.helperPos[h], obs.helperPos[m]),
+          helperDist(m, obs.helperPos[m], obs.helperPos[h]),
+        );
+        let bestDest = 5;
+        for (const sl of zoneSlots[ez]) {
+          if (obs.roomStates[sl] === 2) continue;
+          const d = helperDist(m, obs.helperPos[m], sl);
+          if (d < bestDest) bestDest = d;
+        }
+        const tot = meet + bestDest;
+        if (tot < bestRelay) bestRelay = tot;
+      }
     }
   }
+  globX[gi++] = Math.min(bestRelay, 6) / 6.0;
+  globX[gi++] = obs.totalChores / 18.0;
+  globX[gi++] = obs.clockLength / 7.0;
 
-  const trunkIn = new Float32Array(MAZ_TRUNK_IN);
-  const inv9 = 1 / 9;
-  for (let o = 0; o < MAZ_SLOT_HID; o++) {
-    trunkIn[o] = meanPool[o] * inv9;
-    trunkIn[MAZ_SLOT_HID + o] = maxPool[o];
-  }
-  trunkIn.set(feat.globX, MAZ_POOL_DIM);
-
-  const h1 = new Float32Array(MAZ_HID1);
-  for (let o = 0; o < MAZ_HID1; o++) {
-    let sum = params[OFF_B_FC1 + o];
-    const wOff = OFF_W_FC1 + o * MAZ_TRUNK_IN;
-    for (let i = 0; i < MAZ_TRUNK_IN; i++) sum += params[wOff + i] * trunkIn[i];
-    h1[o] = sum > 0 ? sum : 0;
-  }
-
-  const h2 = new Float32Array(MAZ_HID2);
-  for (let o = 0; o < MAZ_HID2; o++) {
-    let sum = params[OFF_B_FC2 + o];
-    const wOff = OFF_W_FC2 + o * MAZ_HID1;
-    for (let i = 0; i < MAZ_HID1; i++) sum += params[wOff + i] * h1[i];
-    h2[o] = sum > 0 ? sum : 0;
-  }
-
-  return { slotAct, h2 };
+  return {
+    slotX,
+    globX,
+    roomZones: Uint8Array.from(obs.roomZones),
+    activeSlot: aslot,
+  };
 }
 
-export function evalCoopValue(weights: CoopWeights, feat: CoopFeatures): number {
-  const { h2 } = forwardTrunk(weights.value, feat);
-  let sum = weights.value[OFF_HEAD + MAZ_HID2];
-  for (let i = 0; i < MAZ_HID2; i++) sum += weights.value[OFF_HEAD + i] * h2[i];
-  if (sum >= 0) {
-    const z = Math.exp(-sum);
+function sigmoid(x: number): number {
+  if (x >= 0) {
+    const z = Math.exp(-x);
     return 1 / (1 + z);
   }
-  const z = Math.exp(sum);
+  const z = Math.exp(x);
   return z / (1 + z);
 }
 
-export function evalCoopPolicyLogits(weights: CoopWeights, feat: CoopFeatures): Float32Array {
-  const p = weights.policy;
-  const { slotAct, h2 } = forwardTrunk(p, feat);
+function rmsNormInto(
+  x: Float32Array,
+  xOff: number,
+  params: Float32Array,
+  gOff: number,
+  out: Float32Array,
+  outOff: number,
+  D: number,
+): void {
+  let ss = 0;
+  for (let i = 0; i < D; i++) {
+    const v = x[xOff + i];
+    ss += v * v;
+  }
+  const invRms = 1.0 / Math.sqrt(ss / D + MAZ2_RMS_EPS);
+  for (let i = 0; i < D; i++) {
+    out[outOff + i] = x[xOff + i] * invRms * params[gOff + i];
+  }
+}
+
+function forwardTrunk(
+  p: Float32Array,
+  feat: CoopFeatures,
+): { H: Float32Array; trunkH: Float32Array } {
+  const D = MAZ2_D;
+  const inv9 = 1 / 9;
+
+  const zoneCounts = [0, 0, 0, 0];
+  for (let sl = 0; sl < 9; sl++) zoneCounts[feat.roomZones[sl] & 3]++;
+
+  let H = new Float32Array(9 * D);
+  for (let sl = 0; sl < 9; sl++) {
+    const xBase = sl * MAZ_SLOT_FEAT;
+    const hBase = sl * D;
+    for (let o = 0; o < D; o++) {
+      let s = p[OFF_B_SLOT + o];
+      const row = OFF_W_SLOT + o * MAZ_SLOT_FEAT;
+      for (let i = 0; i < MAZ_SLOT_FEAT; i++) s += p[row + i] * feat.slotX[xBase + i];
+      H[hBase + o] = s > 0 ? s : 0;
+    }
+  }
+
+  let g = new Float32Array(D);
+  for (let o = 0; o < D; o++) {
+    let s = p[OFF_B_GLOB + o];
+    const row = OFF_W_GLOB + o * MAZ_GLOB_FEAT;
+    for (let i = 0; i < MAZ_GLOB_FEAT; i++) s += p[row + i] * feat.globX[i];
+    g[o] = s > 0 ? s : 0;
+  }
+
+  let HNext = new Float32Array(9 * D);
+  let gNext = new Float32Array(D);
+  const zMean = new Float32Array(4 * D);
+  const gProj = new Float32Array(D);
+  const cat = new Float32Array(3 * D);
+  const z1 = new Float32Array(D);
+  const resS = new Float32Array(D);
+  const gPool = new Float32Array(3 * D);
+  const resG = new Float32Array(D);
+
+  for (let b = 0; b < MAZ2_BLOCKS; b++) {
+    const bo = OFF_BLOCKS + b * BLOCK_SZ;
+    const w1Off = bo + BLK_OFF_W1;
+    const wgOff = bo + BLK_OFF_WG;
+    const b1Off = bo + BLK_OFF_B1;
+    const w2Off = bo + BLK_OFF_W2;
+    const b2Off = bo + BLK_OFF_B2;
+    const gsOff = bo + BLK_OFF_GS;
+    const wguOff = bo + BLK_OFF_WGU;
+    const bguOff = bo + BLK_OFF_BGU;
+    const ggOff = bo + BLK_OFF_GG;
+
+    zMean.fill(0);
+    for (let sl = 0; sl < 9; sl++) {
+      const zOff = (feat.roomZones[sl] & 3) * D;
+      const hOff = sl * D;
+      for (let i = 0; i < D; i++) zMean[zOff + i] += H[hOff + i];
+    }
+    for (let z = 0; z < 4; z++) {
+      if (zoneCounts[z] > 0) {
+        const invZc = 1 / zoneCounts[z];
+        const zOff = z * D;
+        for (let i = 0; i < D; i++) zMean[zOff + i] *= invZc;
+      }
+    }
+
+    for (let o = 0; o < D; o++) {
+      let s = 0;
+      const row = wgOff + o * D;
+      for (let i = 0; i < D; i++) s += p[row + i] * g[i];
+      gProj[o] = s;
+    }
+
+    for (let sl = 0; sl < 9; sl++) {
+      const hOff = sl * D;
+      for (let i = 0; i < D; i++) cat[i] = H[hOff + i];
+      const nbs = ORTHO_NEIGHBORS[sl];
+      const invNb = 1 / nbs.length;
+      for (let i = 0; i < D; i++) cat[D + i] = 0;
+      for (let ni = 0; ni < nbs.length; ni++) {
+        const nOff = nbs[ni] * D;
+        for (let i = 0; i < D; i++) cat[D + i] += H[nOff + i];
+      }
+      for (let i = 0; i < D; i++) cat[D + i] *= invNb;
+      const zOff = (feat.roomZones[sl] & 3) * D;
+      for (let i = 0; i < D; i++) cat[2 * D + i] = zMean[zOff + i];
+
+      for (let o = 0; o < D; o++) {
+        let s = p[b1Off + o] + gProj[o];
+        const row = w1Off + o * (3 * D);
+        for (let i = 0; i < 3 * D; i++) s += p[row + i] * cat[i];
+        z1[o] = s > 0 ? s : 0;
+      }
+
+      for (let o = 0; o < D; o++) {
+        let s = p[b2Off + o];
+        const row = w2Off + o * D;
+        for (let i = 0; i < D; i++) s += p[row + i] * z1[i];
+        resS[o] = H[hOff + o] + s;
+      }
+      rmsNormInto(resS, 0, p, gsOff, HNext, hOff, D);
+    }
+
+    for (let i = 0; i < D; i++) {
+      gPool[i] = g[i];
+      let sum = 0;
+      let mx = -1e30;
+      for (let sl = 0; sl < 9; sl++) {
+        const v = HNext[sl * D + i];
+        sum += v;
+        if (v > mx) mx = v;
+      }
+      gPool[D + i] = sum * inv9;
+      gPool[2 * D + i] = mx;
+    }
+
+    for (let o = 0; o < D; o++) {
+      let s = p[bguOff + o];
+      const row = wguOff + o * (3 * D);
+      for (let i = 0; i < 3 * D; i++) s += p[row + i] * gPool[i];
+      resG[o] = g[o] + (s > 0 ? s : 0);
+    }
+    rmsNormInto(resG, 0, p, ggOff, gNext, 0, D);
+
+    const tmpH = H;
+    H = HNext;
+    HNext = tmpH;
+    const tmpG = g;
+    g = gNext;
+    gNext = tmpG;
+  }
+
+  const trunkIn = new Float32Array(MAZ2_TRUNK_IN);
+  for (let i = 0; i < D; i++) {
+    let sum = 0;
+    let mx = -1e30;
+    for (let sl = 0; sl < 9; sl++) {
+      const v = H[sl * D + i];
+      sum += v;
+      if (v > mx) mx = v;
+    }
+    trunkIn[i] = sum * inv9;
+    trunkIn[D + i] = mx;
+    trunkIn[2 * D + i] = g[i];
+  }
+  const asl = feat.activeSlot >= 0 && feat.activeSlot < 9 ? feat.activeSlot : 0;
+  const aslOff = asl * D;
+  for (let i = 0; i < D; i++) trunkIn[3 * D + i] = H[aslOff + i];
+
+  const trunkH = new Float32Array(MAZ2_TRUNK_HID);
+  for (let o = 0; o < MAZ2_TRUNK_HID; o++) {
+    let s = p[OFF_B_TRUNK + o];
+    const row = OFF_W_TRUNK + o * MAZ2_TRUNK_IN;
+    for (let i = 0; i < MAZ2_TRUNK_IN; i++) s += p[row + i] * trunkIn[i];
+    trunkH[o] = s > 0 ? s : 0;
+  }
+
+  return { H, trunkH };
+}
+
+export function evalCoopBoth(
+  weights: CoopWeights,
+  feat: CoopFeatures,
+): { value: number; logits: Float32Array } {
+  const p = weights.params;
+  const { H, trunkH } = forwardTrunk(p, feat);
+
+  let vLogit = p[OFF_B_VAL];
+  for (let i = 0; i < MAZ2_TRUNK_HID; i++) vLogit += p[OFF_W_VAL + i] * trunkH[i];
+  const value = sigmoid(vLogit);
+
   const logits = new Float32Array(MAZ_NUM_ACTIONS);
-
-  const offWps1 = OFF_HEAD;
-  const offBps1 = offWps1 + 896;
-  const offWps2 = offBps1 + 16;
-  const offBps2 = offWps2 + 32;
-  const offWpg = offBps2 + 2;
-  const offBpg = offWpg + 1472;
-
-  const hPart = new Float32Array(MAZ_SLOT_HEAD_HID);
-  for (let k = 0; k < MAZ_SLOT_HEAD_HID; k++) {
-    let s = p[offBps1 + k];
-    const w1h = offWps1 + k * MAZ_SLOT_HEAD_IN + MAZ_SLOT_HID;
-    for (let i = 0; i < MAZ_HID2; i++) s += p[w1h + i] * h2[i];
+  const hPart = new Float32Array(MAZ2_SLOT_HEAD_HID);
+  for (let k = 0; k < MAZ2_SLOT_HEAD_HID; k++) {
+    let s = p[OFF_B_PS1 + k];
+    const w1h = OFF_W_PS1 + k * MAZ2_SLOT_HEAD_IN + MAZ2_D;
+    for (let i = 0; i < MAZ2_TRUNK_HID; i++) s += p[w1h + i] * trunkH[i];
     hPart[k] = s;
   }
 
   for (let sl = 0; sl < 9; sl++) {
-    const esOff = sl * MAZ_SLOT_HID;
-    let s0 = p[offBps2];
-    let s1 = p[offBps2 + 1];
-    for (let k = 0; k < MAZ_SLOT_HEAD_HID; k++) {
+    const esOff = sl * MAZ2_D;
+    let s0 = p[OFF_B_PS2];
+    let s1 = p[OFF_B_PS2 + 1];
+    for (let k = 0; k < MAZ2_SLOT_HEAD_HID; k++) {
       let pre = hPart[k];
-      const w1e = offWps1 + k * MAZ_SLOT_HEAD_IN;
-      for (let i = 0; i < MAZ_SLOT_HID; i++) pre += p[w1e + i] * slotAct[esOff + i];
+      const w1e = OFF_W_PS1 + k * MAZ2_SLOT_HEAD_IN;
+      for (let i = 0; i < MAZ2_D; i++) pre += p[w1e + i] * H[esOff + i];
       const a = pre > 0 ? pre : 0;
-      s0 += p[offWps2 + k] * a;
-      s1 += p[offWps2 + MAZ_SLOT_HEAD_HID + k] * a;
+      s0 += p[OFF_W_PS2 + k] * a;
+      s1 += p[OFF_W_PS2 + MAZ2_SLOT_HEAD_HID + k] * a;
     }
     logits[sl] = s0;
     logits[9 + sl] = s1;
   }
 
   for (let a = 0; a < MAZ_GLOB_ACTIONS; a++) {
-    let sum = p[offBpg + a];
-    const row = offWpg + a * MAZ_HID2;
-    for (let i = 0; i < MAZ_HID2; i++) sum += p[row + i] * h2[i];
-    logits[18 + a] = sum;
+    let s = p[OFF_B_PG + a];
+    const row = OFF_W_PG + a * MAZ2_TRUNK_HID;
+    for (let i = 0; i < MAZ2_TRUNK_HID; i++) s += p[row + i] * trunkH[i];
+    logits[18 + a] = s;
   }
-  return logits;
+
+  return { value, logits };
+}
+
+export function evalCoopValue(weights: CoopWeights, feat: CoopFeatures): number {
+  const p = weights.params;
+  const { trunkH } = forwardTrunk(p, feat);
+  let vLogit = p[OFF_B_VAL];
+  for (let i = 0; i < MAZ2_TRUNK_HID; i++) vLogit += p[OFF_W_VAL + i] * trunkH[i];
+  return sigmoid(vLogit);
+}
+
+export function evalCoopPolicyLogits(weights: CoopWeights, feat: CoopFeatures): Float32Array {
+  return evalCoopBoth(weights, feat).logits;
 }
 
 export interface CoopActionMapping {
@@ -978,8 +1336,7 @@ export function searchCoopBestAction(
 
   const rootObs = extractCoopObservable(state);
   const rootFeat = extractCoopFeatures(rootObs, rootCand.legalMask);
-  const rootLogits = evalCoopPolicyLogits(weights, rootFeat);
-  const rootVal = evalCoopValue(weights, rootFeat);
+  const { value: rootVal, logits: rootLogits } = evalCoopBoth(weights, rootFeat);
 
   // Softmax over legal root actions
   let maxL = -1e30;
@@ -995,7 +1352,7 @@ export function searchCoopBestAction(
   for (const e of edges) e.prior /= sumE || 1;
 
   const cPuct = 1.4;
-  const maxRolloutSteps = 10;
+  const maxRolloutSteps = 3;
 
   for (let sim = 0; sim < simulations; sim++) {
     // Select root edge via PUCT

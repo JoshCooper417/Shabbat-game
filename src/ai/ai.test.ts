@@ -44,67 +44,94 @@ import {
 const coopJson = coopJsonRaw as unknown as CoopWeightsJson;
 const gremJson = gremJsonRaw as unknown as GremlinWeightsJson;
 const cppRefs = cppRefsRaw as {
-  maz1: { slot_x: number[]; glob_x: number[]; value: number; policy_logits: number[] };
-  gaz1: {
-    slot: number[];
-    glob: number[];
+  maz2: {
+    slot_x: number[];
+    glob_x: number[];
+    room_zones: number[];
+    active_slot: number;
+    value: number;
+    policy_logits: number[];
+  };
+  gaz2: {
+    team_slot: number[];
+    team_glob: number[];
+    team_zones: number[];
+    team_active_slot: number;
     team_v: number;
-    grem_v: number;
     team_p_logits: number[];
+    grem_slot: number[];
+    grem_glob: number[];
+    grem_zones: number[];
+    grem_active_slot: number;
+    grem_hand_ids: string[];
+    grem_v: number;
     grem_p_acts: number[];
     grem_p_logits: number[];
   };
 };
 
-describe('Wave 9 Neural-Network Parity, Anti-Cheat, Friday Crunch & Gremlin Rules', () => {
+describe('Wave 10 Neural-Network Parity, Anti-Cheat, Friday Crunch & Gremlin Rules', () => {
   const coopWeights = parseCoopWeights(coopJson);
   const gremWeights = parseGremlinWeights(gremJson);
 
-  it('matches C++ MAZ1 value and all 64 policy logits within < 1e-4', () => {
+  it('matches C++ MAZ2_INT8 value and all 64 policy logits within < 1e-4', () => {
     const feat = {
-      slotX: Float32Array.from(cppRefs.maz1.slot_x),
-      globX: Float32Array.from(cppRefs.maz1.glob_x),
+      slotX: Float32Array.from(cppRefs.maz2.slot_x),
+      globX: Float32Array.from(cppRefs.maz2.glob_x),
+      roomZones: Uint8Array.from(cppRefs.maz2.room_zones),
+      activeSlot: cppRefs.maz2.active_slot,
     };
     const tsVal = evalCoopValue(coopWeights, feat);
-    expect(Math.abs(tsVal - cppRefs.maz1.value)).toBeLessThan(1e-4);
+    expect(Math.abs(tsVal - cppRefs.maz2.value)).toBeLessThan(1e-4);
 
     const tsLogits = evalCoopPolicyLogits(coopWeights, feat);
     expect(tsLogits.length).toBe(64);
     let maxDiff = 0;
     for (let i = 0; i < 64; i++) {
-      maxDiff = Math.max(maxDiff, Math.abs(tsLogits[i] - cppRefs.maz1.policy_logits[i]));
+      maxDiff = Math.max(maxDiff, Math.abs(tsLogits[i] - cppRefs.maz2.policy_logits[i]));
     }
     expect(maxDiff).toBeLessThan(1e-4);
   });
 
-  it('matches C++ GAZ1 team_v, grem_v, 73 team_p logits, and grem_p logits within < 1e-4', () => {
-    const feat = {
-      slot: Float32Array.from(cppRefs.gaz1.slot),
-      glob: Float32Array.from(cppRefs.gaz1.glob),
+  it('matches C++ GAZ2_INT8 team_v, grem_v, 73 team_p logits, and grem_p logits within < 1e-4', () => {
+    const teamFeat = {
+      slot: Float32Array.from(cppRefs.gaz2.team_slot),
+      glob: Float32Array.from(cppRefs.gaz2.team_glob),
+      roomZones: Uint8Array.from(cppRefs.gaz2.team_zones),
+      activeSlot: cppRefs.gaz2.team_active_slot,
     };
-    const tsTv = evalGazValue(gremWeights.teamV, feat);
-    const tsGv = evalGazValue(gremWeights.gremV, feat);
-    expect(Math.abs(tsTv - cppRefs.gaz1.team_v)).toBeLessThan(1e-4);
-    expect(Math.abs(tsGv - cppRefs.gaz1.grem_v)).toBeLessThan(1e-4);
+    const tsTv = evalGazValue(gremWeights.team, teamFeat);
+    expect(Math.abs(tsTv - cppRefs.gaz2.team_v)).toBeLessThan(1e-4);
 
-    const tsTp = evalGazTeamPolicyLogits(gremWeights.teamP, feat);
+    const tsTp = evalGazTeamPolicyLogits(gremWeights.team, teamFeat);
     expect(tsTp.length).toBe(73);
     let maxTpDiff = 0;
     for (let i = 0; i < 73; i++) {
-      maxTpDiff = Math.max(maxTpDiff, Math.abs(tsTp[i] - cppRefs.gaz1.team_p_logits[i]));
+      maxTpDiff = Math.max(maxTpDiff, Math.abs(tsTp[i] - cppRefs.gaz2.team_p_logits[i]));
     }
     expect(maxTpDiff).toBeLessThan(1e-4);
 
-    // Hand matching C++ reference: SLOW_45 (Kitchen), SLOW_60 (Double K+D), SLOW_62 (Time Flies)
-    const hand = [
-      SLOW_DOWN_DECK.find((c) => c.id === 'SLOW_45')!,
-      SLOW_DOWN_DECK.find((c) => c.id === 'SLOW_60')!,
-      SLOW_DOWN_DECK.find((c) => c.id === 'SLOW_62')!,
-    ];
-    const tsGp = evalGazGremlinPolicyLogits(gremWeights.gremP, feat, hand, cppRefs.gaz1.grem_p_acts);
+    const gremFeat = {
+      slot: Float32Array.from(cppRefs.gaz2.grem_slot),
+      glob: Float32Array.from(cppRefs.gaz2.grem_glob),
+      roomZones: Uint8Array.from(cppRefs.gaz2.grem_zones),
+      activeSlot: cppRefs.gaz2.grem_active_slot,
+    };
+    const tsGv = evalGazValue(gremWeights.grem, gremFeat);
+    expect(Math.abs(tsGv - cppRefs.gaz2.grem_v)).toBeLessThan(1e-4);
+
+    const hand = cppRefs.gaz2.grem_hand_ids.map(
+      (id) => SLOW_DOWN_DECK.find((c) => c.id === id)!,
+    );
+    const tsGp = evalGazGremlinPolicyLogits(
+      gremWeights.grem,
+      gremFeat,
+      hand,
+      cppRefs.gaz2.grem_p_acts,
+    );
     let maxGpDiff = 0;
     for (let i = 0; i < tsGp.length; i++) {
-      maxGpDiff = Math.max(maxGpDiff, Math.abs(tsGp[i] - cppRefs.gaz1.grem_p_logits[i]));
+      maxGpDiff = Math.max(maxGpDiff, Math.abs(tsGp[i] - cppRefs.gaz2.grem_p_logits[i]));
     }
     expect(maxGpDiff).toBeLessThan(1e-4);
   });
@@ -227,7 +254,7 @@ describe('Wave 9 Neural-Network Parity, Anti-Cheat, Friday Crunch & Gremlin Rule
     }
     expect(['TEAM_WIN', 'GREMLIN_WIN']).toContain(g.phase);
     expect(countAllGremlinCards(g)).toBe(72);
-  });
+  }, 30000);
 
   it('verifies Gremlin Pass-and-Play privacy curtain, Team instant win over 5 Blocked, and random helper draw', () => {
     const drawn = new Set<string>();

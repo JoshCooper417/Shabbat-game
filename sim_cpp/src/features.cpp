@@ -11,13 +11,15 @@ void extract_observable_features(
     const TurnCanonState& canon,
     uint64_t legal_mask,
     ObsFeatures& out) noexcept {
-    std::memset(&out, 0, sizeof(out));
+    out = ObsFeatures{};
 
     const BoardContext& ctx = *obs.ctx;
     const RuleSet& rs = ctx.ruleset;
     uint32_t rmask = obs.rooms_mask;
     uint8_t active = obs.active_helper;
     uint8_t aslot = obs.helper_pos[active];
+    for (uint8_t sl = 0; sl < 9; ++sl) out.room_zones[sl] = ctx.room_zones[sl];
+    out.active_slot = aslot;
 
     auto ev_probs = obs.next_event_type_probs();
 
@@ -317,6 +319,101 @@ void extract_observable_features(
     for (uint8_t ez = 0; ez < 4; ++ez) {
         g[gi++] = (errand_ez_here & (1u << ez)) ? 1.0f : 0.0f;
     }
+
+    // -----------------------------------------------------------------------
+    // 3. Exact Zero-Cheating Card-Counting & Relay/Tempo Features (32) -> 144!
+    // -----------------------------------------------------------------------
+    // 112..118: exact remaining slowdown counts in current Event Deck cycle
+    for (int i = 0; i < 4; ++i) {
+        g[gi++] = static_cast<float>(obs.remaining_slowdown_counts[i]) * 0.25f;
+    }
+    for (int i = 4; i < 7; ++i) {
+        g[gi++] = static_cast<float>(obs.remaining_slowdown_counts[i]);
+    }
+    // 119..121: known tools in Event Deck
+    g[gi++] = static_cast<float>(obs.known_tools_in_deck[0]) * 0.25f;
+    g[gi++] = static_cast<float>(obs.known_tools_in_deck[1]) * 0.333333f;
+    g[gi++] = static_cast<float>(obs.known_tools_in_deck[2]) * 0.333333f;
+    // 122: unknown tool count in Event Deck
+    g[gi++] = static_cast<float>(obs.unknown_tool_count_in_deck) * 0.25f;
+    // 123..125: unseen tool pool counts (from ever_revealed_tool_mask only!)
+    auto unseen_tp = obs.unseen_tool_pool_counts();
+    g[gi++] = static_cast<float>(unseen_tp[0]) * 0.25f;
+    g[gi++] = static_cast<float>(unseen_tp[1]) * 0.333333f;
+    g[gi++] = static_cast<float>(unseen_tp[2]) * 0.333333f;
+    // 126..127: discard pile size & tool ratio for next reshuffle
+    g[gi++] = static_cast<float>(obs.event_discard.sz) / 22.0f;
+    int disc_tools = obs.discarded_tool_counts[0] + obs.discarded_tool_counts[1] + obs.discarded_tool_counts[2];
+    g[gi++] = (obs.event_discard.sz > 0)
+        ? (static_cast<float>(disc_tools) / static_cast<float>(obs.event_discard.sz))
+        : 0.0f;
+
+    // 128..135: exact expected unseen Mission Deck zone demand (zero-cheating: uses seen_mission_mask only!)
+    uint8_t unseen_tc[4]{}, unseen_err[4]{};
+    int total_unseen_m = 0;
+    for (uint8_t c = 0; c < 18; ++c) {
+        if (obs.seen_mission_mask & (1u << c)) continue;
+        ++total_unseen_m;
+        if (CHORE_IS_ERRAND[c]) ++unseen_err[CHORE_START_ZONE[c]];
+        else ++unseen_tc[CHORE_START_ZONE[c]];
+    }
+    float m_scale = (total_unseen_m > 0)
+        ? (static_cast<float>(obs.chore_deck_count) / static_cast<float>(total_unseen_m)) * 0.25f
+        : 0.0f;
+    for (uint8_t z = 0; z < 4; ++z) g[gi++] = static_cast<float>(unseen_tc[z]) * m_scale;
+    for (uint8_t z = 0; z < 4; ++z) g[gi++] = static_cast<float>(unseen_err[z]) * m_scale;
+
+    // 136..143: explicit multi-helper tempo & relay features (8)
+    int actions_left_round = static_cast<int>(obs.actions_remaining) + static_cast<int>(4 - obs.turn_in_round) * 2;
+    g[gi++] = static_cast<float>(actions_left_round) * 0.125f;
+    g[gi++] = (obs.turn_in_round <= 3) ? 1.0f : 0.0f;  // Mommy turn still ahead (or now)
+    g[gi++] = (obs.turn_in_round <= 4) ? 1.0f : 0.0f;  // Mekimi turn still ahead (or now)
+    g[gi++] = (get_room_state(rmask, obs.helper_pos[HELPER_ABBA]) == ROOM_CLUTTERED) ? 1.0f : 0.0f;
+
+    // 140: can active helper deliver a carried errand this turn?
+    bool can_del_now = false;
+    int eff_ap = static_cast<int>(obs.actions_remaining) + ((active == HELPER_MOMMY && !obs.mommy_free_errand_used) ? 1 : 0);
+    for (uint8_t cid : obs.carried_errands[active]) {
+        uint8_t ez = static_cast<uint8_t>(CHORE_END_ZONE[cid]);
+        for (uint8_t i = 0; i < ctx.zone_slot_counts[ez]; ++i) {
+            uint8_t sl = ctx.zone_slots[ez][i];
+            uint8_t st = get_room_state(rmask, sl);
+            if (st == ROOM_BLOCKED) continue;
+            int cost = helper_dist(active, aslot, sl) + ((st == ROOM_CLUTTERED && active != HELPER_MOMMY) ? 1 : 0) + 1;
+            if (cost <= eff_ap) { can_del_now = true; break; }
+        }
+        if (can_del_now) break;
+    }
+    g[gi++] = can_del_now ? 1.0f : 0.0f;
+
+    // 141: best 2-helper handoff relay distance across all carried errands
+    int best_relay = 6;
+    for (uint8_t h = 0; h < 4; ++h) {
+        if (obs.carried_errands[h].empty()) continue;
+        for (uint8_t cid : obs.carried_errands[h]) {
+            uint8_t ez = static_cast<uint8_t>(CHORE_END_ZONE[cid]);
+            for (uint8_t m = 0; m < 4; ++m) {
+                if (m == h) continue;
+                int meet = std::min(
+                    helper_dist(h, obs.helper_pos[h], obs.helper_pos[m]),
+                    helper_dist(m, obs.helper_pos[m], obs.helper_pos[h]));
+                int best_dest = 5;
+                for (uint8_t i = 0; i < ctx.zone_slot_counts[ez]; ++i) {
+                    uint8_t sl = ctx.zone_slots[ez][i];
+                    if (get_room_state(rmask, sl) == ROOM_BLOCKED) continue;
+                    int d = helper_dist(m, obs.helper_pos[m], sl);
+                    if (d < best_dest) best_dest = d;
+                }
+                int tot = meet + best_dest;
+                if (tot < best_relay) best_relay = tot;
+            }
+        }
+    }
+    g[gi++] = static_cast<float>(std::min(best_relay, 6)) / 6.0f;
+
+    // 142..143: explicit target mission count & clock length (for multi-preset curriculum)
+    g[gi++] = static_cast<float>(rs.total_chores) / 18.0f;
+    g[gi++] = static_cast<float>(rs.clock_length) / 7.0f;
 }
 
 float gen0_universal_progress_eval(const ObservableState& obs) noexcept {

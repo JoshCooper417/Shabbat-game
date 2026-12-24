@@ -213,21 +213,29 @@ float AtomicISMCTS::eval_value_cached(
     float v = 0.5f;
     if (cfg.use_gen0_bootstrap || !model || !model->initialized) {
         v = gen0_universal_progress_eval(obs);
-    } else {
-        SmallVec<uint8_t, 32> acts;
-        uint64_t lmask = 0;
-        get_canonical_actions(obs, canon, acts, &lmask);
-        ObsFeatures feat;
-        extract_observable_features(obs, canon, lmask, feat);
-        v = model->value_net.eval_value(feat);
+        if (!ce.valid || !(ce.key == key)) {
+            ce.key = key;
+            ce.valid = true;
+            ce.has_policy = false;
+        }
+        ce.has_value = true;
+        ce.value = v;
+        return v;
     }
-    if (!ce.valid || !(ce.key == key)) {
-        ce.key = key;
-        ce.valid = true;
-        ce.has_policy = false;
-    }
+
+    SmallVec<uint8_t, 32> acts;
+    uint64_t lmask = 0;
+    get_canonical_actions(obs, canon, acts, &lmask);
+    ObsFeatures feat;
+    extract_observable_features(obs, canon, lmask, feat);
+    float probs[NUM_CANONICAL_ACTIONS]{};
+    model->net.eval_both(feat, lmask, v, probs);
+    ce.key = key;
+    ce.valid = true;
     ce.has_value = true;
     ce.value = v;
+    ce.has_policy = true;
+    std::memcpy(ce.priors, probs, sizeof(ce.priors));
     return v;
 }
 
@@ -252,18 +260,25 @@ void AtomicISMCTS::eval_policy_cached(
         for (int a = 0; a < NUM_CANONICAL_ACTIONS; ++a) {
             out_probs[a] = (legal_mask & (1ULL << a)) ? u : 0.0f;
         }
-    } else {
-        ObsFeatures feat;
-        extract_observable_features(obs, canon, legal_mask, feat);
-        model->policy_net.eval_policy_probs(feat, legal_mask, out_probs);
+        if (!ce.valid || !(ce.key == key)) {
+            ce.key = key;
+            ce.valid = true;
+            ce.has_value = false;
+            ce.value = 0.5f;
+        }
+        ce.has_policy = true;
+        std::memcpy(ce.priors, out_probs, sizeof(ce.priors));
+        return;
     }
 
-    if (!ce.valid || !(ce.key == key)) {
-        ce.key = key;
-        ce.valid = true;
-        ce.has_value = false;
-        ce.value = 0.5f;
-    }
+    ObsFeatures feat;
+    extract_observable_features(obs, canon, legal_mask, feat);
+    float v = 0.5f;
+    model->net.eval_both(feat, legal_mask, v, out_probs);
+    ce.key = key;
+    ce.valid = true;
+    ce.has_value = true;
+    ce.value = v;
     ce.has_policy = true;
     std::memcpy(ce.priors, out_probs, sizeof(ce.priors));
 }

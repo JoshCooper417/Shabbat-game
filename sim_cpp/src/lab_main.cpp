@@ -215,6 +215,8 @@ int cmd_train(int argc, char** argv) {
     cfg.val_std_games = get_int(f, "val-std", 100);
     cfg.val_hard_games = get_int(f, "val-hard", 100);
     cfg.val_sims = get_int(f, "val-sims", 120);
+    cfg.epochs_per_gen = get_int(f, "epochs", 4);
+    cfg.max_replay_samples = static_cast<size_t>(get_int(f, "max-replay", 250000));
 
     MiniAlphaZeroModel model;
     train_mini_alphazero(cfg, model);
@@ -249,6 +251,9 @@ int cmd_eval(int argc, char** argv) {
     if (need_model) {
         if (model_path.empty() || !model.load(model_path)) {
             throw std::runtime_error("Failed to load model from: " + model_path);
+        }
+        if (get_int(f, "int8", 0) != 0) {
+            model.net.simulate_int8_quantization();
         }
     }
 
@@ -706,12 +711,63 @@ int cmd_iq_test(int argc, char** argv) {
     return (passed == total) ? 0 : 1;
 }
 
+int cmd_export_int8(int argc, char** argv) {
+    auto f = parse_flags(argc, argv, 2);
+    std::string mp = get_str(f, "model", "");
+    std::string out = get_str(f, "out", "");
+    MiniAlphaZeroModel model;
+    if (mp.empty() || !model.load(mp)) throw std::runtime_error("Failed to load model: " + mp);
+    if (out.empty() || !model.export_int8_json(out)) throw std::runtime_error("Failed to export: " + out);
+    std::cout << "Exported MAZ2_INT8 (" << GridResNet::PARAM_COUNT << " params) to " << out << "\n";
+    return 0;
+}
+
+int cmd_ref_vec(int argc, char** argv) {
+    auto f = parse_flags(argc, argv, 2);
+    std::string mp = get_str(f, "model", "");
+    std::string out = get_str(f, "out", "");
+    bool quant = get_int(f, "quant", 1) != 0;
+    MiniAlphaZeroModel model;
+    if (mp.empty() || !model.load(mp)) throw std::runtime_error("Failed to load model: " + mp);
+    if (quant) model.net.simulate_int8_quantization();
+
+    RuleSet rs = get_ruleset("crunch3_only_final", Difficulty::STANDARD);
+    BoardContext ctx; GameState s;
+    create_initial_game_state(rs, 101u, ctx, s);
+    ObservableState obs = to_observable(ctx, s);
+    TurnCanonState canon{};
+    SmallVec<uint8_t, 32> acts; uint64_t lmask = 0;
+    get_canonical_actions(obs, canon, acts, &lmask);
+    ObsFeatures feat;
+    extract_observable_features(obs, canon, lmask, feat);
+    float val = model.net.eval_value(feat);
+    float logits[NUM_CANONICAL_ACTIONS]{};
+    model.net.eval_policy_logits(feat, logits);
+
+    std::ofstream ofs(out);
+    ofs << std::setprecision(7);
+    ofs << "{\n  \"slot_x\": [";
+    for (int sl = 0; sl < 9; ++sl)
+        for (int i = 0; i < SLOT_FEAT_DIM; ++i)
+            ofs << ((sl == 0 && i == 0) ? "" : ",") << feat.slot_x[sl][i];
+    ofs << "],\n  \"glob_x\": [";
+    for (int i = 0; i < GLOB_FEAT_DIM; ++i) ofs << (i ? "," : "") << feat.glob_x[i];
+    ofs << "],\n  \"room_zones\": [";
+    for (int sl = 0; sl < 9; ++sl) ofs << (sl ? "," : "") << int(feat.room_zones[sl]);
+    ofs << "],\n  \"active_slot\": " << int(feat.active_slot)
+        << ",\n  \"value\": " << val
+        << ",\n  \"policy_logits\": [";
+    for (int a = 0; a < NUM_CANONICAL_ACTIONS; ++a) ofs << (a ? "," : "") << logits[a];
+    ofs << "]\n}\n";
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
         if (argc < 2) {
-            std::cerr << "Usage: shabbat_lab <train|eval|oracle|iq-test> [flags]\n";
+            std::cerr << "Usage: shabbat_lab <train|eval|oracle|iq-test|export-int8|ref-vec> [flags]\n";
             return 1;
         }
         std::string cmd = argv[1];
@@ -719,6 +775,8 @@ int main(int argc, char** argv) {
         if (cmd == "eval") return cmd_eval(argc, argv);
         if (cmd == "oracle") return cmd_oracle(argc, argv);
         if (cmd == "iq-test") return cmd_iq_test(argc, argv);
+        if (cmd == "export-int8") return cmd_export_int8(argc, argv);
+        if (cmd == "ref-vec") return cmd_ref_vec(argc, argv);
         std::cerr << "Unknown command: " << cmd << "\n";
         return 1;
     } catch (const std::exception& ex) {

@@ -239,6 +239,7 @@ struct TrainSample {
     ObsFeatures feat;
     uint64_t legal_mask = 0;
     float target_v = 0.0f;
+    AuxTargets aux{};
     float target_pi[NUM_CANONICAL_ACTIONS]{};
     bool has_policy_target = false;
     bool is_exact_target = true;
@@ -262,75 +263,60 @@ RuleSet make_curriculum_rs(const RuleSet& base_std, uint8_t m, uint8_t c, Diffic
     return rs;
 }
 
-RuleSet pick_gen0_ruleset(int game_idx, const RuleSet& std_rs) noexcept {
-    uint8_t m_std = std_rs.total_chores;
-    uint8_t c_std = std_rs.clock_length;
-    int bucket = game_idx % 10;
-    if (bucket < 3) {
-        return make_curriculum_rs(std_rs,
-            static_cast<uint8_t>(std::max<int>(6, m_std - 4)),
-            static_cast<uint8_t>(std::min<int>(10, c_std + 2)),
-            Difficulty::STANDARD);
-    }
-    if (bucket < 6) {
-        return make_curriculum_rs(std_rs,
-            static_cast<uint8_t>(std::max<int>(7, m_std - 2)),
-            static_cast<uint8_t>(std::min<int>(10, c_std + 1)),
-            Difficulty::STANDARD);
-    }
-    if (bucket < 8) {
-        return make_curriculum_rs(std_rs,
-            static_cast<uint8_t>(std::max<int>(8, m_std - 1)),
-            static_cast<uint8_t>(std::min<int>(10, c_std + 1)),
-            Difficulty::STANDARD);
-    }
-    return std_rs;
+RuleSet pick_gen0_ruleset(int game_idx, const RuleSet& beg_rs, const RuleSet& std_rs) noexcept {
+    int bucket = game_idx % 20;
+    if (bucket < 2) return beg_rs;  // 10% Beginner (10M/7C)
+    if (bucket < 9) return make_curriculum_rs(std_rs, 12, 7, Difficulty::STANDARD);
+    if (bucket < 16) return make_curriculum_rs(std_rs, 14, 6, Difficulty::STANDARD);
+    return make_curriculum_rs(std_rs, 15, 6, Difficulty::STANDARD);
 }
 
 RuleSet pick_gen_ruleset(
     int gen,
     int game_idx,
+    const RuleSet& beg_rs,
     const RuleSet& std_rs,
     const RuleSet& hard_rs,
     bool joint_hard,
     bool& out_is_exact) noexcept {
-    uint8_t m_std = std_rs.total_chores;
-    uint8_t c_std = std_rs.clock_length;
-
-    if (gen == 1) {
-        int bucket = game_idx % 20;
-        if (bucket < 7) {
-            out_is_exact = false;
-            return make_curriculum_rs(std_rs,
-                static_cast<uint8_t>(std::max<int>(8, m_std - 2)),
-                static_cast<uint8_t>(std::min<int>(10, c_std + 1)),
-                Difficulty::STANDARD);
-        }
+    if (!joint_hard) {
         out_is_exact = true;
-        if (bucket < 17 || !joint_hard) return std_rs;
-        return hard_rs;
-    }
-    if (gen == 2) {
-        // Gen 2: 100% exact target rules (80% Standard + 20% Hard when joint_hard)
-        out_is_exact = true;
-        if (joint_hard && (game_idx % 20) >= 16) return hard_rs;
         return std_rs;
     }
-    // Gens 3+: 100% exact target rules (65% Standard + 35% Hard when joint_hard)
+    int b = game_idx % 20;
     out_is_exact = true;
-    if (joint_hard && (game_idx % 20) >= 13) return hard_rs;
-    return std_rs;
+    if (gen <= 3) {
+        // Gens 1-3: master 14-16M first so self-play WR stays high (55-75%)
+        if (b < 2) return beg_rs;  // 10% Beginner (10M/7C)
+        if (b < 7) return make_curriculum_rs(std_rs, 14, 6, Difficulty::STANDARD);  // 25% 14M
+        if (b < 14) return make_curriculum_rs(std_rs, 15, 6, Difficulty::STANDARD); // 35% 15M
+        if (b < 18) return make_curriculum_rs(hard_rs, 16, 6, Difficulty::HARD);    // 20% 16M
+        return make_curriculum_rs(hard_rs, 17, 6, Difficulty::HARD);                // 10% 17M
+    }
+    if (gen <= 6) {
+        // Gens 4-6: ramp into 16-18M
+        if (b < 2) return beg_rs;  // 10% Beginner (10M/7C)
+        if (b < 5) return make_curriculum_rs(std_rs, 14, 6, Difficulty::STANDARD);  // 15% 14M
+        if (b < 10) return make_curriculum_rs(std_rs, 15, 6, Difficulty::STANDARD); // 25% 15M
+        if (b < 15) return make_curriculum_rs(hard_rs, 16, 6, Difficulty::HARD);    // 25% 16M
+        if (b < 19) return make_curriculum_rs(hard_rs, 17, 6, Difficulty::HARD);    // 20% 17M
+        return make_curriculum_rs(hard_rs, 18, 6, Difficulty::HARD);                // 5% 18M
+    }
+    // Gens 7+: heaviest weight on 16-18M + 10% Beginner (10M/7C)
+    if (b < 2) return beg_rs;
+    if (b < 4) return make_curriculum_rs(std_rs, 14, 6, Difficulty::STANDARD);
+    if (b < 7) return make_curriculum_rs(std_rs, 15, 6, Difficulty::STANDARD);
+    if (b < 11) return make_curriculum_rs(hard_rs, 16, 6, Difficulty::HARD);
+    if (b < 16) return make_curriculum_rs(hard_rs, 17, 6, Difficulty::HARD);
+    return make_curriculum_rs(hard_rs, 18, 6, Difficulty::HARD);
 }
 
-float gen_lr(int gen) noexcept {
-    if (gen == 0) return 2.5e-3f;
-    if (gen == 1) return 1.5e-3f;
-    if (gen == 2) return 1.2e-3f;
-    if (gen == 3) return 1.0e-3f;
-    if (gen == 4) return 8.0e-4f;
-    if (gen == 5) return 6.0e-4f;
-    if (gen == 6) return 4.0e-4f;
-    return 2.5e-4f;
+float gen_lr(int gen, int total_gens) noexcept {
+    if (gen == 0) return 8.0e-4f;
+    float t = static_cast<float>(std::max(0, gen - 1)) / static_cast<float>(std::max(1, total_gens - 2));
+    t = std::clamp(t, 0.0f, 1.0f);
+    // Stable cosine decay from 5.0e-4 down to 1.0e-4 for 4-block RMSNorm ResNet
+    return 1.0e-4f + 0.5f * (5.0e-4f - 1.0e-4f) * (1.0f + std::cos(3.14159265f * t));
 }
 
 void fill_label_smoothed_target(
@@ -429,13 +415,13 @@ void save_train_log_json(const std::string& path, const TrainConfig& cfg, const 
 }  // namespace
 
 std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZeroModel& out_model) {
+    RuleSet beg_rs = get_ruleset(cfg.ruleset_name, Difficulty::BEGINNER);
     RuleSet std_rs = get_ruleset(cfg.ruleset_name, Difficulty::STANDARD);
     RuleSet hard_rs = get_ruleset(cfg.ruleset_name, Difficulty::HARD);
 
     out_model.init(cfg.seed);
-    AdamWState opt_v, opt_p;
-    opt_v.init(out_model.value_net.params.size());
-    opt_p.init(out_model.policy_net.params.size());
+    AdamWState opt;
+    opt.init(out_model.net.params.size());
 
     std::vector<TrainSample> replay;
     replay.reserve(cfg.max_replay_samples + 40000);
@@ -449,11 +435,10 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
 
     const int nt = std::max(1, cfg.threads);
     const size_t bs = static_cast<size_t>(std::max(16, cfg.batch_size));
-    const size_t vp_sz = out_model.value_net.params.size();
-    const size_t pp_sz = out_model.policy_net.params.size();
+    const size_t p_sz = out_model.net.params.size();
     const auto t_start = std::chrono::steady_clock::now();
 
-    std::cout << "=== Mini-AlphaZero Training: " << cfg.ruleset_name
+    std::cout << "=== MAZ2 Grid-ResNet Training (" << p_sz << " params): " << cfg.ruleset_name
               << " (Standard " << static_cast<int>(std_rs.total_chores) << "M/" << static_cast<int>(std_rs.clock_length) << "C"
               << ", Hard " << static_cast<int>(hard_rs.total_chores) << "M/" << static_cast<int>(hard_rs.clock_length) << "C"
               << ", gens=" << cfg.gens << ", games/gen=" << cfg.games_per_gen
@@ -495,8 +480,8 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
                 for (int gi = tid; gi < gen_games; gi += nt) {
                     bool is_exact = true;
                     RuleSet rs = (gen == 0)
-                        ? pick_gen0_ruleset(gi, std_rs)
-                        : pick_gen_ruleset(gen, gi, std_rs, hard_rs, cfg.joint_hard, is_exact);
+                        ? pick_gen0_ruleset(gi, beg_rs, std_rs)
+                        : pick_gen_ruleset(gen, gi, beg_rs, std_rs, hard_rs, cfg.joint_hard, is_exact);
                     if (gen == 0) is_exact = false;
                     uint32_t gseed = 1000000u + static_cast<uint32_t>(gen) * 100000u + static_cast<uint32_t>(gi);
 
@@ -701,14 +686,25 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
                     local_done += cur.done_chores.sz;
                     float z = won ? 1.0f : 0.0f;
 
+                    uint8_t m_left = static_cast<uint8_t>(
+                        cur.chore_row.sz + cur.chore_deck.sz +
+                        cur.carried_errands[0].sz + cur.carried_errands[1].sz +
+                        cur.carried_errands[2].sz + cur.carried_errands[3].sz);
+                    int spare_clk = won ? std::max(0, static_cast<int>(cur.clock_remaining()) - 1 + static_cast<int>(cur.clock_shields.sz)) : 0;
+                    AuxTargets aux{};
+                    aux.missions_left_frac = std::clamp(static_cast<float>(m_left) / static_cast<float>(std::max<uint8_t>(1, rs.total_chores)), 0.0f, 1.0f);
+                    aux.spare_clocks_frac = std::clamp(static_cast<float>(spare_clk) / static_cast<float>(std::max<uint8_t>(1, rs.clock_length)), 0.0f, 1.0f);
+                    aux.blocked_frac = std::clamp(static_cast<float>(count_blocked_rooms(cur.rooms_mask)) / 9.0f, 0.0f, 1.0f);
+
                     for (const auto& ps : ep_steps) {
                         TrainSample ts{};
                         ts.feat = ps.feat;
                         ts.legal_mask = ps.legal_mask;
+                        ts.aux = aux;
                         if (gen == 0) {
                             ts.target_v = z;
                         } else {
-                            ts.target_v = ps.is_full ? (0.70f * z + 0.30f * ps.root_q) : z;
+                            ts.target_v = ps.is_full ? (0.50f * z + 0.50f * ps.root_q) : z;
                         }
                         if (ps.has_policy_target) {
                             std::memcpy(ts.target_pi, ps.target_pi, sizeof(ts.target_pi));
@@ -734,16 +730,15 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
             replay.erase(replay.begin(), replay.begin() + static_cast<ptrdiff_t>(excess));
         }
 
-        // 2. Parallel Mini-Batch AdamW Training (ValueNet & PolicyNet separately)
-        const size_t n_v = replay.size();
-        std::vector<size_t> v_indices(n_v);
-        std::vector<size_t> p_indices;
-        p_indices.reserve(n_v);
+        // 2. Parallel Mini-Batch AdamW Training (Shared-Trunk Value + Aux + Policy)
+        const size_t n_all = replay.size();
+        std::vector<size_t> indices(n_all);
+        size_t n_pol = 0;
         double h_pi_sum = 0.0;
-        for (size_t i = 0; i < n_v; ++i) {
-            v_indices[i] = i;
+        for (size_t i = 0; i < n_all; ++i) {
+            indices[i] = i;
             if (replay[i].has_policy_target) {
-                p_indices.push_back(i);
+                ++n_pol;
                 double h = 0.0;
                 const float* tp = replay[i].target_pi;
                 for (int a = 0; a < NUM_CANONICAL_ACTIONS; ++a) {
@@ -754,99 +749,80 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
                 h_pi_sum += h;
             }
         }
-        double mean_h_pi = p_indices.empty() ? 0.0 : (h_pi_sum / static_cast<double>(p_indices.size()));
+        double mean_h_pi = (n_pol == 0) ? 0.0 : (h_pi_sum / static_cast<double>(n_pol));
 
-        float lr = gen_lr(gen);
+        float lr = gen_lr(gen, cfg.gens);
         int epochs = (gen == 0) ? cfg.gen0_epochs : cfg.epochs_per_gen;
 
-        std::vector<std::vector<float>> t_vgrads(static_cast<size_t>(nt), std::vector<float>(vp_sz, 0.0f));
-        std::vector<std::vector<float>> t_pgrads(static_cast<size_t>(nt), std::vector<float>(pp_sz, 0.0f));
-        std::vector<float> sum_vgrads(vp_sz, 0.0f);
-        std::vector<float> sum_pgrads(pp_sz, 0.0f);
+        std::vector<std::vector<float>> t_grads(static_cast<size_t>(nt), std::vector<float>(p_sz, 0.0f));
+        std::vector<float> sum_grads(p_sz, 0.0f);
 
         double last_v_loss = 0.0;
         double last_p_loss = 0.0;
 
         for (int ep = 0; ep < epochs; ++ep) {
-            train_rng.shuffle(v_indices.data(), static_cast<int>(v_indices.size()));
-            train_rng.shuffle(p_indices.data(), static_cast<int>(p_indices.size()));
+            train_rng.shuffle(indices.data(), static_cast<int>(indices.size()));
 
-            // ValueNet epoch
             double v_loss_sum = 0.0;
+            double p_loss_sum = 0.0;
             size_t v_seen = 0;
-            for (size_t off = 0; off < v_indices.size(); off += bs) {
-                size_t end = std::min(v_indices.size(), off + bs);
+            size_t p_seen = 0;
+
+            for (size_t off = 0; off < indices.size(); off += bs) {
+                size_t end = std::min(indices.size(), off + bs);
                 size_t bsz = end - off;
-                std::vector<double> t_loss(static_cast<size_t>(nt), 0.0);
+                std::vector<double> t_vloss(static_cast<size_t>(nt), 0.0);
+                std::vector<double> t_ploss(static_cast<size_t>(nt), 0.0);
+                std::vector<size_t> t_pcnt(static_cast<size_t>(nt), 0);
                 std::vector<std::thread> workers;
                 for (int tid = 0; tid < nt; ++tid) {
                     workers.emplace_back([&, tid]() {
-                        auto& g = t_vgrads[static_cast<size_t>(tid)];
+                        auto& g = t_grads[static_cast<size_t>(tid)];
                         std::fill(g.begin(), g.end(), 0.0f);
-                        double lsum = 0.0;
+                        double vl_s = 0.0, pl_s = 0.0;
+                        size_t pc = 0;
                         for (size_t i = off + static_cast<size_t>(tid); i < end; i += static_cast<size_t>(nt)) {
-                            const auto& s = replay[v_indices[i]];
-                            lsum += static_cast<double>(out_model.value_net.forward_backward_value(s.feat, s.target_v, g.data()));
+                            const auto& s = replay[indices[i]];
+                            float vl = 0.0f, pl = 0.0f;
+                            out_model.net.forward_backward(
+                                s.feat, s.target_v, s.aux, s.has_policy_target,
+                                s.legal_mask, s.target_pi, g.data(), 0.25f, &vl, &pl);
+                            vl_s += static_cast<double>(vl);
+                            if (s.has_policy_target) { pl_s += static_cast<double>(pl); ++pc; }
                         }
-                        t_loss[static_cast<size_t>(tid)] = lsum;
+                        t_vloss[static_cast<size_t>(tid)] = vl_s;
+                        t_ploss[static_cast<size_t>(tid)] = pl_s;
+                        t_pcnt[static_cast<size_t>(tid)] = pc;
                     });
                 }
                 for (auto& w : workers) w.join();
-                std::fill(sum_vgrads.begin(), sum_vgrads.end(), 0.0f);
+
+                std::fill(sum_grads.begin(), sum_grads.end(), 0.0f);
                 float inv_b = 1.0f / static_cast<float>(bsz);
                 for (int tid = 0; tid < nt; ++tid) {
-                    v_loss_sum += t_loss[static_cast<size_t>(tid)];
-                    const auto& g = t_vgrads[static_cast<size_t>(tid)];
-                    for (size_t k = 0; k < vp_sz; ++k) sum_vgrads[k] += g[k];
+                    v_loss_sum += t_vloss[static_cast<size_t>(tid)];
+                    p_loss_sum += t_ploss[static_cast<size_t>(tid)];
+                    p_seen += t_pcnt[static_cast<size_t>(tid)];
+                    const auto& g = t_grads[static_cast<size_t>(tid)];
+                    for (size_t k = 0; k < p_sz; ++k) sum_grads[k] += g[k];
                 }
-                for (size_t k = 0; k < vp_sz; ++k) sum_vgrads[k] *= inv_b;
-                opt_v.update(out_model.value_net.params, sum_vgrads, lr, 1e-4f, 2.0f);
+                for (size_t k = 0; k < p_sz; ++k) sum_grads[k] *= inv_b;
+                opt.update(out_model.net.params, sum_grads, lr, 3e-4f, 1.5f);
                 v_seen += bsz;
             }
             last_v_loss = (v_seen > 0) ? (v_loss_sum / static_cast<double>(v_seen)) : 0.0;
-
-            // PolicyNet epoch
-            double p_loss_sum = 0.0;
-            size_t p_seen = 0;
-            for (size_t off = 0; off < p_indices.size(); off += bs) {
-                size_t end = std::min(p_indices.size(), off + bs);
-                size_t bsz = end - off;
-                std::vector<double> t_loss(static_cast<size_t>(nt), 0.0);
-                std::vector<std::thread> workers;
-                for (int tid = 0; tid < nt; ++tid) {
-                    workers.emplace_back([&, tid]() {
-                        auto& g = t_pgrads[static_cast<size_t>(tid)];
-                        std::fill(g.begin(), g.end(), 0.0f);
-                        double lsum = 0.0;
-                        for (size_t i = off + static_cast<size_t>(tid); i < end; i += static_cast<size_t>(nt)) {
-                            const auto& s = replay[p_indices[i]];
-                            lsum += static_cast<double>(out_model.policy_net.forward_backward_policy(
-                                s.feat, s.legal_mask, s.target_pi, g.data()));
-                        }
-                        t_loss[static_cast<size_t>(tid)] = lsum;
-                    });
-                }
-                for (auto& w : workers) w.join();
-                std::fill(sum_pgrads.begin(), sum_pgrads.end(), 0.0f);
-                float inv_b = 1.0f / static_cast<float>(bsz);
-                for (int tid = 0; tid < nt; ++tid) {
-                    p_loss_sum += t_loss[static_cast<size_t>(tid)];
-                    const auto& g = t_pgrads[static_cast<size_t>(tid)];
-                    for (size_t k = 0; k < pp_sz; ++k) sum_pgrads[k] += g[k];
-                }
-                for (size_t k = 0; k < pp_sz; ++k) sum_pgrads[k] *= inv_b;
-                opt_p.update(out_model.policy_net.params, sum_pgrads, lr, 1e-4f, 2.0f);
-                p_seen += bsz;
-            }
             last_p_loss = (p_seen > 0) ? (p_loss_sum / static_cast<double>(p_seen)) : 0.0;
         }
 
-        // 3. Held-out validation (disjoint seeds 500,000..500,149) with pure neural MCTS
+        // Save per-generation checkpoint!
+        out_model.save(cfg.out_model_path + ".gen" + std::to_string(gen) + ".bin");
+
+        // 3. Held-out validation (disjoint seeds 500,000..500,199) with pure neural MCTS
         double val_std = eval_validation_wr(std_rs, 500000u, cfg.val_std_games, cfg.val_sims, nt, out_model);
         double val_hard = cfg.joint_hard
             ? eval_validation_wr(hard_rs, 500100u, cfg.val_hard_games, cfg.val_sims, nt, out_model)
             : 0.0;
-        double score = cfg.joint_hard ? (0.65 * val_std + 0.35 * val_hard) : val_std;
+        double score = cfg.joint_hard ? (0.50 * val_std + 0.50 * val_hard) : val_std;
 
         bool saved = false;
         if (gen >= 2) {
@@ -893,6 +869,7 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
         gm.elapsed_sec = elapsed;
         gm.saved_best = saved;
         history.push_back(gm);
+        save_train_log_json(cfg.out_model_path + ".train.json", cfg, history);
 
         std::cout << std::setw(3) << gen << " | "
                   << std::fixed << std::setprecision(1) << std::setw(10) << (sp_wr * 100.0) << "% | "
@@ -910,8 +887,7 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
         // Immediately clear Gen-0 warm-start replay buffer & AdamW moments so Gen 1+ are 100% pure self-play!
         if (gen == 0) {
             replay.clear();
-            opt_v.init(vp_sz);
-            opt_p.init(pp_sz);
+            opt.init(p_sz);
         }
     }
 

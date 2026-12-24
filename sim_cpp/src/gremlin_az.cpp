@@ -24,6 +24,8 @@
 #include <vector>
 
 #include "cards.hpp"
+#include "gaz2_net.hpp"
+#include "json_min.hpp"
 #include "prng.hpp"
 
 namespace shabbat::gaz {
@@ -86,14 +88,14 @@ enum class GPhase : uint8_t { TEAM_TURN = 0, TEAM_IC2 = 1, GREMLIN_TURN = 2, TEA
 enum class GLoss : uint8_t { NONE = 0, SHABBAT_CLOCK = 1, TOTAL_BALAGAN = 2 };
 
 struct GremConfig {
-    uint8_t rhythm = 2;             // 0=raw, 1=inter2, 2=end2, 3=end3
-    uint8_t balagan_limit = 4;      // 4 or 5 Blocked rooms
+    uint8_t rhythm = 3;             // 0=raw, 1=inter2, 2=end2, 3=end3
+    uint8_t balagan_limit = 5;      // 4 or 5 Blocked rooms (shipped: 5)
     uint8_t clock_len = 6;          // 5, 6, or 7 Clocks
     uint8_t start_tools = 2;        // 1, 2, or 3 face-up Tools
     bool box_aviel = true;          // exact printed one-time Cousin Aviel
     bool allow_lure = false;        // exact printed Team actions (no Snack Lure)
     bool tool_on_team_chore = true; // flip 1 Tool on Team Chore completion (max 3)
-    uint8_t grem_plays = 2;         // 2 or 3 plays for end2/end3
+    uint8_t grem_plays = 3;         // 2 or 3 plays for end2/end3 (shipped: 3)
     bool operator==(const GremConfig& o) const noexcept = default;
 };
 
@@ -134,12 +136,13 @@ static bool is_grem_step(const GremConfig& c, uint8_t step) noexcept {
 
 struct GremState {
     uint32_t seed = 1;
-    uint8_t total_chores = 6;
+    uint8_t total_chores = 10;
     GremConfig cfg{};
     uint8_t gremlin_helper = 0;
     uint8_t team_order[3] = {1, 2, 3};
     uint8_t step_in_round = 0;
     uint8_t round_num = 1;
+    uint16_t total_turns = 1;
     uint8_t active_helper = 1;
     uint8_t actions_rem = 2;
     bool mommy_free_used = false;
@@ -270,7 +273,7 @@ static void draw_gremlin_cards(GremState& s) noexcept {
     while (s.gremlin_hand.sz < 3) {
         if (s.gremlin_deck.empty()) {
             if (s.gremlin_discard.empty()) break;
-            Mulberry32 rng = make_reshuffle_rng(s.seed, static_cast<uint16_t>(s.round_num * 10 + s.step_in_round), s.round_num);
+            Mulberry32 rng(static_cast<uint32_t>(s.seed + static_cast<uint32_t>(s.total_turns) * 6151u + static_cast<uint32_t>(s.round_num) * 97u + s.gremlin_hand.sz));
             s.gremlin_deck = s.gremlin_discard;
             shuffle_with_mulberry(s.gremlin_deck.d, s.gremlin_deck.sz, rng);
             s.gremlin_discard.clear();
@@ -283,7 +286,7 @@ static void flip_one_tool(GremState& s) noexcept {
     if (s.ready_tools.sz >= 3) return;
     if (s.tool_deck.empty()) {
         if (s.tool_discard.empty()) return;
-        Mulberry32 rng = make_reshuffle_rng(s.seed ^ 0x55AAu, static_cast<uint16_t>(s.round_num * 10 + s.step_in_round), s.done_chores.sz);
+        Mulberry32 rng(static_cast<uint32_t>(s.seed + static_cast<uint32_t>(s.total_turns) * 4099u + static_cast<uint32_t>(s.round_num) * 257u));
         s.tool_deck = s.tool_discard;
         shuffle_with_mulberry(s.tool_deck.d, s.tool_deck.sz, rng);
         s.tool_discard.clear();
@@ -305,12 +308,15 @@ static GremState create_initial(uint8_t total_chores, uint32_t seed, int8_t forc
     s.seed = seed;
     s.total_chores = total_chores;
     s.cfg = cfg;
+    s.total_turns = 1;
+    // Match TS: options.gremlinHelperId ?? SEAT_ORDER[Math.floor(rng() * 4)]
     s.gremlin_helper = (forced_grem >= 0 && forced_grem < 4)
         ? static_cast<uint8_t>(forced_grem)
-        : static_cast<uint8_t>(rng.next_u32() & 3u);
+        : static_cast<uint8_t>(rng.next_u32() >> 30);
     uint8_t ti = 0;
     for (uint8_t h = 0; h < 4; ++h) if (h != s.gremlin_helper) s.team_order[ti++] = h;
 
+    // 2. Rooms shuffle
     uint8_t sr[12];
     for (uint8_t i = 0; i < 12; ++i) sr[i] = i;
     shuffle_with_mulberry(sr, 12, rng);
@@ -333,6 +339,21 @@ static GremState create_initial(uint8_t total_chores, uint32_t seed, int8_t forc
     s.rooms_mask = set_room_state(set_room_state(0, 1, ROOM_CLUTTERED), 7, ROOM_CLUTTERED);
     for (uint8_t h = 0; h < 4; ++h) s.helper_pos[h] = (h == s.gremlin_helper) ? 4 : HELPER_START_SLOTS[h];
 
+    // 4. Separate Tools (matches TS order: Tools -> Slow-Downs -> Chores)
+    uint8_t tl[10];
+    for (uint8_t i = 0; i < 10; ++i) tl[i] = i;
+    shuffle_with_mulberry(tl, 10, rng);
+    for (uint8_t i = 0; i < cfg.start_tools; ++i) s.ready_tools.push(tl[i]);
+    for (uint8_t i = cfg.start_tools; i < 10; ++i) s.tool_deck.push(tl[i]);
+
+    // 5. Separate Slow-Downs
+    uint8_t sl[18];
+    for (uint8_t i = 0; i < 18; ++i) sl[i] = static_cast<uint8_t>(10 + i);
+    shuffle_with_mulberry(sl, 18, rng);
+    for (uint8_t i = 0; i < 18; ++i) s.gremlin_deck.push(sl[i]);
+    draw_gremlin_cards(s);
+
+    // 6. Deal Missions
     uint8_t ch[18];
     for (uint8_t i = 0; i < 18; ++i) ch[i] = i;
     shuffle_with_mulberry(ch, 18, rng);
@@ -340,22 +361,11 @@ static GremState create_initial(uint8_t total_chores, uint32_t seed, int8_t forc
     for (uint8_t i = 4; i < total_chores; ++i) s.chore_deck.push(ch[i]);
     for (uint8_t i = total_chores; i < 18; ++i) s.boxed_chores.push(ch[i]);
 
+    // 7. Shabbat Clock
     uint8_t afternoon_clocks = static_cast<uint8_t>(cfg.clock_len - 1);
     for (uint8_t i = 0; i < afternoon_clocks; ++i) s.clock_row.push(i);
     s.clock_row.push(SHABBAT_BEGINS_CLOCK_IDX);
     for (uint8_t i = afternoon_clocks; i < 9; ++i) s.boxed_clocks.push(i);
-
-    uint8_t tl[10];
-    for (uint8_t i = 0; i < 10; ++i) tl[i] = i;
-    shuffle_with_mulberry(tl, 10, rng);
-    for (uint8_t i = 0; i < cfg.start_tools; ++i) s.ready_tools.push(tl[i]);
-    for (uint8_t i = cfg.start_tools; i < 10; ++i) s.tool_deck.push(tl[i]);
-
-    uint8_t sl[18];
-    for (uint8_t i = 0; i < 18; ++i) sl[i] = static_cast<uint8_t>(10 + i);
-    shuffle_with_mulberry(sl, 18, rng);
-    for (uint8_t i = 0; i < 18; ++i) s.gremlin_deck.push(sl[i]);
-    draw_gremlin_cards(s);
 
     s.active_helper = s.team_order[0];
     return s;
@@ -676,6 +686,7 @@ static void advance_turn(GremState& s, TeamCanon& canon) noexcept {
         ++s.round_num;
         s.step_in_round = 0;
     }
+    ++s.total_turns;
     if (is_grem_step(s.cfg, s.step_in_round)) {
         s.phase = GPhase::GREMLIN_TURN;
     } else {
@@ -862,9 +873,19 @@ static void get_grem_actions(const GremState& s, Vec<uint8_t, 27>& out) noexcept
         uint8_t sidx = static_cast<uint8_t>(s.gremlin_hand.d[ci] - 10);
         uint8_t z1 = SLOW_ZONE1_BY_IDX[sidx];
         int8_t z2 = (SLOW_KIND_BY_IDX[sidx] == SLOW_DOUBLE_TROUBLE) ? SLOW_ZONE2_BY_IDX[sidx] : -1;
+        int8_t first_zone_sl = -1;
+        uint8_t non_blk_cnt = 0;
         for (uint8_t sl = 0; sl < 9; ++sl) {
             uint8_t rz = s.room_zones[sl];
-            if (rz == z1 || static_cast<int8_t>(rz) == z2) out.push(static_cast<uint8_t>(ci * 9 + sl));
+            if (rz != z1 && static_cast<int8_t>(rz) != z2) continue;
+            if (first_zone_sl < 0) first_zone_sl = static_cast<int8_t>(sl);
+            if (get_room_state(s.rooms_mask, sl) != ROOM_BLOCKED) {
+                out.push(static_cast<uint8_t>(ci * 9 + sl));
+                ++non_blk_cnt;
+            }
+        }
+        if (non_blk_cnt == 0 && first_zone_sl >= 0) {
+            out.push(static_cast<uint8_t>(ci * 9 + static_cast<uint8_t>(first_zone_sl)));
         }
     }
 }
@@ -875,28 +896,37 @@ static bool apply_grem_action(GremState& s, uint8_t ga) noexcept {
     if (ci >= s.gremlin_hand.sz || sl >= 9) return false;
     uint8_t card = s.gremlin_hand.d[ci];
     uint8_t sidx = static_cast<uint8_t>(card - 10);
-    s.gremlin_hand.erase_first(card);
+    for (uint8_t i = static_cast<uint8_t>(ci + 1); i < s.gremlin_hand.sz; ++i) {
+        s.gremlin_hand.d[i - 1] = s.gremlin_hand.d[i];
+    }
+    --s.gremlin_hand.sz;
     s.helper_pos[s.gremlin_helper] = sl;
 
     uint8_t sk = SLOW_KIND_BY_IDX[sidx];
     if (sk == SLOW_TIME_FLIES) {
         s.boxed_slows.push(sidx);
-        if (trigger_clock(s)) return true;
-        if (get_room_state(s.rooms_mask, sl) != ROOM_BLOCKED) hit_slot_as_gremlin(s, sl);
-        else hit_zone_auto(s, ZONE_KITCHEN);
+        if (trigger_clock(s)) {
+            draw_gremlin_cards(s);
+            return true;
+        }
+        hit_slot_as_gremlin(s, sl);
     } else if (sk == SLOW_SINGLE_ZONE) {
         s.gremlin_discard.push(card);
-        if (get_room_state(s.rooms_mask, sl) != ROOM_BLOCKED) hit_slot_as_gremlin(s, sl);
-        else hit_zone_auto(s, SLOW_ZONE1_BY_IDX[sidx]);
+        hit_slot_as_gremlin(s, sl);
     } else {
         s.gremlin_discard.push(card);
         uint8_t z1 = SLOW_ZONE1_BY_IDX[sidx], z2 = static_cast<uint8_t>(SLOW_ZONE2_BY_IDX[sidx]);
         uint8_t rz = s.room_zones[sl];
-        if (get_room_state(s.rooms_mask, sl) != ROOM_BLOCKED) hit_slot_as_gremlin(s, sl);
-        else hit_zone_auto(s, rz);
+        hit_slot_as_gremlin(s, sl);
         hit_zone_auto(s, (rz == z1) ? z2 : z1);
     }
     draw_gremlin_cards(s);
+    // Instant Total Balagan check (shipped 635d257): Gremlin wins immediately on 5 Red Blocked even on Play 1/2
+    if (count_blocked_rooms(s.rooms_mask) >= s.cfg.balagan_limit) {
+        s.phase = GPhase::GREMLIN_WIN;
+        s.loss = GLoss::TOTAL_BALAGAN;
+        return true;
+    }
     TeamCanon dummy;
     advance_turn(s, dummy);
     return true;
@@ -1031,30 +1061,23 @@ static float team_progress(const GremState& s) noexcept {
 }
 
 // ---------------------------------------------------------------------------
-// Spatial-Equivariant Features (strictly from TeamObs or GremObs!)
+// GAZ2 Zero-Cheating Card-Counting Features (strictly from TeamObs or GremObs!)
 // ---------------------------------------------------------------------------
-constexpr int SLOT_DIM = 20;
-constexpr int GLOB_DIM = 48;
-constexpr int CFEAT_DIM = 10;
-constexpr int SHID = 24;
-constexpr int POOL_DIM = SHID * 2;        // 48
-constexpr int TRUNK_IN = POOL_DIM + GLOB_DIM; // 96
-constexpr int HID1 = 64;
-constexpr int HID2 = 32;
-constexpr int T_GLOB_ACTS = TEAM_ACTS - 18; // 55 (actions 18..72)
-constexpr int T_POL_SHID = 16;
-constexpr int G_POL_HID = 16;
-
-struct ObsFeat {
-    float slot[9][SLOT_DIM]{};
-    float glob[GLOB_DIM]{};
-};
-
 static void fill_team_feat(const TeamObs& o, ObsFeat& f) noexcept {
-    std::memset(&f, 0, sizeof(f));
-    uint8_t zcnt[4]{};
+    f = ObsFeat{};
+    uint8_t zcnt[4]{}, z_clr[4]{}, z_clut[4]{}, z_blk[4]{};
+    int8_t fc_z[4] = {-1, -1, -1, -1}, fclr_z[4] = {-1, -1, -1, -1};
+    for (uint8_t sl = 0; sl < 9; ++sl) {
+        uint8_t z = o.room_zones[sl];
+        f.room_zones[sl] = z;
+        ++zcnt[z];
+        uint8_t st = get_room_state(o.rooms_mask, sl);
+        if (st == ROOM_CLEAR) { ++z_clr[z]; if (fclr_z[z] < 0) fclr_z[z] = int8_t(sl); }
+        else if (st == ROOM_CLUTTERED) { ++z_clut[z]; if (fc_z[z] < 0) fc_z[z] = int8_t(sl); }
+        else ++z_blk[z];
+    }
     uint8_t z_tc[4]{}, z_epu[4]{}, z_del_act[4]{}, z_del_all[4]{};
-    for (uint8_t sl = 0; sl < 9; ++sl) ++zcnt[o.room_zones[sl]];
+    uint8_t carried_ez[4][4]{};
     for (uint8_t i = 0; i < o.chore_row.sz; ++i) {
         uint8_t c = o.chore_row.d[i];
         if (CHORE_IS_ERRAND[c]) ++z_epu[CHORE_START_ZONE[c]];
@@ -1066,45 +1089,73 @@ static void fill_team_feat(const TeamObs& o, ObsFeat& f) noexcept {
         carried_tot = static_cast<uint8_t>(carried_tot + o.carried[h].sz);
         for (uint8_t i = 0; i < o.carried[h].sz; ++i) {
             uint8_t ez = static_cast<uint8_t>(CHORE_END_ZONE[o.carried[h].d[i]]);
+            ++carried_ez[h][ez];
             ++z_del_all[ez];
             if (h == o.active_helper) ++z_del_act[ez];
         }
     }
     uint8_t act_sl = o.helper_pos[o.active_helper];
+    f.active_slot = act_sl;
+    int clut_unguarded = 0;
     for (uint8_t sl = 0; sl < 9; ++sl) {
         float* s = f.slot[sl];
         uint8_t st = get_room_state(o.rooms_mask, sl);
         uint8_t z = o.room_zones[sl];
         s[st] = 1.0f;
         s[3 + z] = 1.0f;
-        bool any_team = false;
+        uint8_t team_here = 0;
         for (uint8_t h = 0; h < 4; ++h) {
             if (o.helper_pos[h] == sl) {
                 s[7 + h] = 1.0f;
-                if (h != o.gremlin_helper) any_team = true;
+                if (h != o.gremlin_helper) ++team_here;
             }
         }
         s[11] = (o.helper_pos[o.gremlin_helper] == sl) ? 1.0f : 0.0f;
         s[12] = (act_sl == sl) ? 1.0f : 0.0f;
-        s[13] = any_team ? 1.0f : 0.0f;
+        s[13] = (team_here > 0) ? 1.0f : 0.0f;
         s[14] = static_cast<float>(helper_dist(o.active_helper, act_sl, sl)) * 0.25f;
         s[15] = static_cast<float>(z_tc[z]) * 0.5f;
         s[16] = static_cast<float>(z_epu[z]) * 0.5f;
         s[17] = static_cast<float>(z_del_act[z]) * 0.5f;
         s[18] = static_cast<float>(z_del_all[z]) * 0.5f;
         s[19] = (zcnt[z] == 1) ? 1.0f : 0.0f;
+        // Enhanced spatial/tactical slot features (20..31)
+        s[20] = (sl == 4) ? 1.0f : 0.0f;
+        s[21] = (sl == 0 || sl == 2 || sl == 6 || sl == 8) ? 1.0f : 0.0f;
+        s[22] = static_cast<float>(ORTHO_NEIGHBORS[sl].count) * 0.25f;
+        bool abba_g = (o.gremlin_helper != HELPER_ABBA && o.helper_pos[HELPER_ABBA] == sl && st == ROOM_CLUTTERED);
+        bool will_b = (st == ROOM_CLUTTERED && !abba_g);
+        if (will_b) ++clut_unguarded;
+        bool nael_b = (o.gremlin_helper != HELPER_NAEL && o.helper_pos[HELPER_NAEL] == sl && st == ROOM_CLUTTERED && team_here >= 2);
+        s[23] = abba_g ? 1.0f : 0.0f;
+        s[24] = will_b ? 1.0f : 0.0f;
+        s[25] = nael_b ? 1.0f : 0.0f;
+        s[26] = (fc_z[z] == int8_t(sl)) ? 1.0f : 0.0f;
+        s[27] = (fclr_z[z] == int8_t(sl)) ? 1.0f : 0.0f;
+        int min_td = 4;
+        for (uint8_t h = 0; h < 4; ++h) {
+            if (h == o.gremlin_helper) continue;
+            int d = helper_dist(h, o.helper_pos[h], sl);
+            if (d < min_td) min_td = d;
+        }
+        s[28] = static_cast<float>(min_td) * 0.25f;
+        s[29] = static_cast<float>(z_blk[z]) * 0.333333f;
+        s[30] = static_cast<float>(z_clut[z]) * 0.333333f;
+        s[31] = static_cast<float>(z_clr[z]) * 0.333333f;
     }
+
     float* g = f.glob;
     float tot = static_cast<float>(std::max<uint8_t>(1, o.total_chores));
     float clen = static_cast<float>(std::max<uint8_t>(1, o.cfg.clock_len));
     float blim = static_cast<float>(std::max<uint8_t>(1, o.cfg.balagan_limit));
+    uint8_t n_blk = count_blocked_rooms(o.rooms_mask);
     g[0] = static_cast<float>(o.done_sz) / tot;
     g[1] = static_cast<float>(std::max(0, int(o.total_chores) - int(o.done_sz))) * 0.1f;
     g[2] = tot * 0.1f;
     g[3] = static_cast<float>(o.clock_rem) / clen;
     g[4] = clen / 7.0f;
     g[5] = static_cast<float>(o.clock_shields_sz) / 3.0f;
-    g[6] = static_cast<float>(count_blocked_rooms(o.rooms_mask)) / blim;
+    g[6] = static_cast<float>(n_blk) / blim;
     g[7] = static_cast<float>(count_cluttered_rooms(o.rooms_mask)) / 6.0f;
     g[8] = blim / 5.0f;
     g[9] = static_cast<float>(o.step_in_round) / 6.0f;
@@ -1119,23 +1170,109 @@ static void fill_team_feat(const TeamObs& o, ObsFeat& f) noexcept {
     g[26] = static_cast<float>(o.gremlin_hand_sz) / 3.0f;
     g[27] = static_cast<float>(o.gremlin_deck_sz) / 18.0f;
     g[28] = static_cast<float>(o.boxed_slows_sz);
+    uint32_t disc_mask = 0;
     for (uint8_t i = 0; i < o.gremlin_discard.sz; ++i) {
         uint8_t si = static_cast<uint8_t>(o.gremlin_discard.d[i] - 10);
+        disc_mask |= 1u << si;
         g[29 + SLOW_ZONE1_BY_IDX[si]] += 0.25f;
         if (SLOW_KIND_BY_IDX[si] == SLOW_DOUBLE_TROUBLE) g[29 + SLOW_ZONE2_BY_IDX[si]] += 0.25f;
     }
+    if (o.boxed_slows_sz > 0) disc_mask |= 1u << TIME_FLIES_SLOW_IDX;
     g[33] = static_cast<float>(carried_tot) / 6.0f;
     g[34] = static_cast<float>(o.cfg.rhythm) / 3.0f;
     g[35] = static_cast<float>(o.cfg.grem_plays) / 3.0f;
     g[36] = o.cfg.tool_on_team_chore ? 1.0f : 0.0f;
     g[37] = static_cast<float>(o.cfg.start_tools) / 3.0f;
+
+    // 38..49: Exact Zero-Cheating Gremlin Unseen Slow-Down Card Counting!
+    int unseen_sz[4]{}, unseen_hits[4]{}, unseen_tot = 0;
+    int unseen_dt0 = 0, unseen_dt1 = 0, unseen_tf = 0;
+    for (uint8_t si = 0; si < 18; ++si) {
+        if (disc_mask & (1u << si)) continue;
+        ++unseen_tot;
+        uint8_t sk = SLOW_KIND_BY_IDX[si];
+        uint8_t z1 = SLOW_ZONE1_BY_IDX[si];
+        if (sk == SLOW_SINGLE_ZONE) { ++unseen_sz[z1]; ++unseen_hits[z1]; }
+        else if (sk == SLOW_DOUBLE_TROUBLE) {
+            uint8_t z2 = static_cast<uint8_t>(SLOW_ZONE2_BY_IDX[si]);
+            ++unseen_hits[z1]; ++unseen_hits[z2];
+            if (z1 == ZONE_KITCHEN) unseen_dt0 = 1; else unseen_dt1 = 1;
+        } else { ++unseen_hits[ZONE_KITCHEN]; unseen_tf = 1; }
+    }
+    for (int z = 0; z < 4; ++z) g[38 + z] = static_cast<float>(unseen_sz[z]) * 0.25f;
+    g[42] = static_cast<float>(unseen_dt0);
+    g[43] = static_cast<float>(unseen_dt1);
+    g[44] = static_cast<float>(unseen_tf);
+    float h_scale = (unseen_tot > 0) ? (static_cast<float>(o.gremlin_hand_sz) / static_cast<float>(unseen_tot)) : 0.0f;
+    for (int z = 0; z < 4; ++z) g[45 + z] = std::min(1.0f, static_cast<float>(unseen_hits[z]) * h_scale);
+    g[49] = static_cast<float>(unseen_tot) / 18.0f;
+
+    // 50..57: Exact Unseen Mission Deck Zone Demand (strictly from seen_mission_mask!)
+    int u_tc[4]{}, u_err[4]{}, u_m = 0;
+    for (uint8_t c = 0; c < 18; ++c) {
+        if (o.seen_mission_mask & (1u << c)) continue;
+        ++u_m;
+        if (CHORE_IS_ERRAND[c]) ++u_err[CHORE_START_ZONE[c]]; else ++u_tc[CHORE_START_ZONE[c]];
+    }
+    float ms = (u_m > 0) ? (static_cast<float>(o.chore_deck_sz) / static_cast<float>(u_m)) * 0.25f : 0.0f;
+    for (int z = 0; z < 4; ++z) g[50 + z] = static_cast<float>(u_tc[z]) * ms;
+    for (int z = 0; z < 4; ++z) g[54 + z] = static_cast<float>(u_err[z]) * ms;
+
+    // 58..73: Per-Helper Carried Destination Counts (4x4)
+    for (int h = 0; h < 4; ++h)
+        for (int ez = 0; ez < 4; ++ez)
+            g[58 + h * 4 + ez] = static_cast<float>(carried_ez[h][ez]) * 0.333333f;
+
+    // 74..85: Per-Zone Geometry & Rendezvous Summary (4x3)
+    for (uint8_t z = 0; z < 4; ++z) {
+        int m1 = 5, m2 = 8;
+        for (uint8_t sl = 0; sl < 9; ++sl) {
+            if (o.room_zones[sl] != z) continue;
+            uint8_t st = get_room_state(o.rooms_mask, sl);
+            if (st == ROOM_BLOCKED) continue;
+            int da = helper_dist(o.active_helper, act_sl, sl) + ((st == ROOM_CLUTTERED && o.active_helper != HELPER_MOMMY) ? 1 : 0);
+            if (da < m1) m1 = da;
+            for (uint8_t h1 = 0; h1 < 4; ++h1) {
+                if (h1 == o.gremlin_helper) continue;
+                for (uint8_t h2 = h1 + 1; h2 < 4; ++h2) {
+                    if (h2 == o.gremlin_helper) continue;
+                    int pen = (st == ROOM_CLUTTERED && h1 != HELPER_NAEL && h2 != HELPER_NAEL) ? 1 : 0;
+                    int d = helper_dist(h1, o.helper_pos[h1], sl) + helper_dist(h2, o.helper_pos[h2], sl) + pen;
+                    if (d < m2) m2 = d;
+                }
+            }
+        }
+        g[74 + z * 3 + 0] = static_cast<float>(std::min(m1, 5)) * 0.2f;
+        g[74 + z * 3 + 1] = static_cast<float>(std::min(m2, 8)) * 0.125f;
+        g[74 + z * 3 + 2] = (z_blk[z] == zcnt[z] && zcnt[z] > 0) ? 1.0f : 0.0f;
+    }
+
+    // 86..95: Tempo & Tactical Flags
+    int rem_team_ap = static_cast<int>(o.actions_rem) + std::max(0, 2 - int(o.step_in_round)) * 2;
+    g[86] = static_cast<float>(rem_team_ap) / 6.0f;
+    g[87] = static_cast<float>(std::max(0, int(o.cfg.balagan_limit) - int(n_blk))) / 5.0f;
+    g[88] = static_cast<float>(clut_unguarded) / 6.0f;
+    for (uint8_t h = 0; h < 4; ++h) g[89 + h] = (h != o.gremlin_helper) ? 1.0f : 0.0f;
+    g[93] = (o.clock_rem <= 1) ? 1.0f : 0.0f;
+    g[94] = (o.clock_rem <= 2) ? 1.0f : 0.0f;
+    g[95] = (o.chore_deck_sz == 0) ? 1.0f : 0.0f;
 }
 
 static void fill_grem_feat(const GremObs& o, ObsFeat& f) noexcept {
-    std::memset(&f, 0, sizeof(f));
-    uint8_t zcnt[4]{};
+    f = ObsFeat{};
+    uint8_t zcnt[4]{}, z_clr[4]{}, z_clut[4]{}, z_blk[4]{};
+    int8_t fc_z[4] = {-1, -1, -1, -1}, fclr_z[4] = {-1, -1, -1, -1};
+    for (uint8_t sl = 0; sl < 9; ++sl) {
+        uint8_t z = o.room_zones[sl];
+        f.room_zones[sl] = z;
+        ++zcnt[z];
+        uint8_t st = get_room_state(o.rooms_mask, sl);
+        if (st == ROOM_CLEAR) { ++z_clr[z]; if (fclr_z[z] < 0) fclr_z[z] = int8_t(sl); }
+        else if (st == ROOM_CLUTTERED) { ++z_clut[z]; if (fc_z[z] < 0) fc_z[z] = int8_t(sl); }
+        else ++z_blk[z];
+    }
     uint8_t z_tc[4]{}, z_epu[4]{}, z_del_all[4]{};
-    for (uint8_t sl = 0; sl < 9; ++sl) ++zcnt[o.room_zones[sl]];
+    uint8_t carried_ez[4][4]{};
     for (uint8_t i = 0; i < o.chore_row.sz; ++i) {
         uint8_t c = o.chore_row.d[i];
         if (CHORE_IS_ERRAND[c]) ++z_epu[CHORE_START_ZONE[c]];
@@ -1145,64 +1282,100 @@ static void fill_grem_feat(const GremObs& o, ObsFeat& f) noexcept {
     for (uint8_t h = 0; h < 4; ++h) {
         if (h == o.gremlin_helper) continue;
         carried_tot = static_cast<uint8_t>(carried_tot + o.carried[h].sz);
-        for (uint8_t i = 0; i < o.carried[h].sz; ++i) ++z_del_all[CHORE_END_ZONE[o.carried[h].d[i]]];
+        for (uint8_t i = 0; i < o.carried[h].sz; ++i) {
+            uint8_t ez = static_cast<uint8_t>(CHORE_END_ZONE[o.carried[h].d[i]]);
+            ++carried_ez[h][ez];
+            ++z_del_all[ez];
+        }
     }
+    f.active_slot = o.helper_pos[o.gremlin_helper];
+    int clut_unguarded = 0;
     for (uint8_t sl = 0; sl < 9; ++sl) {
         float* s = f.slot[sl];
         uint8_t st = get_room_state(o.rooms_mask, sl);
         uint8_t z = o.room_zones[sl];
         s[st] = 1.0f;
         s[3 + z] = 1.0f;
-        bool any_team = false;
+        uint8_t team_here = 0;
         for (uint8_t h = 0; h < 4; ++h) {
             if (o.helper_pos[h] == sl) {
                 s[7 + h] = 1.0f;
-                if (h != o.gremlin_helper) any_team = true;
+                if (h != o.gremlin_helper) ++team_here;
             }
         }
         s[11] = (o.helper_pos[o.gremlin_helper] == sl) ? 1.0f : 0.0f;
         s[12] = 0.0f;
-        s[13] = any_team ? 1.0f : 0.0f;
+        s[13] = (team_here > 0) ? 1.0f : 0.0f;
         s[14] = 0.0f;
         s[15] = static_cast<float>(z_tc[z]) * 0.5f;
         s[16] = static_cast<float>(z_epu[z]) * 0.5f;
         s[17] = static_cast<float>(z_del_all[z]) * 0.5f;
         s[18] = static_cast<float>(z_del_all[z]) * 0.5f;
         s[19] = (zcnt[z] == 1) ? 1.0f : 0.0f;
+        s[20] = (sl == 4) ? 1.0f : 0.0f;
+        s[21] = (sl == 0 || sl == 2 || sl == 6 || sl == 8) ? 1.0f : 0.0f;
+        s[22] = static_cast<float>(ORTHO_NEIGHBORS[sl].count) * 0.25f;
+        bool abba_g = (o.gremlin_helper != HELPER_ABBA && o.helper_pos[HELPER_ABBA] == sl && st == ROOM_CLUTTERED);
+        bool will_b = (st == ROOM_CLUTTERED && !abba_g);
+        if (will_b) ++clut_unguarded;
+        bool nael_b = (o.gremlin_helper != HELPER_NAEL && o.helper_pos[HELPER_NAEL] == sl && st == ROOM_CLUTTERED && team_here >= 2);
+        s[23] = abba_g ? 1.0f : 0.0f;
+        s[24] = will_b ? 1.0f : 0.0f;
+        s[25] = nael_b ? 1.0f : 0.0f;
+        s[26] = (fc_z[z] == int8_t(sl)) ? 1.0f : 0.0f;
+        s[27] = (fclr_z[z] == int8_t(sl)) ? 1.0f : 0.0f;
+        int min_td = 4;
+        for (uint8_t h = 0; h < 4; ++h) {
+            if (h == o.gremlin_helper) continue;
+            int d = helper_dist(h, o.helper_pos[h], sl);
+            if (d < min_td) min_td = d;
+        }
+        s[28] = static_cast<float>(min_td) * 0.25f;
+        s[29] = static_cast<float>(z_blk[z]) * 0.333333f;
+        s[30] = static_cast<float>(z_clut[z]) * 0.333333f;
+        s[31] = static_cast<float>(z_clr[z]) * 0.333333f;
     }
+
     float* g = f.glob;
     float tot = static_cast<float>(std::max<uint8_t>(1, o.total_chores));
     float clen = static_cast<float>(std::max<uint8_t>(1, o.cfg.clock_len));
     float blim = static_cast<float>(std::max<uint8_t>(1, o.cfg.balagan_limit));
+    uint8_t n_blk = count_blocked_rooms(o.rooms_mask);
     g[0] = static_cast<float>(o.done_sz) / tot;
     g[1] = static_cast<float>(std::max(0, int(o.total_chores) - int(o.done_sz))) * 0.1f;
     g[2] = tot * 0.1f;
     g[3] = static_cast<float>(o.clock_rem) / clen;
     g[4] = clen / 7.0f;
     g[5] = static_cast<float>(o.clock_shields_sz) / 3.0f;
-    g[6] = static_cast<float>(count_blocked_rooms(o.rooms_mask)) / blim;
+    g[6] = static_cast<float>(n_blk) / blim;
     g[7] = static_cast<float>(count_cluttered_rooms(o.rooms_mask)) / 6.0f;
     g[8] = blim / 5.0f;
     g[9] = static_cast<float>(o.step_in_round) / 6.0f;
     g[13 + o.gremlin_helper] = 1.0f;
     for (int k = 0; k < 3; ++k) g[21 + k] = static_cast<float>(o.ready_tool_counts[k]) / 3.0f;
-    g[24] = 0.0f; // hidden from Gremlin
+    g[24] = 0.0f; // tool deck hidden from Gremlin
     g[25] = static_cast<float>(o.boxed_tools_sz) / 3.0f;
     g[26] = static_cast<float>(o.gremlin_hand.sz) / 3.0f;
     g[27] = static_cast<float>(o.gremlin_deck_sz) / 18.0f;
     g[28] = static_cast<float>(o.boxed_slows_sz);
+    uint32_t known_out = 0;
     for (uint8_t i = 0; i < o.gremlin_discard.sz; ++i) {
         uint8_t si = static_cast<uint8_t>(o.gremlin_discard.d[i] - 10);
+        known_out |= 1u << si;
         g[29 + SLOW_ZONE1_BY_IDX[si]] += 0.25f;
         if (SLOW_KIND_BY_IDX[si] == SLOW_DOUBLE_TROUBLE) g[29 + SLOW_ZONE2_BY_IDX[si]] += 0.25f;
     }
+    if (o.boxed_slows_sz > 0) known_out |= 1u << TIME_FLIES_SLOW_IDX;
     g[33] = static_cast<float>(carried_tot) / 6.0f;
     g[34] = static_cast<float>(o.cfg.rhythm) / 3.0f;
     g[35] = static_cast<float>(o.cfg.grem_plays) / 3.0f;
     g[36] = o.cfg.tool_on_team_chore ? 1.0f : 0.0f;
     g[37] = static_cast<float>(o.cfg.start_tools) / 3.0f;
+
+    // 38..43: Gremlin's OWN private 3-card hand exact composition (compatible with GAZ1 indices!)
     for (uint8_t i = 0; i < o.gremlin_hand.sz; ++i) {
         uint8_t si = static_cast<uint8_t>(o.gremlin_hand.d[i] - 10);
+        known_out |= 1u << si;
         g[38 + SLOW_ZONE1_BY_IDX[si]] += 0.5f;
         if (SLOW_KIND_BY_IDX[si] == SLOW_DOUBLE_TROUBLE) {
             g[38 + SLOW_ZONE2_BY_IDX[si]] += 0.5f;
@@ -1210,482 +1383,57 @@ static void fill_grem_feat(const GremObs& o, ObsFeat& f) noexcept {
         }
         if (SLOW_KIND_BY_IDX[si] == SLOW_TIME_FLIES) g[43] = 1.0f;
     }
+    // 44..50: Exact remaining cards in Gremlin Deck (strictly 18 - hand - discard - boxed!)
+    int dk_sz[4]{}, dk_dt0 = 0, dk_dt1 = 0, dk_tf = 0;
+    for (uint8_t si = 0; si < 18; ++si) {
+        if (known_out & (1u << si)) continue;
+        uint8_t sk = SLOW_KIND_BY_IDX[si];
+        uint8_t z1 = SLOW_ZONE1_BY_IDX[si];
+        if (sk == SLOW_SINGLE_ZONE) ++dk_sz[z1];
+        else if (sk == SLOW_DOUBLE_TROUBLE) { if (z1 == ZONE_KITCHEN) dk_dt0 = 1; else dk_dt1 = 1; }
+        else dk_tf = 1;
+    }
+    for (int z = 0; z < 4; ++z) g[44 + z] = static_cast<float>(dk_sz[z]) * 0.25f;
+    g[48] = static_cast<float>(dk_dt0);
+    g[49] = static_cast<float>(dk_dt1);
+    g[50] = static_cast<float>(dk_tf);
+
+    // 58..73: Per-Helper Carried Destination Counts (public!)
+    for (int h = 0; h < 4; ++h)
+        for (int ez = 0; ez < 4; ++ez)
+            g[58 + h * 4 + ez] = static_cast<float>(carried_ez[h][ez]) * 0.333333f;
+
+    // 74..85: Per-Zone Team Danger Summary
+    for (uint8_t z = 0; z < 4; ++z) {
+        int m2 = 8;
+        for (uint8_t sl = 0; sl < 9; ++sl) {
+            if (o.room_zones[sl] != z || get_room_state(o.rooms_mask, sl) == ROOM_BLOCKED) continue;
+            uint8_t st = get_room_state(o.rooms_mask, sl);
+            for (uint8_t h1 = 0; h1 < 4; ++h1) {
+                if (h1 == o.gremlin_helper) continue;
+                for (uint8_t h2 = h1 + 1; h2 < 4; ++h2) {
+                    if (h2 == o.gremlin_helper) continue;
+                    int pen = (st == ROOM_CLUTTERED && h1 != HELPER_NAEL && h2 != HELPER_NAEL) ? 1 : 0;
+                    int d = helper_dist(h1, o.helper_pos[h1], sl) + helper_dist(h2, o.helper_pos[h2], sl) + pen;
+                    if (d < m2) m2 = d;
+                }
+            }
+        }
+        g[74 + z * 3 + 0] = static_cast<float>(z_clut[z]) * 0.333333f;
+        g[74 + z * 3 + 1] = static_cast<float>(std::min(m2, 8)) * 0.125f;
+        g[74 + z * 3 + 2] = (z_blk[z] == zcnt[z] && zcnt[z] > 0) ? 1.0f : 0.0f;
+    }
+
+    // 86..95: Gremlin Tempo & Tactical Flags
+    int plays_rem = std::max(1, int(steps_per_round_for(o.cfg)) - int(o.step_in_round));
+    g[86] = static_cast<float>(plays_rem) / 3.0f;
+    g[87] = static_cast<float>(std::max(0, int(o.cfg.balagan_limit) - int(n_blk))) / 5.0f;
+    g[88] = static_cast<float>(clut_unguarded) / 6.0f;
+    for (uint8_t h = 0; h < 4; ++h) g[89 + h] = (h != o.gremlin_helper) ? 1.0f : 0.0f;
+    g[93] = (o.clock_rem <= 1) ? 1.0f : 0.0f;
+    g[94] = (o.clock_rem <= 2) ? 1.0f : 0.0f;
+    g[95] = (o.done_sz + o.chore_row.sz + carried_tot >= o.total_chores) ? 1.0f : 0.0f;
 }
-
-static void fill_card_feat(uint8_t card_ec, float cf[CFEAT_DIM]) noexcept {
-    std::memset(cf, 0, sizeof(float) * CFEAT_DIM);
-    uint8_t si = static_cast<uint8_t>(card_ec - 10);
-    cf[SLOW_ZONE1_BY_IDX[si]] = 1.0f;
-    if (SLOW_KIND_BY_IDX[si] == SLOW_DOUBLE_TROUBLE) {
-        cf[4 + SLOW_ZONE2_BY_IDX[si]] = 1.0f;
-        cf[8] = 1.0f;
-    }
-    if (SLOW_KIND_BY_IDX[si] == SLOW_TIME_FLIES) cf[9] = 1.0f;
-}
-
-// ---------------------------------------------------------------------------
-// Equivariant Neural Networks (TeamVal, TeamPol, GremVal, GremPol) + AdamW
-// ---------------------------------------------------------------------------
-struct AdamW {
-    std::vector<float> m, v;
-    uint32_t step = 0;
-    void init(size_t n) { m.assign(n, 0.0f); v.assign(n, 0.0f); step = 0; }
-    void update(std::vector<float>& p, const std::vector<float>& g, float lr, float wd = 1e-4f, float clip = 2.0f) noexcept {
-        double n2 = 0.0;
-        for (float x : g) n2 += static_cast<double>(x) * x;
-        float norm = static_cast<float>(std::sqrt(n2));
-        float sc = (norm > clip) ? (clip / norm) : 1.0f;
-        ++step;
-        constexpr float b1 = 0.9f, b2 = 0.999f, eps = 1e-8f;
-        float bc1 = 1.0f - std::pow(b1, static_cast<float>(step));
-        float bc2 = 1.0f - std::pow(b2, static_cast<float>(step));
-        for (size_t i = 0; i < p.size(); ++i) {
-            float gi = g[i] * sc;
-            m[i] = b1 * m[i] + (1.0f - b1) * gi;
-            v[i] = b2 * v[i] + (1.0f - b2) * gi * gi;
-            float mh = m[i] / bc1;
-            float vh = v[i] / bc2;
-            p[i] = p[i] * (1.0f - lr * wd) - lr * mh / (std::sqrt(vh) + eps);
-        }
-    }
-};
-
-// Shared trunk helper offsets:
-// W_SLOT[SLOT_DIM*SHID], B_SLOT[SHID], W_FC1[TRUNK_IN*HID1], B_FC1[HID1], W_FC2[HID1*HID2], B_FC2[HID2]
-constexpr size_t OFF_WS = 0;
-constexpr size_t OFF_BS = OFF_WS + SLOT_DIM * SHID;
-constexpr size_t OFF_W1 = OFF_BS + SHID;
-constexpr size_t OFF_B1 = OFF_W1 + TRUNK_IN * HID1;
-constexpr size_t OFF_W2 = OFF_B1 + HID1;
-constexpr size_t OFF_B2 = OFF_W2 + HID1 * HID2;
-constexpr size_t OFF_HEAD = OFF_B2 + HID2;
-
-static void xavier_fill(std::vector<float>& p, size_t off, int fan_in, int fan_out, FastRng& rng) noexcept {
-    float lim = std::sqrt(6.0f / static_cast<float>(fan_in + fan_out));
-    for (int i = 0; i < fan_in * fan_out; ++i) p[off + i] = (rng.next_float() * 2.0f - 1.0f) * lim;
-}
-
-struct TrunkCache {
-    float se[9][SHID];
-    uint8_t mx[SHID];
-    float ti[TRUNK_IN];
-    float h1[HID1];
-    float h2[HID2];
-};
-
-static void trunk_forward(const std::vector<float>& p, const ObsFeat& f, TrunkCache& c) noexcept {
-    const float* ws = p.data() + OFF_WS;
-    const float* bs = p.data() + OFF_BS;
-    for (int sl = 0; sl < 9; ++sl) {
-        const float* x = f.slot[sl];
-        for (int j = 0; j < SHID; ++j) {
-            float a = bs[j];
-            for (int i = 0; i < SLOT_DIM; ++i) a += x[i] * ws[j * SLOT_DIM + i];
-            c.se[sl][j] = (a > 0.0f) ? a : 0.0f;
-        }
-    }
-    for (int j = 0; j < SHID; ++j) {
-        float sum = 0.0f, mxv = c.se[0][j];
-        uint8_t mxi = 0;
-        for (int sl = 0; sl < 9; ++sl) {
-            float v = c.se[sl][j];
-            sum += v;
-            if (v > mxv) { mxv = v; mxi = static_cast<uint8_t>(sl); }
-        }
-        c.ti[j] = sum * (1.0f / 9.0f);
-        c.ti[SHID + j] = mxv;
-        c.mx[j] = mxi;
-    }
-    std::memcpy(c.ti + POOL_DIM, f.glob, sizeof(float) * GLOB_DIM);
-    const float* w1 = p.data() + OFF_W1;
-    const float* b1 = p.data() + OFF_B1;
-    for (int j = 0; j < HID1; ++j) {
-        float a = b1[j];
-        for (int i = 0; i < TRUNK_IN; ++i) a += c.ti[i] * w1[j * TRUNK_IN + i];
-        c.h1[j] = (a > 0.0f) ? a : 0.0f;
-    }
-    const float* w2 = p.data() + OFF_W2;
-    const float* b2 = p.data() + OFF_B2;
-    for (int j = 0; j < HID2; ++j) {
-        float a = b2[j];
-        for (int i = 0; i < HID1; ++i) a += c.h1[i] * w2[j * HID1 + i];
-        c.h2[j] = (a > 0.0f) ? a : 0.0f;
-    }
-}
-
-static void trunk_backward(
-    const std::vector<float>& p,
-    const ObsFeat& f,
-    const TrunkCache& c,
-    const float dh2[HID2],
-    float dse_extra[9][SHID],
-    float* g) noexcept {
-    float dh1[HID1]{};
-    const float* w2 = p.data() + OFF_W2;
-    for (int j = 0; j < HID2; ++j) {
-        if (c.h2[j] <= 0.0f) continue;
-        float dz = dh2[j];
-        g[OFF_B2 + j] += dz;
-        for (int i = 0; i < HID1; ++i) {
-            g[OFF_W2 + j * HID1 + i] += dz * c.h1[i];
-            dh1[i] += dz * w2[j * HID1 + i];
-        }
-    }
-    float dti[TRUNK_IN]{};
-    const float* w1 = p.data() + OFF_W1;
-    for (int j = 0; j < HID1; ++j) {
-        if (c.h1[j] <= 0.0f) continue;
-        float dz = dh1[j];
-        g[OFF_B1 + j] += dz;
-        for (int i = 0; i < TRUNK_IN; ++i) {
-            g[OFF_W1 + j * TRUNK_IN + i] += dz * c.ti[i];
-            dti[i] += dz * w1[j * TRUNK_IN + i];
-        }
-    }
-    for (int sl = 0; sl < 9; ++sl) {
-        const float* x = f.slot[sl];
-        for (int j = 0; j < SHID; ++j) {
-            if (c.se[sl][j] <= 0.0f) continue;
-            float d = dti[j] * (1.0f / 9.0f) + ((c.mx[j] == sl) ? dti[SHID + j] : 0.0f);
-            if (dse_extra) d += dse_extra[sl][j];
-            if (d == 0.0f) continue;
-            g[OFF_BS + j] += d;
-            for (int i = 0; i < SLOT_DIM; ++i) g[OFF_WS + j * SLOT_DIM + i] += d * x[i];
-        }
-    }
-}
-
-struct EquivValNet {
-    static constexpr size_t PARAM_COUNT = OFF_HEAD + HID2 + 1;
-    std::vector<float> params;
-    void init(FastRng& rng) {
-        params.assign(PARAM_COUNT, 0.0f);
-        xavier_fill(params, OFF_WS, SLOT_DIM, SHID, rng);
-        xavier_fill(params, OFF_W1, TRUNK_IN, HID1, rng);
-        xavier_fill(params, OFF_W2, HID1, HID2, rng);
-        xavier_fill(params, OFF_HEAD, HID2, 1, rng);
-    }
-    float eval(const ObsFeat& f) const noexcept {
-        TrunkCache c; trunk_forward(params, f, c);
-        float z = params[OFF_HEAD + HID2];
-        for (int i = 0; i < HID2; ++i) z += c.h2[i] * params[OFF_HEAD + i];
-        return 1.0f / (1.0f + std::exp(-std::clamp(z, -20.0f, 20.0f)));
-    }
-    float forward_backward(const ObsFeat& f, float target, float* g) const noexcept {
-        TrunkCache c; trunk_forward(params, f, c);
-        float z = params[OFF_HEAD + HID2];
-        for (int i = 0; i < HID2; ++i) z += c.h2[i] * params[OFF_HEAD + i];
-        float pr = 1.0f / (1.0f + std::exp(-std::clamp(z, -20.0f, 20.0f)));
-        float dz = pr - target;
-        g[OFF_HEAD + HID2] += dz;
-        float dh2[HID2]{};
-        for (int i = 0; i < HID2; ++i) {
-            g[OFF_HEAD + i] += dz * c.h2[i];
-            dh2[i] = dz * params[OFF_HEAD + i];
-        }
-        trunk_backward(params, f, c, dh2, nullptr, g);
-        float pt = std::clamp(pr, 1e-6f, 1.0f - 1e-6f);
-        return -(target * std::log(pt) + (1.0f - target) * std::log(1.0f - pt));
-    }
-};
-
-struct TeamPolNet {
-    static constexpr int SIN = SHID + HID2; // 56
-    static constexpr size_t OFF_PS1 = OFF_HEAD;
-    static constexpr size_t OFF_BS1 = OFF_PS1 + SIN * T_POL_SHID;
-    static constexpr size_t OFF_PS2 = OFF_BS1 + T_POL_SHID;
-    static constexpr size_t OFF_BS2 = OFF_PS2 + T_POL_SHID * 2;
-    static constexpr size_t OFF_PG = OFF_BS2 + 2;
-    static constexpr size_t OFF_BG = OFF_PG + HID2 * T_GLOB_ACTS;
-    static constexpr size_t PARAM_COUNT = OFF_BG + T_GLOB_ACTS;
-
-    std::vector<float> params;
-    void init(FastRng& rng) {
-        params.assign(PARAM_COUNT, 0.0f);
-        xavier_fill(params, OFF_WS, SLOT_DIM, SHID, rng);
-        xavier_fill(params, OFF_W1, TRUNK_IN, HID1, rng);
-        xavier_fill(params, OFF_W2, HID1, HID2, rng);
-        xavier_fill(params, OFF_PS1, SIN, T_POL_SHID, rng);
-        xavier_fill(params, OFF_PS2, T_POL_SHID, 2, rng);
-        xavier_fill(params, OFF_PG, HID2, T_GLOB_ACTS, rng);
-    }
-    void eval_logits(const ObsFeat& f, float out[TEAM_ACTS], TrunkCache* c_out = nullptr, float sh_out[9][T_POL_SHID] = nullptr) const noexcept {
-        TrunkCache loc; TrunkCache& c = c_out ? *c_out : loc;
-        trunk_forward(params, f, c);
-        const float* ps1 = params.data() + OFF_PS1;
-        const float* bs1 = params.data() + OFF_BS1;
-        const float* ps2 = params.data() + OFF_PS2;
-        const float* bs2 = params.data() + OFF_BS2;
-        for (int sl = 0; sl < 9; ++sl) {
-            float sh[T_POL_SHID];
-            for (int j = 0; j < T_POL_SHID; ++j) {
-                float a = bs1[j];
-                for (int i = 0; i < SHID; ++i) a += c.se[sl][i] * ps1[j * SIN + i];
-                for (int i = 0; i < HID2; ++i) a += c.h2[i] * ps1[j * SIN + SHID + i];
-                sh[j] = (a > 0.0f) ? a : 0.0f;
-                if (sh_out) sh_out[sl][j] = sh[j];
-            }
-            for (int k = 0; k < 2; ++k) {
-                float l = bs2[k];
-                for (int j = 0; j < T_POL_SHID; ++j) l += sh[j] * ps2[k * T_POL_SHID + j];
-                out[k * 9 + sl] = l;
-            }
-        }
-        const float* pg = params.data() + OFF_PG;
-        const float* bg = params.data() + OFF_BG;
-        for (int a = 0; a < T_GLOB_ACTS; ++a) {
-            float l = bg[a];
-            for (int i = 0; i < HID2; ++i) l += c.h2[i] * pg[a * HID2 + i];
-            out[18 + a] = l;
-        }
-    }
-    void eval_probs(const ObsFeat& f, const Mask73& legal, float out[TEAM_ACTS]) const noexcept {
-        float logits[TEAM_ACTS];
-        eval_logits(f, logits);
-        float mx = -1e30f;
-        for (uint8_t a = 0; a < TEAM_ACTS; ++a) if (legal.test(a) && logits[a] > mx) mx = logits[a];
-        float sum = 0.0f;
-        for (uint8_t a = 0; a < TEAM_ACTS; ++a) {
-            if (!legal.test(a)) { out[a] = 0.0f; continue; }
-            float e = std::exp(std::clamp(logits[a] - mx, -30.0f, 0.0f));
-            out[a] = e; sum += e;
-        }
-        float inv = (sum > 0.0f) ? (1.0f / sum) : 0.0f;
-        for (uint8_t a = 0; a < TEAM_ACTS; ++a) out[a] *= inv;
-    }
-    float forward_backward(const ObsFeat& f, const Mask73& legal, const float target[TEAM_ACTS], float* g) const noexcept {
-        TrunkCache c; float sh[9][T_POL_SHID]; float logits[TEAM_ACTS];
-        eval_logits(f, logits, &c, sh);
-        float mx = -1e30f;
-        for (uint8_t a = 0; a < TEAM_ACTS; ++a) if (legal.test(a) && logits[a] > mx) mx = logits[a];
-        float probs[TEAM_ACTS]{}, sum = 0.0f;
-        for (uint8_t a = 0; a < TEAM_ACTS; ++a) {
-            if (!legal.test(a)) continue;
-            float e = std::exp(std::clamp(logits[a] - mx, -30.0f, 0.0f));
-            probs[a] = e; sum += e;
-        }
-        float inv = (sum > 0.0f) ? (1.0f / sum) : 0.0f;
-        float loss = 0.0f;
-        float dlog[TEAM_ACTS]{};
-        for (uint8_t a = 0; a < TEAM_ACTS; ++a) {
-            if (!legal.test(a)) continue;
-            probs[a] *= inv;
-            dlog[a] = probs[a] - target[a];
-            if (target[a] > 0.0f) loss -= target[a] * std::log(std::max(1e-7f, probs[a]));
-        }
-        float dh2[HID2]{};
-        float dse[9][SHID]{};
-        const float* ps1 = params.data() + OFF_PS1;
-        const float* ps2 = params.data() + OFF_PS2;
-        for (int sl = 0; sl < 9; ++sl) {
-            float dsh[T_POL_SHID]{};
-            for (int k = 0; k < 2; ++k) {
-                float dl = dlog[k * 9 + sl];
-                if (dl == 0.0f) continue;
-                g[OFF_BS2 + k] += dl;
-                for (int j = 0; j < T_POL_SHID; ++j) {
-                    g[OFF_PS2 + k * T_POL_SHID + j] += dl * sh[sl][j];
-                    dsh[j] += dl * ps2[k * T_POL_SHID + j];
-                }
-            }
-            for (int j = 0; j < T_POL_SHID; ++j) {
-                if (sh[sl][j] <= 0.0f) continue;
-                float dz = dsh[j];
-                g[OFF_BS1 + j] += dz;
-                for (int i = 0; i < SHID; ++i) {
-                    g[OFF_PS1 + j * SIN + i] += dz * c.se[sl][i];
-                    dse[sl][i] += dz * ps1[j * SIN + i];
-                }
-                for (int i = 0; i < HID2; ++i) {
-                    g[OFF_PS1 + j * SIN + SHID + i] += dz * c.h2[i];
-                    dh2[i] += dz * ps1[j * SIN + SHID + i];
-                }
-            }
-        }
-        const float* pg = params.data() + OFF_PG;
-        for (int a = 0; a < T_GLOB_ACTS; ++a) {
-            float dl = dlog[18 + a];
-            if (dl == 0.0f) continue;
-            g[OFF_BG + a] += dl;
-            for (int i = 0; i < HID2; ++i) {
-                g[OFF_PG + a * HID2 + i] += dl * c.h2[i];
-                dh2[i] += dl * pg[a * HID2 + i];
-            }
-        }
-        trunk_backward(params, f, c, dh2, dse, g);
-        return loss;
-    }
-};
-
-struct GremPolNet {
-    static constexpr int PIN = SHID + HID2 + CFEAT_DIM; // 66
-    static constexpr size_t OFF_P1 = OFF_HEAD;
-    static constexpr size_t OFF_BP1 = OFF_P1 + PIN * G_POL_HID;
-    static constexpr size_t OFF_P2 = OFF_BP1 + G_POL_HID;
-    static constexpr size_t OFF_BP2 = OFF_P2 + G_POL_HID;
-    static constexpr size_t PARAM_COUNT = OFF_BP2 + 1;
-
-    std::vector<float> params;
-    void init(FastRng& rng) {
-        params.assign(PARAM_COUNT, 0.0f);
-        xavier_fill(params, OFF_WS, SLOT_DIM, SHID, rng);
-        xavier_fill(params, OFF_W1, TRUNK_IN, HID1, rng);
-        xavier_fill(params, OFF_W2, HID1, HID2, rng);
-        xavier_fill(params, OFF_P1, PIN, G_POL_HID, rng);
-        xavier_fill(params, OFF_P2, G_POL_HID, 1, rng);
-    }
-    void eval_probs(const ObsFeat& f, const Vec<uint8_t, 3>& hand, const Vec<uint8_t, 27>& acts, float out[27]) const noexcept {
-        std::memset(out, 0, sizeof(float) * 27);
-        if (acts.empty()) return;
-        TrunkCache c; trunk_forward(params, f, c);
-        float cfeat[3][CFEAT_DIM];
-        for (uint8_t ci = 0; ci < hand.sz; ++ci) fill_card_feat(hand.d[ci], cfeat[ci]);
-        const float* p1 = params.data() + OFF_P1;
-        const float* bp1 = params.data() + OFF_BP1;
-        const float* p2 = params.data() + OFF_P2;
-        float bp2 = params[OFF_BP2];
-        float logits[27], mx = -1e30f;
-        for (uint8_t k = 0; k < acts.sz; ++k) {
-            uint8_t a = acts.d[k], ci = a / 9, sl = a % 9;
-            float l = bp2;
-            for (int j = 0; j < G_POL_HID; ++j) {
-                float z = bp1[j];
-                for (int i = 0; i < SHID; ++i) z += c.se[sl][i] * p1[j * PIN + i];
-                for (int i = 0; i < HID2; ++i) z += c.h2[i] * p1[j * PIN + SHID + i];
-                for (int i = 0; i < CFEAT_DIM; ++i) z += cfeat[ci][i] * p1[j * PIN + SHID + HID2 + i];
-                if (z > 0.0f) l += z * p2[j];
-            }
-            logits[k] = l;
-            if (l > mx) mx = l;
-        }
-        float sum = 0.0f;
-        for (uint8_t k = 0; k < acts.sz; ++k) { out[k] = std::exp(std::clamp(logits[k] - mx, -30.0f, 0.0f)); sum += out[k]; }
-        float inv = (sum > 0.0f) ? (1.0f / sum) : 0.0f;
-        for (uint8_t k = 0; k < acts.sz; ++k) out[k] *= inv;
-    }
-    float forward_backward(const ObsFeat& f, const Vec<uint8_t, 3>& hand, const Vec<uint8_t, 27>& acts, const float target[27], float* g) const noexcept {
-        if (acts.empty()) return 0.0f;
-        TrunkCache c; trunk_forward(params, f, c);
-        float cfeat[3][CFEAT_DIM];
-        for (uint8_t ci = 0; ci < hand.sz; ++ci) fill_card_feat(hand.d[ci], cfeat[ci]);
-        const float* p1 = params.data() + OFF_P1;
-        const float* bp1 = params.data() + OFF_BP1;
-        const float* p2 = params.data() + OFF_P2;
-        float bp2 = params[OFF_BP2];
-        float hid[27][G_POL_HID]{}, logits[27], mx = -1e30f;
-        for (uint8_t k = 0; k < acts.sz; ++k) {
-            uint8_t a = acts.d[k], ci = a / 9, sl = a % 9;
-            float l = bp2;
-            for (int j = 0; j < G_POL_HID; ++j) {
-                float z = bp1[j];
-                for (int i = 0; i < SHID; ++i) z += c.se[sl][i] * p1[j * PIN + i];
-                for (int i = 0; i < HID2; ++i) z += c.h2[i] * p1[j * PIN + SHID + i];
-                for (int i = 0; i < CFEAT_DIM; ++i) z += cfeat[ci][i] * p1[j * PIN + SHID + HID2 + i];
-                float hv = (z > 0.0f) ? z : 0.0f;
-                hid[k][j] = hv; l += hv * p2[j];
-            }
-            logits[k] = l;
-            if (l > mx) mx = l;
-        }
-        float probs[27]{}, sum = 0.0f;
-        for (uint8_t k = 0; k < acts.sz; ++k) { probs[k] = std::exp(std::clamp(logits[k] - mx, -30.0f, 0.0f)); sum += probs[k]; }
-        float inv = (sum > 0.0f) ? (1.0f / sum) : 0.0f;
-        float loss = 0.0f;
-        float dh2[HID2]{}, dse[9][SHID]{};
-        for (uint8_t k = 0; k < acts.sz; ++k) {
-            probs[k] *= inv;
-            float dl = probs[k] - target[k];
-            if (target[k] > 0.0f) loss -= target[k] * std::log(std::max(1e-7f, probs[k]));
-            uint8_t a = acts.d[k], ci = a / 9, sl = a % 9;
-            g[OFF_BP2] += dl;
-            for (int j = 0; j < G_POL_HID; ++j) {
-                g[OFF_P2 + j] += dl * hid[k][j];
-                if (hid[k][j] <= 0.0f) continue;
-                float dz = dl * p2[j];
-                g[OFF_BP1 + j] += dz;
-                for (int i = 0; i < SHID; ++i) {
-                    g[OFF_P1 + j * PIN + i] += dz * c.se[sl][i];
-                    dse[sl][i] += dz * p1[j * PIN + i];
-                }
-                for (int i = 0; i < HID2; ++i) {
-                    g[OFF_P1 + j * PIN + SHID + i] += dz * c.h2[i];
-                    dh2[i] += dz * p1[j * PIN + SHID + i];
-                }
-                for (int i = 0; i < CFEAT_DIM; ++i) {
-                    g[OFF_P1 + j * PIN + SHID + HID2 + i] += dz * cfeat[ci][i];
-                }
-            }
-        }
-        trunk_backward(params, f, c, dh2, dse, g);
-        return loss;
-    }
-};
-
-struct GremAZModel {
-    EquivValNet team_v, grem_v;
-    TeamPolNet team_p;
-    GremPolNet grem_p;
-    void init(uint64_t seed) {
-        FastRng rng(seed);
-        team_v.init(rng); team_p.init(rng);
-        grem_v.init(rng); grem_p.init(rng);
-    }
-    bool save(const std::string& path) const {
-        std::ofstream os(path, std::ios::binary);
-        if (!os) return false;
-        uint32_t hdr[5] = {
-            0x47415A31u,
-            static_cast<uint32_t>(team_v.params.size()),
-            static_cast<uint32_t>(team_p.params.size()),
-            static_cast<uint32_t>(grem_v.params.size()),
-            static_cast<uint32_t>(grem_p.params.size()),
-        };
-        os.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
-        auto wr = [&](const std::vector<float>& v) {
-            os.write(reinterpret_cast<const char*>(v.data()), static_cast<std::streamsize>(v.size() * 4));
-        };
-        wr(team_v.params); wr(team_p.params); wr(grem_v.params); wr(grem_p.params);
-        return os.good();
-    }
-    bool load(const std::string& path) {
-        std::ifstream is(path, std::ios::binary);
-        if (!is) return false;
-        uint32_t hdr[5]{};
-        is.read(reinterpret_cast<char*>(hdr), sizeof(hdr));
-        if (hdr[0] != 0x47415A31u || hdr[1] != EquivValNet::PARAM_COUNT ||
-            hdr[2] != TeamPolNet::PARAM_COUNT || hdr[3] != EquivValNet::PARAM_COUNT ||
-            hdr[4] != GremPolNet::PARAM_COUNT) return false;
-        team_v.params.resize(hdr[1]); team_p.params.resize(hdr[2]);
-        grem_v.params.resize(hdr[3]); grem_p.params.resize(hdr[4]);
-        auto rd = [&](std::vector<float>& v) {
-            is.read(reinterpret_cast<char*>(v.data()), static_cast<std::streamsize>(v.size() * 4));
-        };
-        rd(team_v.params); rd(team_p.params); rd(grem_v.params); rd(grem_p.params);
-        return is.good();
-    }
-    bool export_json(const std::string& path) const {
-        std::ofstream os(path);
-        if (!os) return false;
-        auto wr = [&](const char* k, const std::vector<float>& v, bool comma) {
-            os << "  \"" << k << "\": [";
-            os << std::setprecision(6);
-            for (size_t i = 0; i < v.size(); ++i) os << (i ? "," : "") << v[i];
-            os << "]" << (comma ? "," : "") << "\n";
-        };
-        os << "{\n"
-           << "  \"format\": \"GAZ1\",\n"
-           << "  \"dims\": {\"slot\":" << SLOT_DIM << ",\"glob\":" << GLOB_DIM << ",\"cfeat\":" << CFEAT_DIM
-           << ",\"shid\":" << SHID << ",\"hid1\":" << HID1 << ",\"hid2\":" << HID2
-           << ",\"t_pol_shid\":" << T_POL_SHID << ",\"g_pol_hid\":" << G_POL_HID
-           << ",\"team_acts\":" << int(TEAM_ACTS) << ",\"t_glob_acts\":" << T_GLOB_ACTS << "},\n";
-        wr("team_v", team_v.params, true);
-        wr("team_p", team_p.params, true);
-        wr("grem_v", grem_v.params, true);
-        wr("grem_p", grem_p.params, false);
-        os << "}\n";
-        return os.good();
-    }
-};
 
 // ---------------------------------------------------------------------------
 // Fast 1-Turn Tactical Win Checks (zero-cheating, operates on observable state)
@@ -1730,7 +1478,7 @@ static int8_t find_grem_immediate_win(const GremState& root) noexcept {
 }
 
 // ---------------------------------------------------------------------------
-// True Multi-Ply Two-Player Information-Set MCTS (GremISMCTS)
+// True Multi-Ply Two-Player Information-Set MCTS (GremISMCTS, GAZ2 + GAZ1)
 // ---------------------------------------------------------------------------
 struct HashKey {
     uint64_t a = 0, b = 0;
@@ -1804,12 +1552,13 @@ struct SearchCfg {
     float temperature = 0.0f;
     int max_depth = 40;
     bool use_tactical = true;
+    const Gaz1Model* legacy_gaz1 = nullptr;
 };
 
 struct SearchOut {
     uint8_t action = 0;
-    float root_q = 0.5f;   // moving player's perspective
-    float pi[73]{};        // indexed by team action (0..72) OR grem act index (0..acts.sz-1)
+    float root_q = 0.5f;
+    float pi[73]{};
     Vec<uint8_t, 27> grem_acts;
     Mask73 team_mask;
 };
@@ -1839,7 +1588,7 @@ public:
 
         reset();
         int32_t root = alloc_node(true, key_team_obs(obs, canon), 0.5f);
-        expand_team(root, obs, canon, model, cfg.dirichlet, cfg.dir_eps, rng);
+        expand_team(root, obs, canon, model, cfg.legacy_gaz1, cfg.dirichlet, cfg.dir_eps, rng);
 
         for (int sim = 0; sim < cfg.simulations; ++sim) {
             GremState d = det_from_team(obs, rng);
@@ -1903,7 +1652,7 @@ public:
 
         reset();
         int32_t root = alloc_node(false, key_grem_obs(obs), 0.5f);
-        expand_grem(root, obs, model, cfg.dirichlet, cfg.dir_eps, rng);
+        expand_grem(root, obs, model, cfg.legacy_gaz1, cfg.dirichlet, cfg.dir_eps, rng);
 
         for (int sim = 0; sim < cfg.simulations; ++sim) {
             GremState d = det_from_grem(obs, rng);
@@ -1989,7 +1738,6 @@ private:
         float alpha = std::clamp(10.0f / static_cast<float>(n), 0.15f, 1.0f);
         float noise[73]{}, sum = 0.0f;
         for (int i = 0; i < n; ++i) {
-            // Simple Gamma(alpha,1) via Ahrens-Dieter for alpha <= 1
             float u = std::max(1e-6f, rng.next_float());
             float e = -std::log(u);
             float g = std::pow(e, 1.0f / std::max(0.25f, alpha));
@@ -1999,7 +1747,7 @@ private:
         for (int i = 0; i < n; ++i) p[i] = (1.0f - eps) * p[i] + eps * (noise[i] / sum);
     }
 
-    float expand_team(int32_t ni, const TeamObs& obs, const TeamCanon& canon, const GremAZModel* model, bool dir, float eps, FastRng& rng) noexcept {
+    float expand_team(int32_t ni, const TeamObs& obs, const TeamCanon& canon, const GremAZModel* model, const Gaz1Model* g1, bool dir, float eps, FastRng& rng) noexcept {
         FastRng dummy(1234ULL);
         GremState det = det_from_team(obs, dummy);
         Vec<uint8_t, 40> acts; Mask73 mask;
@@ -2008,8 +1756,10 @@ private:
         float priors[73]{};
         if (model) {
             ObsFeat feat; fill_team_feat(obs, feat);
-            v_team = model->team_v.eval(feat);
-            model->team_p.eval_probs(feat, mask, priors);
+            model->team.eval_both(feat, mask, v_team, priors);
+        } else if (g1 && g1->loaded) {
+            ObsFeat feat; fill_team_feat(obs, feat);
+            g1->eval_team(feat, mask, v_team, priors);
         } else {
             v_team = team_progress(det);
             uint8_t ha = team_heuristic(det, canon);
@@ -2035,7 +1785,7 @@ private:
         return v_team;
     }
 
-    float expand_grem(int32_t ni, const GremObs& obs, const GremAZModel* model, bool dir, float eps, FastRng& rng) noexcept {
+    float expand_grem(int32_t ni, const GremObs& obs, const GremAZModel* model, const Gaz1Model* g1, bool dir, float eps, FastRng& rng) noexcept {
         FastRng dummy(5678ULL);
         GremState det = det_from_grem(obs, dummy);
         Vec<uint8_t, 27> acts;
@@ -2044,8 +1794,10 @@ private:
         float lp[27]{};
         if (model) {
             ObsFeat feat; fill_grem_feat(obs, feat);
-            v_grem = model->grem_v.eval(feat);
-            model->grem_p.eval_probs(feat, obs.gremlin_hand, acts, lp);
+            model->grem.eval_both(feat, obs.gremlin_hand, acts, v_grem, lp);
+        } else if (g1 && g1->loaded) {
+            ObsFeat feat; fill_grem_feat(obs, feat);
+            g1->eval_grem(feat, obs.gremlin_hand, acts, v_grem, lp);
         } else {
             v_grem = 1.0f - team_progress(det);
             uint8_t ha = grem_heuristic(det);
@@ -2066,7 +1818,7 @@ private:
         nodes_[ni].num_edges = acts.sz;
         nodes_[ni].v_prior = v_grem;
         nodes_[ni].expanded = true;
-        return 1.0f - v_grem; // return v_team!
+        return 1.0f - v_grem;
     }
 
     int32_t find_or_create_child(int32_t edge_idx, bool is_team, const HashKey& k) noexcept {
@@ -2089,6 +1841,7 @@ private:
         int plen = 0;
         int32_t cur = root;
         float leaf_v_team = 0.5f;
+        const Gaz1Model* g1 = cfg.legacy_gaz1;
 
         for (int depth = 0; depth < cfg.max_depth; ++depth) {
             if (d.phase == GPhase::TEAM_WIN) { leaf_v_team = 1.0f; break; }
@@ -2096,10 +1849,9 @@ private:
             bool is_team = (d.phase != GPhase::GREMLIN_TURN);
 
             if (!nodes_[cur].expanded) {
-                if (is_team) leaf_v_team = expand_team(cur, to_team_obs(d), dc, model, false, 0.0f, rng);
-                else leaf_v_team = expand_grem(cur, to_grem_obs(d), model, false, 0.0f, rng);
-                if (!model) {
-                    // Cold-start Gen-0 rollout for sharper initial bootstrapping
+                if (is_team) leaf_v_team = expand_team(cur, to_team_obs(d), dc, model, g1, false, 0.0f, rng);
+                else leaf_v_team = expand_grem(cur, to_grem_obs(d), model, g1, false, 0.0f, rng);
+                if (!model && (!g1 || !g1->loaded)) {
                     for (int k = 0; k < 18 && d.phase != GPhase::TEAM_WIN && d.phase != GPhase::GREMLIN_WIN; ++k) {
                         if (d.phase == GPhase::GREMLIN_TURN) apply_grem_action(d, grem_heuristic(d));
                         else apply_team_action(d, dc, team_heuristic(d, dc));
@@ -2109,7 +1861,6 @@ private:
                 break;
             }
 
-            // Availability-masked PUCT selection (SO-ISMCTS!)
             int32_t chosen_e = -1;
             uint8_t chosen_a = 0;
             if (is_team) {
@@ -2165,8 +1916,12 @@ private:
             if (depth + 1 >= cfg.max_depth) {
                 if (model) {
                     ObsFeat ff;
-                    if (d.phase == GPhase::GREMLIN_TURN) { fill_grem_feat(to_grem_obs(d), ff); leaf_v_team = 1.0f - model->grem_v.eval(ff); }
-                    else { fill_team_feat(to_team_obs(d), ff); leaf_v_team = model->team_v.eval(ff); }
+                    if (d.phase == GPhase::GREMLIN_TURN) { fill_grem_feat(to_grem_obs(d), ff); leaf_v_team = 1.0f - model->grem.eval_value(ff); }
+                    else { fill_team_feat(to_team_obs(d), ff); leaf_v_team = model->team.eval_value(ff); }
+                } else if (g1 && g1->loaded) {
+                    ObsFeat ff;
+                    if (d.phase == GPhase::GREMLIN_TURN) { fill_grem_feat(to_grem_obs(d), ff); leaf_v_team = 1.0f - g1->eval_val(g1->grem_v, ff); }
+                    else { fill_team_feat(to_team_obs(d), ff); leaf_v_team = g1->eval_val(g1->team_v, ff); }
                 } else {
                     leaf_v_team = team_progress(d);
                 }
@@ -2177,7 +1932,6 @@ private:
             cur = find_or_create_child(chosen_e, nxt_team, nk);
         }
 
-        // Backprop from each node's moving player perspective
         for (int i = 0; i < plen; ++i) {
             float v = path[i].is_team ? leaf_v_team : (1.0f - leaf_v_team);
             nodes_[path[i].node_idx].visits++;
@@ -2194,10 +1948,10 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// Training Loop (KataGo-style Playout-Cap Randomization, pure terminal z!)
+// GAZ2 Training Loop: Aux Targets + Historical Opponent Pool (70% latest / 30% past)
 // ---------------------------------------------------------------------------
-struct TeamSample { ObsFeat f; Mask73 legal; float pi[TEAM_ACTS]; float z; };
-struct GremSample { ObsFeat f; Vec<uint8_t, 3> hand; Vec<uint8_t, 27> acts; float pi[27]; float z; };
+struct TeamSample { ObsFeat f; Mask73 legal; float pi[TEAM_ACTS]{}; float z = 0.0f; GazAux aux{}; bool has_pol = false; };
+struct GremSample { ObsFeat f; Vec<uint8_t, 3> hand; Vec<uint8_t, 27> acts; float pi[27]{}; float z = 0.0f; GazAux aux{}; bool has_pol = false; };
 
 static void train(
     const std::string& out_path, int gens, int gpg, int gen0_games, int threads,
@@ -2205,21 +1959,26 @@ static void train(
     uint8_t min_c, uint8_t max_c, int fast_sims, int full_sims, uint64_t seed) {
     GremAZModel model;
     model.init(seed);
-    AdamW opt_tv, opt_tp, opt_gv, opt_gp;
-    opt_tv.init(EquivValNet::PARAM_COUNT); opt_tp.init(TeamPolNet::PARAM_COUNT);
-    opt_gv.init(EquivValNet::PARAM_COUNT); opt_gp.init(GremPolNet::PARAM_COUNT);
+    AdamW opt_t, opt_g;
+    opt_t.init(Gaz2TeamNet::PARAM_COUNT);
+    opt_g.init(Gaz2GremNet::PARAM_COUNT);
 
+    std::vector<GremAZModel> hist_pool;
     std::vector<TeamSample> tbuf; std::vector<GremSample> gbuf;
-    tbuf.reserve(45000); gbuf.reserve(25000);
-    std::ofstream log(out_path + ".train.json");
+    tbuf.reserve(120000); gbuf.reserve(60000);
     std::vector<std::string> gen_logs;
     int mspan = std::max(1, int(max_m) - int(min_m) + 1);
     int cspan = std::max(1, int(max_c) - int(min_c) + 1);
 
+    std::cout << "=== GAZ2 Grid-ResNet Training (Team=" << Gaz2TeamNet::PARAM_COUNT
+              << " + Grem=" << Gaz2GremNet::PARAM_COUNT << " = "
+              << (Gaz2TeamNet::PARAM_COUNT + Gaz2GremNet::PARAM_COUNT) << " params) ===\n" << std::flush;
+
     for (int gen = 0; gen < gens; ++gen) {
         auto t0 = std::chrono::steady_clock::now();
         int ng = (gen == 0) ? gen0_games : gpg;
-        const GremAZModel* mp = (gen == 0) ? nullptr : &model;
+        const GremAZModel* cur_mp = (gen == 0) ? nullptr : &model;
+        const int pool_sz = static_cast<int>(hist_pool.size());
         std::vector<std::vector<TeamSample>> tt(static_cast<size_t>(threads));
         std::vector<std::vector<GremSample>> tg(static_cast<size_t>(threads));
         std::atomic<int> idx{0}, tw{0}, bal{0}, clk{0};
@@ -2229,43 +1988,61 @@ static void train(
         for (int t = 0; t < threads; ++t) {
             ws.emplace_back([&, t]() {
                 GremISMCTS mcts;
-                FastRng rng(seed + static_cast<uint64_t>(gen) * 10007ULL + static_cast<uint64_t>(t) * 97ULL);
+                FastRng rng(seed + static_cast<uint64_t>(gen + 1) * 10007ULL + static_cast<uint64_t>(t) * 97ULL);
                 while (true) {
                     int gi = idx.fetch_add(1);
                     if (gi >= ng) break;
                     GremConfig cfg = base_cfg;
                     cfg.clock_len = static_cast<uint8_t>(min_c + ((gi / 4) % cspan));
                     uint8_t tc_n = static_cast<uint8_t>(min_m + ((gi / (4 * cspan)) % mspan));
-                    GremState s = create_initial(tc_n, 4000000u + static_cast<uint32_t>(gen) * 30000u + static_cast<uint32_t>(gi), static_cast<int8_t>(gi % 4), cfg);
+                    GremState s = create_initial(tc_n, 4000000u + static_cast<uint32_t>(gen) * 50000u + static_cast<uint32_t>(gi), static_cast<int8_t>(gi % 4), cfg);
                     TeamCanon tc;
+
+                    // 70% latest vs latest, 15% latest Team vs past Gremlin, 15% past Team vs latest Gremlin
+                    const GremAZModel* team_mp = cur_mp;
+                    const GremAZModel* grem_mp = cur_mp;
+                    bool rec_team = true, rec_grem = true;
+                    if (gen >= 2 && pool_sz > 0) {
+                        int r100 = gi % 20;
+                        if (r100 >= 14 && r100 < 17) {
+                            grem_mp = &hist_pool[rng.next_below(static_cast<uint32_t>(pool_sz))];
+                            rec_grem = false;
+                        } else if (r100 >= 17) {
+                            team_mp = &hist_pool[rng.next_below(static_cast<uint32_t>(pool_sz))];
+                            rec_team = false;
+                        }
+                    }
+
                     std::vector<TeamSample> ep_t; std::vector<GremSample> ep_g;
                     for (int st = 0; st < 180 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
                         bool full = (rng.next_float() < (gen == 0 ? 0.35f : 0.30f));
                         SearchCfg sc{};
                         sc.simulations = full ? (gen == 0 ? 64 : full_sims) : (gen == 0 ? 24 : fast_sims);
                         sc.dirichlet = full;
-                        sc.temperature = (s.round_num <= 2) ? 0.65f : 0.15f;
+                        sc.temperature = (s.round_num <= 2) ? 0.55f : 0.12f;
                         sc.use_tactical = true;
                         if (s.phase == GPhase::GREMLIN_TURN) {
                             GremObs go = to_grem_obs(s);
-                            SearchOut out = mcts.search_grem(go, mp, sc, rng);
-                            if (full && out.grem_acts.sz >= 2) {
+                            SearchOut out = mcts.search_grem(go, grem_mp, sc, rng);
+                            if (rec_grem && !out.grem_acts.empty()) {
                                 GremSample gs{};
                                 fill_grem_feat(go, gs.f);
                                 gs.hand = go.gremlin_hand;
                                 gs.acts = out.grem_acts;
-                                std::memcpy(gs.pi, out.pi, sizeof(float) * 27);
+                                gs.has_pol = full && (out.grem_acts.sz >= 2);
+                                if (gs.has_pol) std::memcpy(gs.pi, out.pi, sizeof(float) * 27);
                                 ep_g.push_back(gs);
                             }
                             apply_grem_action(s, out.action);
                         } else {
                             TeamObs to = to_team_obs(s);
-                            SearchOut out = mcts.search_team(to, tc, mp, sc, rng);
-                            if (full && out.team_mask.count() >= 2) {
+                            SearchOut out = mcts.search_team(to, tc, team_mp, sc, rng);
+                            if (rec_team && out.team_mask.count() >= 1) {
                                 TeamSample ts{};
                                 fill_team_feat(to, ts.f);
                                 ts.legal = out.team_mask;
-                                std::memcpy(ts.pi, out.pi, sizeof(float) * TEAM_ACTS);
+                                ts.has_pol = full && (out.team_mask.count() >= 2);
+                                if (ts.has_pol) std::memcpy(ts.pi, out.pi, sizeof(float) * TEAM_ACTS);
                                 ep_t.push_back(ts);
                             }
                             apply_team_action(s, tc, out.action);
@@ -2277,81 +2054,128 @@ static void train(
                     else if (s.loss == GLoss::TOTAL_BALAGAN) bal.fetch_add(1);
                     else if (s.loss == GLoss::SHABBAT_CLOCK) clk.fetch_add(1);
                     tot_r.fetch_add(s.round_num);
-                    for (auto& x : ep_t) x.z = zt;
-                    for (auto& x : ep_g) x.z = 1.0f - zt;
+
+                    uint8_t m_left = static_cast<uint8_t>(std::max(0, int(s.total_chores) - int(s.done_chores.sz)));
+                    int spare_clk = won_t ? std::max(0, int(s.clock_rem()) - 1 + int(s.clock_shields.sz)) : 0;
+                    GazAux aux{};
+                    aux.missions_left_frac = std::clamp(float(m_left) / float(std::max<uint8_t>(1, s.total_chores)), 0.0f, 1.0f);
+                    aux.spare_clocks_frac = std::clamp(float(spare_clk) / float(std::max<uint8_t>(1, s.cfg.clock_len)), 0.0f, 1.0f);
+                    aux.blocked_frac = std::clamp(float(count_blocked_rooms(s.rooms_mask)) / 9.0f, 0.0f, 1.0f);
+
+                    for (auto& x : ep_t) { x.z = zt; x.aux = aux; }
+                    for (auto& x : ep_g) { x.z = 1.0f - zt; x.aux = aux; }
                     tt[static_cast<size_t>(t)].insert(tt[static_cast<size_t>(t)].end(), ep_t.begin(), ep_t.end());
                     tg[static_cast<size_t>(t)].insert(tg[static_cast<size_t>(t)].end(), ep_g.begin(), ep_g.end());
                 }
             });
         }
         for (auto& w : ws) w.join();
-        if (gen == 1) { tbuf.clear(); gbuf.clear(); }
+        if (gen == 1) { tbuf.clear(); gbuf.clear(); opt_t.init(Gaz2TeamNet::PARAM_COUNT); opt_g.init(Gaz2GremNet::PARAM_COUNT); }
         for (auto& x : tt) tbuf.insert(tbuf.end(), x.begin(), x.end());
         for (auto& x : tg) gbuf.insert(gbuf.end(), x.begin(), x.end());
-        if (tbuf.size() > 45000) tbuf.erase(tbuf.begin(), tbuf.begin() + static_cast<ptrdiff_t>(tbuf.size() - 45000));
-        if (gbuf.size() > 25000) gbuf.erase(gbuf.begin(), gbuf.begin() + static_cast<ptrdiff_t>(gbuf.size() - 25000));
+        if (tbuf.size() > 120000) tbuf.erase(tbuf.begin(), tbuf.begin() + static_cast<ptrdiff_t>(tbuf.size() - 120000));
+        if (gbuf.size() > 60000) gbuf.erase(gbuf.begin(), gbuf.begin() + static_cast<ptrdiff_t>(gbuf.size() - 60000));
 
-        // AdamW SGD updates
-        FastRng sr(seed + 77777ULL + gen);
-        float lr = (gen < 4) ? 2.0e-3f : ((gen < 7) ? 1.2e-3f : 7.0e-4f);
-        int steps = (gen == 0) ? 280 : 240;
-        constexpr int BS = 64;
-        std::vector<float> gtv(EquivValNet::PARAM_COUNT), gtp(TeamPolNet::PARAM_COUNT);
-        std::vector<float> ggv(EquivValNet::PARAM_COUNT), ggp(GremPolNet::PARAM_COUNT);
+        // Parallel Mini-Batch AdamW Updates (Cosine LR)
+        FastRng sr(seed + 77777ULL + static_cast<uint64_t>(gen));
+        float progress = static_cast<float>(gen) / static_cast<float>(std::max(1, gens - 1));
+        float lr = (gen == 0) ? 1.5e-3f : (1.5e-4f + 0.5f * (1.0e-3f - 1.5e-4f) * (1.0f + std::cos(3.14159265f * progress)));
+        int steps = (gen == 0) ? 320 : 280;
+        constexpr int BS = 128;
+
+        std::vector<std::vector<float>> t_gt(static_cast<size_t>(threads), std::vector<float>(Gaz2TeamNet::PARAM_COUNT));
+        std::vector<std::vector<float>> t_gg(static_cast<size_t>(threads), std::vector<float>(Gaz2GremNet::PARAM_COUNT));
+        std::vector<float> sum_gt(Gaz2TeamNet::PARAM_COUNT), sum_gg(Gaz2GremNet::PARAM_COUNT);
         double ltv = 0, ltp = 0, lgv = 0, lgp = 0;
+        size_t tp_n = 0, gp_n = 0;
+
         for (int step = 0; step < steps; ++step) {
-            std::fill(gtv.begin(), gtv.end(), 0.0f); std::fill(gtp.begin(), gtp.end(), 0.0f);
-            std::fill(ggv.begin(), ggv.end(), 0.0f); std::fill(ggp.begin(), ggp.end(), 0.0f);
+            uint32_t t_idx[BS], g_idx[BS];
             for (int b = 0; b < BS; ++b) {
-                const auto& s1 = tbuf[sr.next_below(static_cast<uint32_t>(tbuf.size()))];
-                ltv += model.team_v.forward_backward(s1.f, s1.z, gtv.data());
-                ltp += model.team_p.forward_backward(s1.f, s1.legal, s1.pi, gtp.data());
-                const auto& s2 = gbuf[sr.next_below(static_cast<uint32_t>(gbuf.size()))];
-                lgv += model.grem_v.forward_backward(s2.f, s2.z, ggv.data());
-                lgp += model.grem_p.forward_backward(s2.f, s2.hand, s2.acts, s2.pi, ggp.data());
+                t_idx[b] = sr.next_below(static_cast<uint32_t>(tbuf.size()));
+                g_idx[b] = sr.next_below(static_cast<uint32_t>(gbuf.size()));
             }
-            for (float& x : gtv) x /= BS;
-            for (float& x : gtp) x /= BS;
-            for (float& x : ggv) x /= BS;
-            for (float& x : ggp) x /= BS;
-            opt_tv.update(model.team_v.params, gtv, lr);
-            opt_tp.update(model.team_p.params, gtp, lr);
-            opt_gv.update(model.grem_v.params, ggv, lr);
-            opt_gp.update(model.grem_p.params, ggp, lr);
+            std::vector<double> tvl(threads, 0), tpl(threads, 0), gvl(threads, 0), gpl(threads, 0);
+            std::vector<size_t> tpc(threads, 0), gpc(threads, 0);
+            std::vector<std::thread> bws;
+            for (int tid = 0; tid < threads; ++tid) {
+                bws.emplace_back([&, tid]() {
+                    auto& gt = t_gt[tid]; auto& gg = t_gg[tid];
+                    std::fill(gt.begin(), gt.end(), 0.0f); std::fill(gg.begin(), gg.end(), 0.0f);
+                    for (int b = tid; b < BS; b += threads) {
+                        const auto& s1 = tbuf[t_idx[b]];
+                        float vl = 0, pl = 0;
+                        model.team.forward_backward(s1.f, s1.z, s1.aux, s1.has_pol, s1.legal, s1.pi, gt.data(), 0.25f, &vl, &pl);
+                        tvl[tid] += vl; if (s1.has_pol) { tpl[tid] += pl; ++tpc[tid]; }
+
+                        const auto& s2 = gbuf[g_idx[b]];
+                        float vl2 = 0, pl2 = 0;
+                        model.grem.forward_backward(s2.f, s2.z, s2.aux, s2.has_pol, s2.hand, s2.acts, s2.pi, gg.data(), 0.25f, &vl2, &pl2);
+                        gvl[tid] += vl2; if (s2.has_pol) { gpl[tid] += pl2; ++gpc[tid]; }
+                    }
+                });
+            }
+            for (auto& w : bws) w.join();
+            std::fill(sum_gt.begin(), sum_gt.end(), 0.0f);
+            std::fill(sum_gg.begin(), sum_gg.end(), 0.0f);
+            for (int tid = 0; tid < threads; ++tid) {
+                ltv += tvl[tid]; ltp += tpl[tid]; tp_n += tpc[tid];
+                lgv += gvl[tid]; lgp += gpl[tid]; gp_n += gpc[tid];
+                for (size_t k = 0; k < Gaz2TeamNet::PARAM_COUNT; ++k) sum_gt[k] += t_gt[tid][k];
+                for (size_t k = 0; k < Gaz2GremNet::PARAM_COUNT; ++k) sum_gg[k] += t_gg[tid][k];
+            }
+            float inv_bs = 1.0f / static_cast<float>(BS);
+            for (float& x : sum_gt) x *= inv_bs;
+            for (float& x : sum_gg) x *= inv_bs;
+            opt_t.update(model.team.params, sum_gt, lr);
+            opt_g.update(model.grem.params, sum_gg, lr);
         }
+
+        // Save per-generation checkpoint & update historical opponent pool (keep up to 8 recent checkpoints)
         model.save(out_path);
+        model.save(out_path + ".gen" + std::to_string(gen) + ".bin");
+        if (gen >= 1) {
+            hist_pool.push_back(model);
+            if (hist_pool.size() > 8) hist_pool.erase(hist_pool.begin());
+        }
+
         double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         double twr = static_cast<double>(tw.load()) / ng;
         double ar = static_cast<double>(tot_r.load()) / ng;
         double denom = static_cast<double>(steps) * BS;
-        std::cout << "[GAZ " << cfg_label(base_cfg) << " Gen " << gen << "] team_wr=" << std::fixed << std::setprecision(3) << twr
+        double t_pl = tp_n ? (ltp / tp_n) : 0.0;
+        double g_pl = gp_n ? (lgp / gp_n) : 0.0;
+        std::cout << "[GAZ2 " << cfg_label(base_cfg) << " Gen " << gen << "] team_wr=" << std::fixed << std::setprecision(3) << twr
                   << " clk=" << clk.load() << " bal=" << bal.load()
                   << " avgR=" << std::setprecision(2) << ar
-                  << " tloss=(" << std::setprecision(3) << (ltv / denom) << "," << (ltp / denom) << ")"
-                  << " gloss=(" << (lgv / denom) << "," << (lgp / denom) << ")"
+                  << " tloss=(" << std::setprecision(3) << (ltv / denom) << "," << t_pl << ")"
+                  << " gloss=(" << (lgv / denom) << "," << g_pl << ")"
+                  << " pool=" << hist_pool.size()
                   << " buf=(" << tbuf.size() << "," << gbuf.size() << ")"
                   << " sec=" << std::setprecision(1) << el << "\n" << std::flush;
         std::ostringstream oss;
         oss << "{\"gen\":" << gen << ",\"team_wr\":" << twr << ",\"clk\":" << clk.load()
             << ",\"bal\":" << bal.load() << ",\"avg_r\":" << ar << ",\"tv_loss\":" << (ltv / denom)
-            << ",\"tp_loss\":" << (ltp / denom) << ",\"gv_loss\":" << (lgv / denom)
-            << ",\"gp_loss\":" << (lgp / denom) << ",\"sec\":" << el << "}";
+            << ",\"tp_loss\":" << t_pl << ",\"gv_loss\":" << (lgv / denom)
+            << ",\"gp_loss\":" << g_pl << ",\"sec\":" << el << "}";
         gen_logs.push_back(oss.str());
+        std::ofstream log(out_path + ".train.json");
+        log << "{\"config\":\"" << cfg_label(base_cfg) << "\",\"min_m\":" << int(min_m) << ",\"max_m\":" << int(max_m)
+            << ",\"min_c\":" << int(min_c) << ",\"max_c\":" << int(max_c) << ",\"generations\":[";
+        for (size_t i = 0; i < gen_logs.size(); ++i) log << (i ? "," : "") << gen_logs[i];
+        log << "]}\n";
     }
-    log << "{\"config\":\"" << cfg_label(base_cfg) << "\",\"min_m\":" << int(min_m) << ",\"max_m\":" << int(max_m)
-        << ",\"min_c\":" << int(min_c) << ",\"max_c\":" << int(max_c) << ",\"generations\":[";
-    for (size_t i = 0; i < gen_logs.size(); ++i) log << (i ? "," : "") << gen_logs[i];
-    log << "]}\n";
 }
 
 // ---------------------------------------------------------------------------
-// Evaluation (supports az / old / casual on either side, separate models optional)
+// Evaluation + 200-Pair Head-to-Head Duplicate Benchmark (GAZ2 vs Wave 9 GAZ1)
 // ---------------------------------------------------------------------------
 static void eval(
     uint8_t tc_n, const GremAZModel* m_team, const GremAZModel* m_grem,
     int team_sims, int grem_sims, uint32_t seed_start, int count, int threads,
     const std::string& out_path, const GremConfig& cfg,
-    const std::string& tpol, const std::string& gpol) {
+    const std::string& tpol, const std::string& gpol,
+    const Gaz1Model* g1_team = nullptr, const Gaz1Model* g1_grem = nullptr) {
     auto t0 = std::chrono::steady_clock::now();
     struct Row { bool tw; uint8_t grem, rounds, done, blk; GLoss loss; uint16_t handoffs, guards; };
     std::vector<Row> rows(static_cast<size_t>(count));
@@ -2359,8 +2183,8 @@ static void eval(
     for (int t = 0; t < threads; ++t) {
         ws.emplace_back([&, t]() {
             GremISMCTS mcts;
-            SearchCfg tcfg{}; tcfg.simulations = team_sims; tcfg.use_tactical = true;
-            SearchCfg gcfg{}; gcfg.simulations = grem_sims; gcfg.use_tactical = true;
+            SearchCfg tcfg{}; tcfg.simulations = team_sims; tcfg.use_tactical = true; tcfg.legacy_gaz1 = g1_team;
+            SearchCfg gcfg{}; gcfg.simulations = grem_sims; gcfg.use_tactical = true; gcfg.legacy_gaz1 = g1_grem;
             for (int gi = t; gi < count; gi += threads) {
                 uint32_t sd = seed_start + static_cast<uint32_t>(gi);
                 FastRng rng(80809ULL + sd * 31ULL);
@@ -2369,12 +2193,12 @@ static void eval(
                 for (int st = 0; st < 200 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
                     if (s.phase == GPhase::GREMLIN_TURN) {
                         uint8_t ga = 0;
-                        if (gpol == "az") ga = mcts.search_grem(to_grem_obs(s), m_grem, gcfg, rng).action;
+                        if (gpol == "az" || gpol == "gaz1") ga = mcts.search_grem(to_grem_obs(s), m_grem, gcfg, rng).action;
                         else ga = grem_heuristic(s);
                         apply_grem_action(s, ga);
                     } else {
                         uint8_t ta = TA_END;
-                        if (tpol == "az") ta = mcts.search_team(to_team_obs(s), tc, m_team, tcfg, rng).action;
+                        if (tpol == "az" || tpol == "gaz1") ta = mcts.search_team(to_team_obs(s), tc, m_team, tcfg, rng).action;
                         else ta = team_heuristic(s, tc);
                         apply_team_action(s, tc, ta);
                     }
@@ -2401,51 +2225,91 @@ static void eval(
     if (!out_path.empty()) {
         std::ofstream ofs(out_path);
         ofs << std::fixed << std::setprecision(4)
-            << "{\"engine\":\"gremlin_az\",\"config\":\"" << lbl
-            << "\",\"rhythm\":\"" << rhythm_name(cfg.rhythm)
-            << "\",\"grem_plays\":" << int(cfg.grem_plays)
-            << ",\"balagan_limit\":" << int(cfg.balagan_limit)
-            << ",\"clock_len\":" << int(cfg.clock_len)
-            << ",\"start_tools\":" << int(cfg.start_tools)
-            << ",\"tool_on_team_chore\":" << (cfg.tool_on_team_chore ? "true" : "false")
-            << ",\"box_aviel\":" << (cfg.box_aviel ? "true" : "false")
-            << ",\"allow_lure\":" << (cfg.allow_lure ? "true" : "false")
-            << ",\"team_policy\":\"" << tpol << "\",\"grem_policy\":\"" << gpol
+            << "{\"engine\":\"gremlin_az2\",\"config\":\"" << lbl
+            << "\",\"team_policy\":\"" << tpol << "\",\"grem_policy\":\"" << gpol
             << "\",\"team_sims\":" << team_sims << ",\"grem_sims\":" << grem_sims
             << ",\"seed_start\":" << seed_start << ",\"total_chores\":" << int(tc_n)
             << ",\"games\":" << count << ",\"team_wins\":" << tw << ",\"gremlin_wins\":" << (count - tw)
             << ",\"team_win_rate\":" << (tw * inv) << ",\"gremlin_win_rate\":" << ((count - tw) * inv)
             << ",\"loss_shabbat_clock\":" << l_clk << ",\"loss_total_balagan\":" << l_bal
-            << ",\"balagan_share_of_grem_wins\":" << ((count - tw) > 0 ? (double(l_bal) / (count - tw)) : 0.0)
             << ",\"avg_rounds\":" << (sr * inv) << ",\"avg_missions_done\":" << (sd_sum * inv)
-            << ",\"avg_blocked_end\":" << (sblk * inv)
-            << ",\"avg_handoffs\":" << (sho * inv) << ",\"avg_abba_guards\":" << (sgd * inv)
-            << ",\"by_gremlin\":{";
-        for (int h = 0; h < 4; ++h) {
-            double wr = bn[h] ? double(bw[h]) / bn[h] : 0.0;
-            ofs << (h ? "," : "") << "\"" << SEAT_ORDER[h] << "\":{\"games\":" << bn[h]
-                << ",\"team_wins\":" << bw[h] << ",\"team_win_rate\":" << wr << "}";
-        }
-        ofs << "},\"rows\":[";
-        for (int i = 0; i < count; ++i) {
-            const auto& r = rows[i];
-            ofs << (i ? "," : "") << "{\"seed\":" << (seed_start + i)
-                << ",\"gremlin\":\"" << SEAT_ORDER[r.grem] << "\",\"team_won\":" << (r.tw ? "true" : "false")
-                << ",\"rounds\":" << int(r.rounds) << ",\"done\":" << int(r.done)
-                << ",\"blocked\":" << int(r.blk) << ",\"loss\":\""
-                << (r.loss == GLoss::SHABBAT_CLOCK ? "SHABBAT_CLOCK" : (r.loss == GLoss::TOTAL_BALAGAN ? "TOTAL_BALAGAN" : "NONE")) << "\"}";
-        }
-        ofs << "],\"elapsed_sec\":" << el << "}\n";
+            << ",\"avg_blocked_end\":" << (sblk * inv) << ",\"elapsed_sec\":" << el << "}\n";
     }
-    std::cout << "[GAZ-EVAL " << lbl << " " << int(tc_n) << "M " << tpol << "(" << team_sims << ")/" << gpol << "(" << grem_sims << ")] "
+    std::cout << "[GAZ2-EVAL " << lbl << " " << int(tc_n) << "M " << tpol << "(" << team_sims << ")/" << gpol << "(" << grem_sims << ")] "
               << "Team=" << tw << "/" << count << " (" << std::fixed << std::setprecision(1) << (100.0 * tw * inv) << "%) "
               << "clk=" << l_clk << " bal=" << l_bal
               << " avgR=" << std::setprecision(2) << (sr * inv)
               << " done=" << (sd_sum * inv)
-              << " ho=" << (sho * inv)
               << " [AB=" << bw[0] << "/" << bn[0] << " NA=" << bw[1] << "/" << bn[1]
               << " MO=" << bw[2] << "/" << bn[2] << " ME=" << bw[3] << "/" << bn[3]
               << "] " << std::setprecision(1) << el << "s\n" << std::flush;
+}
+
+static void bench_vs_gaz1(
+    uint8_t tc_n, const GremAZModel& gaz2, const Gaz1Model& gaz1,
+    int sims, uint32_t seed_start, int count, int threads, const GremConfig& cfg, const std::string& out_path) {
+    auto t0 = std::chrono::steady_clock::now();
+    std::vector<int> gaz2_t_win(count, 0), gaz2_g_win(count, 0);
+    std::vector<std::thread> ws;
+    for (int t = 0; t < threads; ++t) {
+        ws.emplace_back([&, t]() {
+            GremISMCTS mcts;
+            for (int gi = t; gi < count; gi += threads) {
+                uint32_t sd = seed_start + static_cast<uint32_t>(gi);
+                // Match A: GAZ2 Team vs GAZ1 Gremlin
+                {
+                    FastRng rng(90901ULL + sd * 37ULL);
+                    GremState s = create_initial(tc_n, sd, static_cast<int8_t>(gi % 4), cfg);
+                    TeamCanon tc;
+                    SearchCfg tcfg{}; tcfg.simulations = sims; tcfg.use_tactical = true;
+                    SearchCfg gcfg{}; gcfg.simulations = sims; gcfg.use_tactical = true; gcfg.legacy_gaz1 = &gaz1;
+                    for (int st = 0; st < 200 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
+                        if (s.phase == GPhase::GREMLIN_TURN) apply_grem_action(s, mcts.search_grem(to_grem_obs(s), nullptr, gcfg, rng).action);
+                        else apply_team_action(s, tc, mcts.search_team(to_team_obs(s), tc, &gaz2, tcfg, rng).action);
+                    }
+                    gaz2_t_win[gi] = (s.phase == GPhase::TEAM_WIN) ? 1 : 0;
+                }
+                // Match B: GAZ1 Team vs GAZ2 Gremlin
+                {
+                    FastRng rng(90902ULL + sd * 37ULL);
+                    GremState s = create_initial(tc_n, sd, static_cast<int8_t>(gi % 4), cfg);
+                    TeamCanon tc;
+                    SearchCfg tcfg{}; tcfg.simulations = sims; tcfg.use_tactical = true; tcfg.legacy_gaz1 = &gaz1;
+                    SearchCfg gcfg{}; gcfg.simulations = sims; gcfg.use_tactical = true;
+                    for (int st = 0; st < 200 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
+                        if (s.phase == GPhase::GREMLIN_TURN) apply_grem_action(s, mcts.search_grem(to_grem_obs(s), &gaz2, gcfg, rng).action);
+                        else apply_team_action(s, tc, mcts.search_team(to_team_obs(s), tc, nullptr, tcfg, rng).action);
+                    }
+                    gaz2_g_win[gi] = (s.phase == GPhase::GREMLIN_WIN) ? 1 : 0;
+                }
+            }
+        });
+    }
+    for (auto& w : ws) w.join();
+    int tw = 0, gw = 0, both = 0, split = 0, lost_both = 0;
+    for (int i = 0; i < count; ++i) {
+        tw += gaz2_t_win[i]; gw += gaz2_g_win[i];
+        int sc = gaz2_t_win[i] + gaz2_g_win[i];
+        if (sc == 2) ++both; else if (sc == 1) ++split; else ++lost_both;
+    }
+    double total_score = double(tw + gw) / double(2 * count);
+    double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::cout << "[BENCH GAZ2 vs Wave9 GAZ1 | " << int(tc_n) << "M | " << count << " duplicate pairs (" << (2 * count) << " games) | sims=" << sims << "] "
+              << "GAZ2 Score=" << (tw + gw) << "/" << (2 * count) << " (" << std::fixed << std::setprecision(1) << (100.0 * total_score) << "%) "
+              << "| GAZ2 Team=" << tw << "/" << count << " (" << (100.0 * tw / count) << "%) "
+              << "| GAZ2 Grem=" << gw << "/" << count << " (" << (100.0 * gw / count) << "%) "
+              << "| Pairs W/D/L=" << both << "/" << split << "/" << lost_both
+              << " | " << el << "s\n" << std::flush;
+    if (!out_path.empty()) {
+        std::ofstream ofs(out_path);
+        ofs << std::fixed << std::setprecision(4)
+            << "{\"missions\":" << int(tc_n) << ",\"pairs\":" << count << ",\"sims\":" << sims
+            << ",\"gaz2_total_wins\":" << (tw + gw) << ",\"total_games\":" << (2 * count)
+            << ",\"gaz2_score\":" << total_score
+            << ",\"gaz2_team_wins\":" << tw << ",\"gaz2_grem_wins\":" << gw
+            << ",\"pairs_win\":" << both << ",\"pairs_split\":" << split << ",\"pairs_loss\":" << lost_both
+            << ",\"elapsed_sec\":" << el << "}\n";
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2495,9 +2359,12 @@ static bool save_sess(const std::string& path, const PlaySession& ps) {
        << int(s.ic_pick1) << " " << int(s.phase) << " " << int(s.loss) << "\n";
     os << s.rooms_mask << " " << int(s.clock_flipped) << " " << s.done_mask << " "
        << s.lures_used << " " << s.abba_guards << " " << s.handoffs_used << "\n";
-    for (int i = 0; i < 9; ++i) os << (i ? " " : "") << int(s.room_ids[i]); os << "\n";
-    for (int i = 0; i < 9; ++i) os << (i ? " " : "") << int(s.room_zones[i]); os << "\n";
-    for (int i = 0; i < 4; ++i) os << (i ? " " : "") << int(s.helper_pos[i]); os << "\n";
+    for (int i = 0; i < 9; ++i) os << (i ? " " : "") << int(s.room_ids[i]);
+    os << "\n";
+    for (int i = 0; i < 9; ++i) os << (i ? " " : "") << int(s.room_zones[i]);
+    os << "\n";
+    for (int i = 0; i < 4; ++i) os << (i ? " " : "") << int(s.helper_pos[i]);
+    os << "\n";
     write_vec(os, s.boxed_rooms);
     for (int h = 0; h < 4; ++h) write_vec(os, s.carried[h]);
     write_vec(os, s.chore_row); write_vec(os, s.chore_deck); write_vec(os, s.done_chores); write_vec(os, s.boxed_chores);
@@ -2671,9 +2538,20 @@ static void render_grem(const GremObs& o, const std::vector<std::string>& log) {
         uint8_t si = static_cast<uint8_t>(o.gremlin_hand.d[ci] - 10);
         uint8_t z1 = SLOW_ZONE1_BY_IDX[si];
         int8_t z2 = (SLOW_KIND_BY_IDX[si] == SLOW_DOUBLE_TROUBLE) ? SLOW_ZONE2_BY_IDX[si] : -1;
+        int8_t first_sl = -1;
+        int non_blk = 0;
         for (uint8_t sl = 0; sl < 9; ++sl) {
             uint8_t rz = o.room_zones[sl];
-            if (rz == z1 || int8_t(rz) == z2) std::cout << "  play " << int(ci) << " " << int(sl) << "  (" << zlab(rz) << " " << rslab(get_room_state(o.rooms_mask, sl)) << ")\n";
+            if (rz != z1 && int8_t(rz) != z2) continue;
+            if (first_sl < 0) first_sl = int8_t(sl);
+            if (get_room_state(o.rooms_mask, sl) != ROOM_BLOCKED) {
+                std::cout << "  play " << int(ci) << " " << int(sl) << "  (" << zlab(rz) << " " << rslab(get_room_state(o.rooms_mask, sl)) << ")\n";
+                ++non_blk;
+            }
+        }
+        if (non_blk == 0 && first_sl >= 0) {
+            uint8_t sl = static_cast<uint8_t>(first_sl);
+            std::cout << "  play " << int(ci) << " " << int(sl) << "  (" << zlab(o.room_zones[sl]) << " BLOCKED no-op)\n";
         }
     }
 }
@@ -2711,9 +2589,9 @@ static void run_tests() {
     GremISMCTS mcts;
     int ti = 0, gi_chk = 0;
     for (size_t ci = 0; ci < cfgs.size(); ++ci) {
-        int tc_cap = int((ci + 1) * 8), gc_cap = int((ci + 1) * 8);
+        int tc_cap = int((ci + 1) * 20), gc_cap = int((ci + 1) * 20);
         for (int g = 0; g < 80; ++g) {
-            GremState s = create_initial(7, uint32_t(12000 + ci * 500 + g), int8_t(g % 4), cfgs[ci]);
+            GremState s = create_initial(10, uint32_t(12000 + ci * 500 + g), int8_t(g % 4), cfgs[ci]);
             TeamCanon tc; std::string err;
             for (int st = 0; st < 200 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
                 if (!verify_72(s, &err)) { std::cerr << "FAIL 72 (" << cfg_label(cfgs[ci]) << "): " << err << "\n"; std::exit(1); }
@@ -2727,7 +2605,7 @@ static void run_tests() {
                     p.seed ^= 0x13579BDFu;
                     TeamObs po = to_team_obs(p);
                     if (!(po == o)) { std::cerr << "FAIL TeamObs leak!\n"; std::exit(1); }
-                    SearchCfg sc{}; sc.simulations = 60;
+                    SearchCfg sc{}; sc.simulations = 20;
                     FastRng r1(444ULL + ti), r2(444ULL + ti);
                     if (mcts.search_team(o, tc, &model, sc, r1).action != mcts.search_team(po, tc, &model, sc, r2).action) {
                         std::cerr << "FAIL Team GremISMCTS invariance!\n"; std::exit(1);
@@ -2743,7 +2621,7 @@ static void run_tests() {
                     p.seed ^= 0x2468ACE0u;
                     GremObs po = to_grem_obs(p);
                     if (!(po == o)) { std::cerr << "FAIL GremObs leak!\n"; std::exit(1); }
-                    SearchCfg sc{}; sc.simulations = 60;
+                    SearchCfg sc{}; sc.simulations = 20;
                     FastRng r1(555ULL + gi_chk), r2(555ULL + gi_chk);
                     if (mcts.search_grem(o, &model, sc, r1).action != mcts.search_grem(po, &model, sc, r2).action) {
                         std::cerr << "FAIL Gremlin GremISMCTS invariance!\n"; std::exit(1);
@@ -2755,10 +2633,10 @@ static void run_tests() {
             }
         }
     }
-    std::cout << "[PASS] 400/400 72-card conservation (5 configs) + " << ti << "/40 Team + " << gi_chk << "/40 Gremlin multi-ply IS-MCTS zero-cheating checks\n";
+    std::cout << "[PASS] 400/400 72-card conservation (5 configs) + " << ti << "/100 Team + " << gi_chk << "/100 Gremlin multi-ply IS-MCTS zero-cheating checks\n";
 
-    // Finite-difference gradient checks on all 4 networks!
-    GremState s = create_initial(6, 7777, 0, cfgs[0]);
+    // Finite-difference gradient checks on both GAZ2 Grid-ResNet networks!
+    GremState s = create_initial(10, 7777, 0, GremConfig{});
     TeamCanon tc; apply_team_action(s, tc, TA_END); apply_team_action(s, tc, TA_END);
     TeamObs to = to_team_obs(s); ObsFeat tf; fill_team_feat(to, tf);
     Vec<uint8_t, 40> ta; Mask73 tm; get_team_actions(s, tc, ta, &tm);
@@ -2767,6 +2645,7 @@ static void run_tests() {
     GremObs go = to_grem_obs(s); ObsFeat gf; fill_grem_feat(go, gf);
     Vec<uint8_t, 27> ga; get_grem_actions(s, ga);
     float gpi[27]{}; for (uint8_t i = 0; i < ga.sz; ++i) gpi[i] = 1.0f / ga.sz;
+    GazAux aux{0.3f, 0.2f, 0.4f};
 
     constexpr float EPS = 1e-3f;
     auto check_grad = [&](const char* name, std::vector<float>& params, auto fn) {
@@ -2774,37 +2653,38 @@ static void run_tests() {
         fn(grad.data());
         double max_err = 0.0;
         FastRng gr(9191ULL);
-        for (int k = 0; k < 48; ++k) {
+        std::vector<float> d1(params.size(), 0.0f);
+        for (int k = 0; k < 64; ++k) {
             size_t idx = gr.next_below(static_cast<uint32_t>(params.size()));
             float orig = params[idx];
-            params[idx] = orig + EPS; std::vector<float> d1(params.size(), 0.0f); float lp = fn(d1.data());
-            params[idx] = orig - EPS; std::vector<float> d2(params.size(), 0.0f); float lm = fn(d2.data());
+            std::fill(d1.begin(), d1.end(), 0.0f);
+            params[idx] = orig + EPS; float lp = fn(d1.data());
+            std::fill(d1.begin(), d1.end(), 0.0f);
+            params[idx] = orig - EPS; float lm = fn(d1.data());
             params[idx] = orig;
             double fd = (double(lp) - double(lm)) / (2.0 * EPS);
-            double err = std::abs(fd - double(grad[idx]));
+            double err = std::abs(fd - double(grad[idx])) / std::max(1.0, std::abs(fd) + std::abs(double(grad[idx])));
             if (err > max_err) max_err = err;
         }
-        if (max_err > 1e-2) { std::cerr << "FAIL gradcheck " << name << ": max_err=" << max_err << "\n"; std::exit(1); }
+        if (max_err > 2e-3) { std::cerr << "FAIL gradcheck " << name << ": max_err=" << max_err << "\n"; std::exit(1); }
         std::cout << "[PASS] gradcheck " << name << " (params=" << params.size() << ", max_err=" << max_err << ")\n";
     };
-    check_grad("TeamValNet", model.team_v.params, [&](float* g) { return model.team_v.forward_backward(tf, 1.0f, g); });
-    check_grad("TeamPolNet", model.team_p.params, [&](float* g) { return model.team_p.forward_backward(tf, tm, tpi, g); });
-    check_grad("GremValNet", model.grem_v.params, [&](float* g) { return model.grem_v.forward_backward(gf, 0.0f, g); });
-    check_grad("GremPolNet", model.grem_p.params, [&](float* g) { return model.grem_p.forward_backward(gf, go.gremlin_hand, ga, gpi, g); });
+    check_grad("Gaz2TeamNet", model.team.params, [&](float* g) { return model.team.forward_backward(tf, 0.8f, aux, true, tm, tpi, g); });
+    check_grad("Gaz2GremNet", model.grem.params, [&](float* g) { return model.grem.forward_backward(gf, 0.2f, aux, true, go.gremlin_hand, ga, gpi, g); });
 
-    // Save/load + export JSON roundtrip
-    if (!model.save("/tmp/gaz_rt.bin")) { std::cerr << "FAIL save\n"; std::exit(1); }
+    // Save/load + export Int8 JSON roundtrip
+    if (!model.save("/tmp/gaz2_rt.bin")) { std::cerr << "FAIL save\n"; std::exit(1); }
     GremAZModel m2;
-    if (!m2.load("/tmp/gaz_rt.bin") || !m2.export_json("/tmp/gaz_rt.json")) { std::cerr << "FAIL load/export\n"; std::exit(1); }
-    if (std::abs(model.team_v.eval(tf) - m2.team_v.eval(tf)) > 1e-6f) { std::cerr << "FAIL roundtrip mismatch\n"; std::exit(1); }
-    std::remove("/tmp/gaz_rt.bin"); std::remove("/tmp/gaz_rt.json");
+    if (!m2.load("/tmp/gaz2_rt.bin") || !m2.export_int8_json("/tmp/gaz2_rt.json")) { std::cerr << "FAIL load/export\n"; std::exit(1); }
+    if (std::abs(model.team.eval_value(tf) - m2.team.eval_value(tf)) > 1e-6f) { std::cerr << "FAIL roundtrip mismatch\n"; std::exit(1); }
+    std::remove("/tmp/gaz2_rt.bin"); std::remove("/tmp/gaz2_rt.json");
 
     // Speed check
     auto ts0 = std::chrono::steady_clock::now();
-    SearchCfg sc{}; sc.simulations = 300;
+    SearchCfg sc{}; sc.simulations = 200;
     mcts.search_team(to, tc, &model, sc, rng);
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
-    std::cout << "[PASS] save/load/export-json verified; 300-sim multi-ply IS-MCTS speed: " << std::fixed << std::setprecision(2) << ms << " ms/step (1 core)\n";
+    std::cout << "[PASS] GAZ2 save/load/export-int8 verified; 200-sim multi-ply IS-MCTS speed: " << std::fixed << std::setprecision(2) << ms << " ms/step (1 core)\n";
 }
 
 static void parse_cfg_flags(int argc, char** argv, GremConfig& cfg) {
@@ -2821,12 +2701,112 @@ static void parse_cfg_flags(int argc, char** argv, GremConfig& cfg) {
     }
 }
 
+static void verify_ts_parity(const std::string& path) {
+    std::ifstream ifs(path);
+    if (!ifs) { std::cerr << "FAIL: cannot open " << path << "\n"; std::exit(1); }
+    std::ostringstream oss; oss << ifs.rdbuf();
+    shabbat::JsonValue root = shabbat::parse_json(oss.str());
+
+    auto req = [](bool cond, const std::string& msg) {
+        if (!cond) { std::cerr << "FAIL GREMLIN PARITY: " << msg << "\n"; std::exit(1); }
+    };
+    auto check_state = [&](const GremState& s, const shabbat::JsonValue& exp, const std::string& lab) {
+        std::string err;
+        req(verify_72(s, &err), lab + " 72-card: " + err);
+        req(std::string(shabbat::SEAT_ORDER[s.gremlin_helper]) == exp.at("gremlinHelperId").as_string(), lab + " gremlinHelperId");
+        req(int(s.round_num) == exp.at("round").as_int(), lab + " round");
+        req(int(s.step_in_round) == exp.at("stepInRound").as_int(), lab + " stepInRound");
+        req(int(s.total_turns) == exp.at("totalTurns").as_int(), lab + " totalTurns");
+        const std::string eph = exp.at("phase").as_string();
+        std::string cph = (s.phase == GPhase::TEAM_WIN) ? "TEAM_WIN"
+                        : (s.phase == GPhase::GREMLIN_WIN) ? "GREMLIN_WIN"
+                        : (s.phase == GPhase::GREMLIN_TURN) ? "GREMLIN_TURN"
+                        : (s.phase == GPhase::TEAM_IC2) ? "TEAM_SUBSTEP" : "TEAM_TURN";
+        req(cph == eph, lab + " phase got=" + cph + " exp=" + eph);
+        const std::string eloss = exp.at("lossKind").is_null() ? "NONE" : exp.at("lossKind").as_string();
+        req(std::string(gloss_name(s.loss)) == eloss, lab + " lossKind");
+        const auto& rms = exp.at("rooms").as_array();
+        req(rms.size() == 9, lab + " rooms.size");
+        for (int i = 0; i < 9; ++i) {
+            req(rms[i].at("cardId").as_string() == shabbat::ROOM_IDS[s.room_ids[i]], lab + " room id " + std::to_string(i));
+            req(rms[i].at("state").as_string() == shabbat::ROOM_STATE_NAMES[shabbat::get_room_state(s.rooms_mask, uint8_t(i))], lab + " room state " + std::to_string(i));
+        }
+        const auto& hs = exp.at("helperPos").as_array();
+        for (int h = 0; h < 4; ++h) req(hs[h].as_int() == int(s.helper_pos[h]), lab + " helperPos " + std::to_string(h));
+        auto chk_ids = [&](const char* k, const auto& vec, const auto& tbl, int off) {
+            const auto& arr = exp.at(k).as_array();
+            req(arr.size() == vec.sz, lab + " " + k + " size got=" + std::to_string(vec.sz) + " exp=" + std::to_string(arr.size()));
+            for (size_t i = 0; i < arr.size(); ++i) {
+                req(arr[i].as_string() == tbl[vec.d[i] - off], lab + " " + k + "[" + std::to_string(i) + "]");
+            }
+        };
+        chk_ids("choreRow", s.chore_row, shabbat::CHORE_IDS, 0);
+        chk_ids("choreDeck", s.chore_deck, shabbat::CHORE_IDS, 0);
+        chk_ids("doneChores", s.done_chores, shabbat::CHORE_IDS, 0);
+        chk_ids("readyTools", s.ready_tools, shabbat::TOOL_IDS, 0);
+        chk_ids("toolDeck", s.tool_deck, shabbat::TOOL_IDS, 0);
+        chk_ids("toolDiscard", s.tool_discard, shabbat::TOOL_IDS, 0);
+        chk_ids("clockShields", s.clock_shields, shabbat::TOOL_IDS, 0);
+        chk_ids("boxedTools", s.boxed_tools, shabbat::TOOL_IDS, 0);
+        chk_ids("gremlinHand", s.gremlin_hand, shabbat::SLOW_IDS, 10);
+        chk_ids("gremlinDeck", s.gremlin_deck, shabbat::SLOW_IDS, 10);
+        chk_ids("gremlinDiscard", s.gremlin_discard, shabbat::SLOW_IDS, 10);
+        chk_ids("boxedSlowDowns", s.boxed_slows, shabbat::SLOW_IDS, 0);
+        req(int(s.clock_flipped) == exp.at("clockFlipped").as_int(), lab + " clockFlipped");
+    };
+
+    GremConfig shipped{}; // end3, 5-Blocked, 6 clocks, 2 tools, box_aviel=true, tool_on_tc=true, 3 plays
+    int setups_ok = 0;
+    for (const auto& entry : root.at("setups").as_array()) {
+        uint32_t seed = static_cast<uint32_t>(entry.at("seed").as_int());
+        uint8_t tm = static_cast<uint8_t>(entry.at("totalMissions").as_int());
+        int8_t fg = entry.at("forcedGremlin").is_null() ? -1 : static_cast<int8_t>(entry.at("forcedGremlin").as_int());
+        GremState s = create_initial(tm, seed, fg, shipped);
+        check_state(s, entry.at("state"), "setup s" + std::to_string(seed));
+        ++setups_ok;
+    }
+
+    int steps_ok = 0;
+    for (const auto& tr : root.at("traces").as_array()) {
+        const std::string tname = tr.at("name").as_string();
+        uint32_t seed = static_cast<uint32_t>(tr.at("seed").as_int());
+        uint8_t tm = static_cast<uint8_t>(tr.at("totalMissions").as_int());
+        int8_t fg = tr.at("forcedGremlin").is_null() ? -1 : static_cast<int8_t>(tr.at("forcedGremlin").as_int());
+        GremState s = create_initial(tm, seed, fg, shipped);
+        TeamCanon tc{};
+        check_state(s, tr.at("initial"), tname + " init");
+        for (const auto& st : tr.at("steps").as_array()) {
+            std::string lab = tname + " step=" + std::to_string(st.at("step").as_int());
+            const std::string side = st.at("side").as_string();
+            if (side == "GREMLIN") {
+                // Verify exact legal action codes match TS getGremlinLegalPlays!
+                Vec<uint8_t, 27> legal;
+                get_grem_actions(s, legal);
+                const auto& exp_la = st.at("legalCodes").as_array();
+                req(legal.sz == exp_la.size(), lab + " legalCodes size got=" + std::to_string(legal.sz) + " exp=" + std::to_string(exp_la.size()));
+                for (size_t i = 0; i < exp_la.size(); ++i) {
+                    req(int(legal.d[i]) == exp_la[i].as_int(), lab + " legalCodes[" + std::to_string(i) + "]");
+                }
+                uint8_t code = static_cast<uint8_t>(st.at("code").as_int());
+                req(apply_grem_action(s, code), lab + " apply_grem_action failed");
+            } else {
+                uint8_t code = static_cast<uint8_t>(st.at("code").as_int());
+                req(apply_team_action(s, tc, code), lab + " apply_team_action failed code=" + std::to_string(code));
+            }
+            check_state(s, st.at("post"), lab);
+            ++steps_ok;
+        }
+    }
+    std::cout << "[PASS] Gremlin TS<->C++ bit-for-bit parity verified: " << setups_ok << " setups, " << steps_ok << " trace steps!\n";
+}
+
 }  // namespace shabbat::gaz
 
 int main(int argc, char** argv) {
     using namespace shabbat::gaz;
     if (argc >= 2 && std::string(argv[1]) == "--test") { run_tests(); return 0; }
-    if (argc >= 2 && std::string(argv[1]) == "--export-json") {
+    if (argc >= 3 && std::string(argv[1]) == "--verify-ts-parity") { verify_ts_parity(argv[2]); return 0; }
+    if (argc >= 2 && (std::string(argv[1]) == "--export-int8" || std::string(argv[1]) == "--export-json")) {
         std::string mp, out;
         for (int i = 2; i + 1 < argc; ++i) {
             std::string a = argv[i];
@@ -2834,8 +2814,81 @@ int main(int argc, char** argv) {
             else if (a == "--out") out = argv[++i];
         }
         GremAZModel m;
-        if (!m.load(mp) || !m.export_json(out)) { std::cerr << "Export failed\n"; return 1; }
-        std::cout << "Exported " << out << "\n"; return 0;
+        if (!m.load(mp) || !m.export_int8_json(out)) { std::cerr << "Export failed\n"; return 1; }
+        std::cout << "Exported GAZ2_INT8 to " << out << "\n"; return 0;
+    }
+    if (argc >= 2 && std::string(argv[1]) == "--ref-vec") {
+        std::string mp, out;
+        for (int i = 2; i + 1 < argc; ++i) {
+            std::string a = argv[i];
+            if (a == "--model") mp = argv[++i];
+            else if (a == "--out") out = argv[++i];
+        }
+        GremAZModel m;
+        if (!m.load(mp)) { std::cerr << "Load failed\n"; return 1; }
+        sim_quant_inplace(m.team.params, Gaz2TeamNet::mats());
+        sim_quant_inplace(m.grem.params, Gaz2GremNet::mats());
+
+        GremState s = create_initial(10, 202u, 0, GremConfig{});
+        TeamObs to = to_team_obs(s); ObsFeat tf; fill_team_feat(to, tf);
+        float tv = 0.0f, tp[73]{};
+        m.team.eval_logits(tf, tv, tp);
+
+        TeamCanon tc; apply_team_action(s, tc, TA_END); apply_team_action(s, tc, TA_END); apply_team_action(s, tc, TA_END);
+        GremObs go = to_grem_obs(s); ObsFeat gf; fill_grem_feat(go, gf);
+        Vec<uint8_t, 27> ga; get_grem_actions(s, ga);
+        float gv = 0.0f, gp[27]{};
+        m.grem.eval_logits(gf, go.gremlin_hand, ga, gv, gp);
+
+        std::ofstream ofs(out);
+        ofs << std::setprecision(7);
+        auto wr_f = [&](const char* k, const float* v, int n, bool comma) {
+            ofs << "  \"" << k << "\": [";
+            for (int i = 0; i < n; ++i) ofs << (i ? "," : "") << v[i];
+            ofs << "]" << (comma ? "," : "") << "\n";
+        };
+        ofs << "{\n";
+        wr_f("team_slot", &tf.slot[0][0], 9 * GAZ2_SLOT_DIM, true);
+        wr_f("team_glob", tf.glob, GAZ2_GLOB_DIM, true);
+        ofs << "  \"team_zones\": ["; for (int i = 0; i < 9; ++i) ofs << (i ? "," : "") << int(tf.room_zones[i]); ofs << "],\n";
+        ofs << "  \"team_active_slot\": " << int(tf.active_slot) << ",\n";
+        ofs << "  \"team_v\": " << tv << ",\n";
+        wr_f("team_p_logits", tp, 73, true);
+        wr_f("grem_slot", &gf.slot[0][0], 9 * GAZ2_SLOT_DIM, true);
+        wr_f("grem_glob", gf.glob, GAZ2_GLOB_DIM, true);
+        ofs << "  \"grem_zones\": ["; for (int i = 0; i < 9; ++i) ofs << (i ? "," : "") << int(gf.room_zones[i]); ofs << "],\n";
+        ofs << "  \"grem_active_slot\": " << int(gf.active_slot) << ",\n";
+        ofs << "  \"grem_hand_ids\": ["; for (uint8_t i = 0; i < go.gremlin_hand.sz; ++i) ofs << (i ? "," : "") << "\"" << shabbat::SLOW_IDS[go.gremlin_hand.d[i] - 10] << "\""; ofs << "],\n";
+        ofs << "  \"grem_v\": " << gv << ",\n";
+        ofs << "  \"grem_p_acts\": ["; for (uint8_t i = 0; i < ga.sz; ++i) ofs << (i ? "," : "") << int(ga.d[i]); ofs << "],\n";
+        wr_f("grem_p_logits", gp, ga.sz, false);
+        ofs << "}\n";
+        return 0;
+    }
+    if (argc >= 2 && std::string(argv[1]) == "--bench-vs-gaz1") {
+        GremConfig cfg{}; parse_cfg_flags(argc, argv, cfg);
+        std::string m2p, g1p, out;
+        int tc = 10, sims = 200, count = 200, threads = 4, use_int8 = 0; uint32_t s0 = 2001;
+        for (int i = 2; i < argc; ++i) {
+            std::string a = argv[i];
+            if (a == "--model" && i + 1 < argc) m2p = argv[++i];
+            else if (a == "--gaz1-json" && i + 1 < argc) g1p = argv[++i];
+            else if (a == "--missions" && i + 1 < argc) tc = std::stoi(argv[++i]);
+            else if (a == "--sims" && i + 1 < argc) sims = std::stoi(argv[++i]);
+            else if (a == "--seeds" && i + 2 < argc) { s0 = static_cast<uint32_t>(std::stoul(argv[++i])); count = std::stoi(argv[++i]); }
+            else if (a == "--threads" && i + 1 < argc) threads = std::stoi(argv[++i]);
+            else if (a == "--int8" && i + 1 < argc) use_int8 = std::stoi(argv[++i]);
+            else if (a == "--out" && i + 1 < argc) out = argv[++i];
+        }
+        GremAZModel m2; Gaz1Model g1;
+        if (!m2.load(m2p)) { std::cerr << "Failed load GAZ2: " << m2p << "\n"; return 1; }
+        if (!g1.load_json(g1p)) { std::cerr << "Failed load GAZ1: " << g1p << "\n"; return 1; }
+        if (use_int8 != 0) {
+            sim_quant_inplace(m2.team.params, Gaz2TeamNet::mats());
+            sim_quant_inplace(m2.grem.params, Gaz2GremNet::mats());
+        }
+        bench_vs_gaz1(uint8_t(tc), m2, g1, sims, s0, count, threads, cfg, out);
+        return 0;
     }
     if (argc >= 2 && std::string(argv[1]) == "--train") {
         GremConfig cfg{}; parse_cfg_flags(argc, argv, cfg);

@@ -1,6 +1,6 @@
 CXX := g++
 CXXFLAGS := -std=c++20 -O3 -march=native -fno-math-errno -Wall -Wextra -Wpedantic -pthread
-NN_CXXFLAGS := -std=c++20 -O3 -march=native -funroll-loops -fno-math-errno -Wall -Wextra -pthread
+NN_CXXFLAGS := -std=c++20 -O3 -march=native -fno-math-errno -fno-trapping-math -fassociative-math -freciprocal-math -fno-signed-zeros -funroll-loops -Wall -Wextra -pthread
 
 BUILD_DIR := build
 ENGINE_OBJS := $(BUILD_DIR)/engine.o $(BUILD_DIR)/determinizer.o $(BUILD_DIR)/baseline_policies.o

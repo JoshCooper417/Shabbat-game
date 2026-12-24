@@ -11,83 +11,114 @@
 
 namespace shabbat {
 
-constexpr int NN_SLOT_HID = 24;
-constexpr int NN_POOL_DIM = NN_SLOT_HID * 2;                    // 48 (mean + max pool)
-constexpr int NN_TRUNK_IN = NN_POOL_DIM + GLOB_FEAT_DIM;        // 144
-constexpr int NN_HID1 = 64;
-constexpr int NN_HID2 = 32;
-constexpr int NN_SLOT_HEAD_IN = NN_SLOT_HID + NN_HID2;          // 56
-constexpr int NN_SLOT_HEAD_HID = 16;
-constexpr int NN_GLOB_ACT_COUNT = NUM_CANONICAL_ACTIONS - 18;   // 46 (actions 18..63)
+// MAZ2: Shared-Trunk 3x3 Grid-ResNet (~416K parameters)
+constexpr int MAZ2_D = 96;
+constexpr int MAZ2_BLOCKS = 4;
+constexpr int MAZ2_TRUNK_IN = MAZ2_D * 4;                    // 384 ([mean(H), max(H), g, H[active]])
+constexpr int MAZ2_TRUNK_HID = 192;
+constexpr int MAZ2_AUX_COUNT = 3;                            // missions_left, spare_clocks, blocked
+constexpr int MAZ2_VAL_OUT = 1 + MAZ2_AUX_COUNT;             // 4
+constexpr int MAZ2_SLOT_HEAD_IN = MAZ2_D + MAZ2_TRUNK_HID;   // 288
+constexpr int MAZ2_SLOT_HEAD_HID = 64;
+constexpr int MAZ2_GLOB_ACT_COUNT = NUM_CANONICAL_ACTIONS - 18;  // 46 (actions 18..63)
 
-// Shared spatial-equivariant trunk + Value or Policy output head.
-// Stored as flat contiguous float arrays for fast AVX2/AVX-512 loops & clean AdamW.
-struct EquivariantNet {
-    bool is_policy = false;
+struct AuxTargets {
+    float missions_left_frac = 0.0f;  // final_missions_left / total_chores in [0, 1]
+    float spare_clocks_frac = 0.0f;   // spare_clocks_on_win / clock_length in [0, 1]
+    float blocked_frac = 0.0f;        // final_blocked / 9.0f in [0, 1]
+};
 
-    // Parameter offsets inside `params`
-    static constexpr size_t W_SLOT_SZ = SLOT_FEAT_DIM * NN_SLOT_HID;        // 768
-    static constexpr size_t B_SLOT_SZ = NN_SLOT_HID;                        // 24
-    static constexpr size_t W_FC1_SZ = NN_TRUNK_IN * NN_HID1;               // 10,240
-    static constexpr size_t B_FC1_SZ = NN_HID1;                             // 64
-    static constexpr size_t W_FC2_SZ = NN_HID1 * NN_HID2;                   // 2,048
-    static constexpr size_t B_FC2_SZ = NN_HID2;                             // 32
-    // Value head
-    static constexpr size_t W_VAL_SZ = NN_HID2;                             // 32
-    static constexpr size_t B_VAL_SZ = 1;                                   // 1
-    // Policy heads: 2-layer shared per-slot MLP [56 -> 16 (ReLU) -> 2] + global [32 -> 46]
-    static constexpr size_t W_PSLOT1_SZ = NN_SLOT_HEAD_IN * NN_SLOT_HEAD_HID;  // 896
-    static constexpr size_t B_PSLOT1_SZ = NN_SLOT_HEAD_HID;                    // 16
-    static constexpr size_t W_PSLOT2_SZ = NN_SLOT_HEAD_HID * 2;                // 32
-    static constexpr size_t B_PSLOT2_SZ = 2;                                   // 2
-    static constexpr size_t W_PGLOB_SZ = NN_HID2 * NN_GLOB_ACT_COUNT;          // 1,472
-    static constexpr size_t B_PGLOB_SZ = NN_GLOB_ACT_COUNT;                    // 46
+struct GridResNet {
+    // Input projections
+    static constexpr size_t W_SLOT_SZ = MAZ2_D * SLOT_FEAT_DIM;          // 3,072
+    static constexpr size_t B_SLOT_SZ = MAZ2_D;                          // 96
+    static constexpr size_t W_GLOB_SZ = MAZ2_D * GLOB_FEAT_DIM;          // 13,824
+    static constexpr size_t B_GLOB_SZ = MAZ2_D;                          // 96
 
+    // Per-block sizes (repeated MAZ2_BLOCKS times)
+    static constexpr size_t BLK_W1_SZ = MAZ2_D * (3 * MAZ2_D);           // 27,648
+    static constexpr size_t BLK_WG_SZ = MAZ2_D * MAZ2_D;                 // 9,216
+    static constexpr size_t BLK_B1_SZ = MAZ2_D;                          // 96
+    static constexpr size_t BLK_W2_SZ = MAZ2_D * MAZ2_D;                 // 9,216
+    static constexpr size_t BLK_B2_SZ = MAZ2_D;                          // 96
+    static constexpr size_t BLK_GS_SZ = MAZ2_D;                          // 96 (RMSNorm gamma_slot)
+    static constexpr size_t BLK_WGU_SZ = MAZ2_D * (3 * MAZ2_D);          // 27,648
+    static constexpr size_t BLK_BGU_SZ = MAZ2_D;                         // 96
+    static constexpr size_t BLK_GG_SZ = MAZ2_D;                          // 96 (RMSNorm gamma_glob)
+
+    static constexpr size_t BLK_OFF_W1 = 0;
+    static constexpr size_t BLK_OFF_WG = BLK_OFF_W1 + BLK_W1_SZ;
+    static constexpr size_t BLK_OFF_B1 = BLK_OFF_WG + BLK_WG_SZ;
+    static constexpr size_t BLK_OFF_W2 = BLK_OFF_B1 + BLK_B1_SZ;
+    static constexpr size_t BLK_OFF_B2 = BLK_OFF_W2 + BLK_W2_SZ;
+    static constexpr size_t BLK_OFF_GS = BLK_OFF_B2 + BLK_B2_SZ;
+    static constexpr size_t BLK_OFF_WGU = BLK_OFF_GS + BLK_GS_SZ;
+    static constexpr size_t BLK_OFF_BGU = BLK_OFF_WGU + BLK_WGU_SZ;
+    static constexpr size_t BLK_OFF_GG = BLK_OFF_BGU + BLK_BGU_SZ;
+    static constexpr size_t BLOCK_SZ = BLK_OFF_GG + BLK_GG_SZ;           // 74,208
+
+    // Post-trunk + Multi-task heads
+    static constexpr size_t W_TRUNK_SZ = MAZ2_TRUNK_HID * MAZ2_TRUNK_IN; // 73,728
+    static constexpr size_t B_TRUNK_SZ = MAZ2_TRUNK_HID;                 // 192
+    static constexpr size_t W_VAL_SZ = MAZ2_VAL_OUT * MAZ2_TRUNK_HID;    // 768
+    static constexpr size_t B_VAL_SZ = MAZ2_VAL_OUT;                     // 4
+    static constexpr size_t W_PS1_SZ = MAZ2_SLOT_HEAD_HID * MAZ2_SLOT_HEAD_IN; // 18,432
+    static constexpr size_t B_PS1_SZ = MAZ2_SLOT_HEAD_HID;               // 64
+    static constexpr size_t W_PS2_SZ = 2 * MAZ2_SLOT_HEAD_HID;           // 128
+    static constexpr size_t B_PS2_SZ = 2;                                // 2
+    static constexpr size_t W_PG_SZ = MAZ2_GLOB_ACT_COUNT * MAZ2_TRUNK_HID;    // 8,832
+    static constexpr size_t B_PG_SZ = MAZ2_GLOB_ACT_COUNT;               // 46
+
+    // Parameter offsets
     static constexpr size_t OFF_W_SLOT = 0;
     static constexpr size_t OFF_B_SLOT = OFF_W_SLOT + W_SLOT_SZ;
-    static constexpr size_t OFF_W_FC1 = OFF_B_SLOT + B_SLOT_SZ;
-    static constexpr size_t OFF_B_FC1 = OFF_W_FC1 + W_FC1_SZ;
-    static constexpr size_t OFF_W_FC2 = OFF_B_FC1 + B_FC1_SZ;
-    static constexpr size_t OFF_B_FC2 = OFF_W_FC2 + W_FC2_SZ;
-    static constexpr size_t OFF_HEAD = OFF_B_FC2 + B_FC2_SZ;
-
-    static constexpr size_t VALUE_PARAM_COUNT = OFF_HEAD + W_VAL_SZ + B_VAL_SZ;
-    static constexpr size_t POLICY_PARAM_COUNT =
-        OFF_HEAD + W_PSLOT1_SZ + B_PSLOT1_SZ + W_PSLOT2_SZ + B_PSLOT2_SZ + W_PGLOB_SZ + B_PGLOB_SZ;
+    static constexpr size_t OFF_W_GLOB = OFF_B_SLOT + B_SLOT_SZ;
+    static constexpr size_t OFF_B_GLOB = OFF_W_GLOB + W_GLOB_SZ;
+    static constexpr size_t OFF_BLOCKS = OFF_B_GLOB + B_GLOB_SZ;
+    static constexpr size_t OFF_W_TRUNK = OFF_BLOCKS + MAZ2_BLOCKS * BLOCK_SZ;
+    static constexpr size_t OFF_B_TRUNK = OFF_W_TRUNK + W_TRUNK_SZ;
+    static constexpr size_t OFF_W_VAL = OFF_B_TRUNK + B_TRUNK_SZ;
+    static constexpr size_t OFF_B_VAL = OFF_W_VAL + W_VAL_SZ;
+    static constexpr size_t OFF_W_PS1 = OFF_B_VAL + B_VAL_SZ;
+    static constexpr size_t OFF_B_PS1 = OFF_W_PS1 + W_PS1_SZ;
+    static constexpr size_t OFF_W_PS2 = OFF_B_PS1 + B_PS1_SZ;
+    static constexpr size_t OFF_B_PS2 = OFF_W_PS2 + W_PS2_SZ;
+    static constexpr size_t OFF_W_PG = OFF_B_PS2 + B_PS2_SZ;
+    static constexpr size_t OFF_B_PG = OFF_W_PG + W_PG_SZ;
+    static constexpr size_t PARAM_COUNT = OFF_B_PG + B_PG_SZ;            // 416,116
 
     std::vector<float> params;
 
-    // Intermediate forward activations for backprop (stack-allocated per sample)
-    struct ForwardCache {
-        float slot_pre[9][NN_SLOT_HID];
-        float slot_act[9][NN_SLOT_HID];
-        float slot_head_act[9][NN_SLOT_HEAD_HID];
-        uint8_t max_slot_idx[NN_SLOT_HID];
-        float trunk_in[NN_TRUNK_IN];
-        float h1[NN_HID1];
-        float h2[NN_HID2];
-        float v_logit;
-        float v_prob;
-        float p_logits[NUM_CANONICAL_ACTIONS];
-    };
+    void init(FastRng& rng);
 
-    void init(bool policy_mode, FastRng& rng);
+    // Fast shared-trunk inference (thread-safe, read-only, zero heap allocation)
+    void eval_both(
+        const ObsFeatures& feat,
+        uint64_t legal_mask,
+        float& out_value,
+        float out_probs[NUM_CANONICAL_ACTIONS]) const noexcept;
 
-    // Inference (thread-safe, read-only, zero heap allocation)
     float eval_value(const ObsFeatures& feat) const noexcept;
     void eval_policy_logits(const ObsFeatures& feat, float out_logits[NUM_CANONICAL_ACTIONS]) const noexcept;
     void eval_policy_probs(const ObsFeatures& feat, uint64_t legal_mask, float out_probs[NUM_CANONICAL_ACTIONS]) const noexcept;
 
-    // Forward + analytical backward pass accumulating gradients into `grads`.
-    // ValueNet: returns Binary Cross-Entropy loss against target z in [0, 1].
-    float forward_backward_value(const ObsFeatures& feat, float target_v, float* grads) const noexcept;
-
-    // PolicyNet: returns Masked Cross-Entropy loss against target distribution pi[64].
-    float forward_backward_policy(
+    // Combined shared-trunk forward + analytical backward pass.
+    // Returns total loss; outputs individual v_loss, aux_loss, p_loss if pointers non-null.
+    float forward_backward(
         const ObsFeatures& feat,
+        float target_v,
+        const AuxTargets& aux,
+        bool has_policy,
         uint64_t legal_mask,
         const float target_pi[NUM_CANONICAL_ACTIONS],
-        float* grads) const noexcept;
+        float* grads,
+        float aux_weight = 0.25f,
+        float* out_v_loss = nullptr,
+        float* out_p_loss = nullptr) const noexcept;
+
+    // Int8 per-row quantized JSON export + dequantize-in-place for accuracy verification
+    bool export_int8_json(const std::string& path) const;
+    void simulate_int8_quantization();
 };
 
 struct AdamWState {
@@ -110,19 +141,18 @@ struct AdamWState {
 };
 
 struct MiniAlphaZeroModel {
-    EquivariantNet value_net;
-    EquivariantNet policy_net;
+    GridResNet net;
     bool initialized = false;
 
     void init(uint64_t seed) {
         FastRng rng(seed);
-        value_net.init(false, rng);
-        policy_net.init(true, rng);
+        net.init(rng);
         initialized = true;
     }
 
     bool save(const std::string& path) const;
     bool load(const std::string& path);
+    bool export_int8_json(const std::string& path) const { return net.export_int8_json(path); }
 };
 
 }  // namespace shabbat

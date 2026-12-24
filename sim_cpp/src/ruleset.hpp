@@ -445,6 +445,13 @@ inline RuleSet get_ruleset(std::string_view name, Difficulty diff = Difficulty::
         else rs.total_chores = 16;
         return rs;
     }
+    if (name == "crunch3_only_final") {
+        rs.event_draw_on_clock_remaining = 3;
+        if (diff == Difficulty::BEGINNER) rs.total_chores = 10;
+        else if (diff == Difficulty::STANDARD) rs.total_chores = 15;
+        else rs.total_chores = 17;
+        return rs;
+    }
     if (name == "crunch3_only_6c") {
         rs.event_draw_on_clock_remaining = 3;
         if (diff == Difficulty::BEGINNER) rs.total_chores = 10;
