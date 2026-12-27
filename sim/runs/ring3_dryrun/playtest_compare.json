@@ -1,0 +1,122 @@
+{
+  "coop_paired_count": 4,
+  "blind_coop_wins": 4,
+  "maz2_coop_wins": 4,
+  "top_divergences": [
+    {
+      "seed": 7003,
+      "blind_outcome": "WON",
+      "maz2_outcome": "WON",
+      "outcome_disagreement": false,
+      "blind_rounds": 5,
+      "maz2_rounds": 6,
+      "blind_done_chores": 15,
+      "maz2_done_chores": 15,
+      "maz2_v0": 0.7122,
+      "maz2_min_v": 0.7122,
+      "maz2_max_round_swing": 0.2323,
+      "divergence_score": 0.2081,
+      "blind_notes": "Breezy Round 5 win at Clock 4/6 \u2014 drawing two early Aviels prevented Friday Crunch from ever activating. Exposed the GIVE-hides-Toolbox-Tools quirk twice (R2 T2 and R5 T3) and verified IC_PICK on AP:2 works normally."
+    },
+    {
+      "seed": 7001,
+      "blind_outcome": "WON",
+      "maz2_outcome": "WON",
+      "outcome_disagreement": false,
+      "blind_rounds": 6,
+      "maz2_rounds": 6,
+      "blind_done_chores": 15,
+      "maz2_done_chores": 15,
+      "maz2_v0": 0.6767,
+      "maz2_min_v": 0.6767,
+      "maz2_max_round_swing": 0.2451,
+      "divergence_score": 0.0613,
+      "blind_notes": "Super tense Friday Crunch finish with 7/9 rooms Blocked in R6. Cleanly verified Abba solo-Unblock, Nael Learning Tower in CLU, Mommy free pickup/delivery in CLU, and Time Flies (+Clock +Kitchen)."
+    },
+    {
+      "seed": 7004,
+      "blind_outcome": "WON",
+      "maz2_outcome": "WON",
+      "outcome_disagreement": false,
+      "blind_rounds": 6,
+      "maz2_rounds": 6,
+      "blind_done_chores": 15,
+      "maz2_done_chores": 15,
+      "maz2_v0": 0.5718,
+      "maz2_min_v": 0.5718,
+      "maz2_max_round_swing": 0.1878,
+      "divergence_score": 0.047,
+      "blind_notes": "Peak nail-biter finish on Round 6 Turn 1 (Clock 1/6) after surviving 7 Blocked rooms including simultaneous lockout of all Upstairs and Kitchen rooms in R4. Verified early Friday Crunch, Double Trouble + Slow-Down 3-room turn, SNACK on AP:2, and Event deck reshuffle."
+    }
+  ],
+  "all_paired_coop": [
+    {
+      "seed": 7003,
+      "blind_outcome": "WON",
+      "maz2_outcome": "WON",
+      "outcome_disagreement": false,
+      "blind_rounds": 5,
+      "maz2_rounds": 6,
+      "blind_done_chores": 15,
+      "maz2_done_chores": 15,
+      "maz2_v0": 0.7122,
+      "maz2_min_v": 0.7122,
+      "maz2_max_round_swing": 0.2323,
+      "divergence_score": 0.2081,
+      "blind_notes": "Breezy Round 5 win at Clock 4/6 \u2014 drawing two early Aviels prevented Friday Crunch from ever activating. Exposed the GIVE-hides-Toolbox-Tools quirk twice (R2 T2 and R5 T3) and verified IC_PICK on AP:2 works normally."
+    },
+    {
+      "seed": 7001,
+      "blind_outcome": "WON",
+      "maz2_outcome": "WON",
+      "outcome_disagreement": false,
+      "blind_rounds": 6,
+      "maz2_rounds": 6,
+      "blind_done_chores": 15,
+      "maz2_done_chores": 15,
+      "maz2_v0": 0.6767,
+      "maz2_min_v": 0.6767,
+      "maz2_max_round_swing": 0.2451,
+      "divergence_score": 0.0613,
+      "blind_notes": "Super tense Friday Crunch finish with 7/9 rooms Blocked in R6. Cleanly verified Abba solo-Unblock, Nael Learning Tower in CLU, Mommy free pickup/delivery in CLU, and Time Flies (+Clock +Kitchen)."
+    },
+    {
+      "seed": 7004,
+      "blind_outcome": "WON",
+      "maz2_outcome": "WON",
+      "outcome_disagreement": false,
+      "blind_rounds": 6,
+      "maz2_rounds": 6,
+      "blind_done_chores": 15,
+      "maz2_done_chores": 15,
+      "maz2_v0": 0.5718,
+      "maz2_min_v": 0.5718,
+      "maz2_max_round_swing": 0.1878,
+      "divergence_score": 0.047,
+      "blind_notes": "Peak nail-biter finish on Round 6 Turn 1 (Clock 1/6) after surviving 7 Blocked rooms including simultaneous lockout of all Upstairs and Kitchen rooms in R4. Verified early Friday Crunch, Double Trouble + Slow-Down 3-room turn, SNACK on AP:2, and Event deck reshuffle."
+    },
+    {
+      "seed": 7002,
+      "blind_outcome": "WON",
+      "maz2_outcome": "WON",
+      "outcome_disagreement": false,
+      "blind_rounds": 6,
+      "maz2_rounds": 6,
+      "blind_done_chores": 15,
+      "maz2_done_chores": 15,
+      "maz2_v0": 0.8165,
+      "maz2_min_v": 0.8165,
+      "maz2_max_round_swing": 0.1141,
+      "divergence_score": 0.0285,
+      "blind_notes": "Wild comeback from 8 of 9 rooms Blocked in R5! Exposed the AVIEL-on-AP:2 lockout mismatch on R1 T1 (showing AP:1 with only END_TURN legal) and cleanly verified Abba's Clutter Guard on R2 T4 and R6 T1."
+    }
+  ],
+  "gremlin_count": 4,
+  "gremlin_summary": {
+    "total": 4,
+    "as_team": 2,
+    "as_gremlin": 2,
+    "as_team_wins": 0,
+    "as_gremlin_wins": 0
+  }
+}

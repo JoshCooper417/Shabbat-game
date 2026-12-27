@@ -1,5 +1,6 @@
 #include "baseline_policies.hpp"
 
+#include <iomanip>
 #include <sstream>
 
 namespace shabbat {
@@ -32,8 +33,28 @@ std::string GameTelemetry::to_json() const {
         << ",\"snack_summons_uses\":" << snack_summons_uses
         << ",\"aviel_uses\":" << aviel_uses
         << ",\"reshuffles\":" << reshuffles
-        << ",\"layout_score\":" << layout_score
-        << "}";
+        << ",\"layout_score\":" << layout_score;
+    if (has_trace) {
+        oss << std::setprecision(6) << ",\"v_r\":[";
+        for (size_t i = 0; i < v_r.size(); ++i) {
+            if (i > 0) oss << ",";
+            oss << v_r[i];
+        }
+        oss << "],\"n_forced_win_steps\":" << n_forced_win_steps
+            << ",\"n_expectimax_steps\":" << n_expectimax_steps
+            << ",\"n_cas_fpu_fallback\":" << n_cas_fpu_fallback
+            << ",\"n_qcas_gt_qbest\":" << n_qcas_gt_qbest
+            << ",\"step_traces\":[";
+        for (size_t i = 0; i < step_traces.size(); ++i) {
+            const auto& t = step_traces[i];
+            if (i > 0) oss << ",";
+            oss << "[" << t.q_best << "," << t.q_2nd << "," << t.q_top50 << ","
+                << t.q_cas << "," << static_cast<int>(t.n_legal) << ","
+                << t.h_pi << "," << static_cast<int>(t.n_cushion) << "]";
+        }
+        oss << "]";
+    }
+    oss << "}";
     return oss.str();
 }
 

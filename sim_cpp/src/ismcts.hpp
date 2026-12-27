@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "baseline_policies.hpp"
 #include "canonical_actions.hpp"
 #include "expectimax.hpp"
 #include "nn.hpp"
@@ -25,6 +26,8 @@ struct ISMCTSConfig {
     bool use_expectimax = true;       // Multi-turn Exact Endgame Expectimax (OFF for Human-Calibrated slice)
     uint32_t expectimax_max_nodes = 150000;
     float temperature = 0.0f;         // 0.0 = argmax visits; >0 = visit^(1/T) sampling
+    bool spare_clock_tiebreak = false; // Eval-only +1e-3*spare terminal reward; strictly false during training
+    bool collect_step_trace = false;   // Eval-only --trace-metrics 1 step trace capture
 };
 
 struct ISMCTSResult {
@@ -34,6 +37,7 @@ struct ISMCTSResult {
     float visit_probs[NUM_CANONICAL_ACTIONS]{};
     bool used_forced_win = false;
     bool used_expectimax = false;
+    StepTrace step_trace{};
 };
 
 // Reusable thread-local Atomic SO-ISMCTS engine (zero heap allocations in hot loop!).

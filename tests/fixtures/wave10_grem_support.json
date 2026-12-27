@@ -1,0 +1,24 @@
+{
+  "model_sha256": "1454c32da81b2deb417038355e1ad22f22538b897c07770f62d4f98d36ec5a18",
+  "feature_schema_version": "gaz2_v1_32x96",
+  "base_config": {
+    "total_chores": 10,
+    "rhythm": "end3",
+    "balagan_limit": 5,
+    "clock_len": 6,
+    "start_tools": 2,
+    "grem_plays": 3,
+    "tool_on_team_chore": true,
+    "box_aviel": true,
+    "allow_lure": false
+  },
+  "varied_ranges": {
+    "total_chores": [8, 12],
+    "clock_len": [6, 6]
+  },
+  "collision_groups": [],
+  "unencoded_fields": [
+    "box_aviel",
+    "allow_lure"
+  ]
+}

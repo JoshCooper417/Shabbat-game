@@ -5,3 +5,15 @@ dist/
 *.tsbuildinfo
 playwright-report/
 test-results/
+sim_cpp/build/
+sim/runs/wave10/*.bin
+sim/runs/wave10_audit/
+__pycache__/
+*.pyc
+*.sess
+sim/runs/ring3_dryrun/sessions/
+sim/runs/ring3_dryrun/reference_maz2/
+sim/runs/coop_loop_*/
+sim/runs/grem_loop_*/
+sim/runs/tier1_*/
+sim/runs/tier2_*/

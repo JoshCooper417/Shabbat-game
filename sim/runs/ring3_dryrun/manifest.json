@@ -1,0 +1,39 @@
+{
+  "candidate_id": "wave10_finalist_dryrun",
+  "coop_config": "sim/runs/ring3_dryrun/candidate_coop.json",
+  "grem_config": "sim/runs/ring3_dryrun/candidate_grem.json",
+  "coop_games": [
+    {
+      "seed": 7001
+    },
+    {
+      "seed": 7002
+    },
+    {
+      "seed": 7003
+    },
+    {
+      "seed": 7004
+    }
+  ],
+  "gremlin_games": [
+    {
+      "seed": 7001,
+      "side": "team"
+    },
+    {
+      "seed": 7002,
+      "side": "team"
+    },
+    {
+      "seed": 7003,
+      "side": "gremlin"
+    },
+    {
+      "seed": 7004,
+      "side": "gremlin"
+    }
+  ],
+  "blind_brief": "sim/runs/ring3_dryrun/blind_brief.md",
+  "sealed_reference": "sim/runs/ring3_dryrun/reference_maz2/coop_master_ref.json"
+}

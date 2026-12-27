@@ -1,0 +1,328 @@
+{
+  "commit": "767583f",
+  "coop_std": {
+    "seed_start": 1001,
+    "seed_end": 1020,
+    "sims": 60,
+    "expectimax": 0,
+    "wins": 15,
+    "avg_rounds": 5.9,
+    "rows": [
+      {
+        "seed": 1001,
+        "won": false,
+        "rounds_played": 6,
+        "missions_done": 14,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1002,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1003,
+        "won": false,
+        "rounds_played": 6,
+        "missions_done": 9,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1004,
+        "won": true,
+        "rounds_played": 5,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1005,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1006,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1007,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1008,
+        "won": true,
+        "rounds_played": 5,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1009,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1010,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1011,
+        "won": true,
+        "rounds_played": 5,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1012,
+        "won": false,
+        "rounds_played": 7,
+        "missions_done": 14,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1013,
+        "won": true,
+        "rounds_played": 5,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1014,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1015,
+        "won": false,
+        "rounds_played": 5,
+        "missions_done": 14,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1016,
+        "won": true,
+        "rounds_played": 7,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1017,
+        "won": true,
+        "rounds_played": 7,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1018,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1019,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1020,
+        "won": false,
+        "rounds_played": 6,
+        "missions_done": 12,
+        "loss_category": "CLOCK_EOR"
+      }
+    ]
+  },
+  "coop_hard": {
+    "seed_start": 1001,
+    "seed_end": 1020,
+    "sims": 60,
+    "expectimax": 0,
+    "wins": 9,
+    "avg_rounds": 6.45,
+    "rows": [
+      {
+        "seed": 1001,
+        "won": false,
+        "rounds_played": 6,
+        "missions_done": 11,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1002,
+        "won": false,
+        "rounds_played": 6,
+        "missions_done": 11,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1003,
+        "won": false,
+        "rounds_played": 6,
+        "missions_done": 15,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1004,
+        "won": true,
+        "rounds_played": 5,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1005,
+        "won": false,
+        "rounds_played": 7,
+        "missions_done": 16,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1006,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1007,
+        "won": true,
+        "rounds_played": 7,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1008,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1009,
+        "won": true,
+        "rounds_played": 7,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1010,
+        "won": true,
+        "rounds_played": 7,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1011,
+        "won": true,
+        "rounds_played": 7,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1012,
+        "won": false,
+        "rounds_played": 7,
+        "missions_done": 16,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1013,
+        "won": false,
+        "rounds_played": 6,
+        "missions_done": 14,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1014,
+        "won": false,
+        "rounds_played": 7,
+        "missions_done": 16,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1015,
+        "won": false,
+        "rounds_played": 5,
+        "missions_done": 9,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1016,
+        "won": false,
+        "rounds_played": 7,
+        "missions_done": 12,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1017,
+        "won": true,
+        "rounds_played": 6,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1018,
+        "won": false,
+        "rounds_played": 7,
+        "missions_done": 16,
+        "loss_category": "CLOCK_EOR"
+      },
+      {
+        "seed": 1019,
+        "won": true,
+        "rounds_played": 8,
+        "missions_done": 17,
+        "loss_category": "NONE"
+      },
+      {
+        "seed": 1020,
+        "won": false,
+        "rounds_played": 6,
+        "missions_done": 14,
+        "loss_category": "CLOCK_EOR"
+      }
+    ]
+  },
+  "gremlin_10m": {
+    "seed_start": 1001,
+    "count": 20,
+    "team_sims": 60,
+    "grem_sims": 60,
+    "team_wins": 16,
+    "gremlin_wins": 4,
+    "loss_shabbat_clock": 1,
+    "loss_total_balagan": 3,
+    "avg_rounds": 5.8,
+    "avg_missions_done": 9.1,
+    "avg_blocked_end": 3.1,
+    "subset_wins": [
+      3,
+      5,
+      3,
+      5
+    ],
+    "subset_counts": [
+      5,
+      5,
+      5,
+      5
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "total_chores": 10,
+  "rhythm": "end3",
+  "balagan_limit": 5,
+  "clock_len": 6,
+  "start_tools": 2,
+  "grem_plays": 3,
+  "tool_on_team_chore": true,
+  "box_aviel": true,
+  "allow_lure": false
+}

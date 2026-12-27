@@ -7,8 +7,20 @@
 
 namespace shabbat {
 
-constexpr int SLOT_FEAT_DIM = 32;   // Multiple of 16 for AVX-512
-constexpr int GLOB_FEAT_DIM = 144;  // 112 base + 32 exact Bayesian card-counting & relay/tempo features
+#ifndef MAZ2_SPARE_SLOT
+#define MAZ2_SPARE_SLOT 0
+#endif
+#ifndef MAZ2_SPARE_GLOB
+#define MAZ2_SPARE_GLOB 0
+#endif
+#ifndef MAZ2_SPARE_ACTS
+#define MAZ2_SPARE_ACTS 0
+#endif
+
+constexpr int SLOT_BASE_DIM = 32;   // Wave 10 base (multiple of 16 for AVX-512)
+constexpr int GLOB_BASE_DIM = 144;  // 112 base + 32 exact Bayesian card-counting & relay/tempo features
+constexpr int SLOT_FEAT_DIM = SLOT_BASE_DIM + MAZ2_SPARE_SLOT;
+constexpr int GLOB_FEAT_DIM = GLOB_BASE_DIM + MAZ2_SPARE_GLOB;
 
 // Strictly observable spatial-equivariant feature tensor (zero hidden fields!)
 struct alignas(64) ObsFeatures {

@@ -3,12 +3,27 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "engine.hpp"
 #include "observable_state.hpp"
 #include "prng.hpp"
 
 namespace shabbat {
+
+struct TurnCanonState;
+
+struct StepTrace {
+    bool valid = false;
+    float q_best = 0.5f;
+    float q_2nd = 0.5f;
+    float q_top50 = 0.5f;
+    float q_cas = -1.0f;
+    uint8_t n_legal = 0;
+    float h_pi = 0.0f;
+    uint8_t n_cushion = 0;
+    bool cas_fpu_fallback = false;
+};
 
 enum class PlanStepKind : uint8_t {
     MOVE = 0,
@@ -60,6 +75,15 @@ struct GameTelemetry {
     uint16_t reshuffles = 0;
     double layout_score = 0.0;
 
+    // Optional --trace-metrics 1 telemetry
+    bool has_trace = false;
+    std::vector<float> v_r;
+    std::vector<StepTrace> step_traces;
+    uint16_t n_forced_win_steps = 0;
+    uint16_t n_expectimax_steps = 0;
+    uint16_t n_cas_fpu_fallback = 0;
+    uint16_t n_qcas_gt_qbest = 0;
+
     std::string to_json() const;
 };
 
@@ -71,6 +95,14 @@ PlanStep choose_casual_step(const ObservableState& obs) noexcept;
 
 // Fast RandomLegalPolicy (strictly consumes ObservableState!)
 PlanStep choose_random_step(const ObservableState& obs, FastRng& rng) noexcept;
+
+// Maps a CasualPolicy PlanStep onto its canonical atomic action ID (defined in trainer.cpp).
+bool map_casual_step_to_canonical(
+    const BoardContext& ctx,
+    const ObservableState& obs,
+    const TurnCanonState& canon,
+    const PlanStep& ps,
+    uint8_t& out_act) noexcept;
 
 // Apply a PlanStep to GameState while updating hero/tool telemetry counters
 bool apply_plan_step_with_telemetry(

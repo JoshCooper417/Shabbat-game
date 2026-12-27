@@ -12,6 +12,7 @@
 
 #include "engine.hpp"
 #include "observable_state.hpp"
+#include "sha256_min.hpp"
 
 namespace shabbat {
 
@@ -91,7 +92,8 @@ GameTelemetry simulate_game_with_ismcts(
     bool mixed_family,
     AtomicISMCTS& mcts,
     FastRng& rng,
-    int max_steps) {
+    int max_steps,
+    bool trace_metrics) {
     BoardContext ctx;
     GameState cur;
     create_initial_game_state(rs, seed, ctx, cur);
@@ -102,6 +104,11 @@ GameTelemetry simulate_game_with_ismcts(
     tel.ruleset_name = rs.name;
     tel.policy_name = policy_name;
     tel.layout_score = compute_layout_toughness_score(ctx, cur);
+    tel.has_trace = trace_metrics;
+
+    ISMCTSConfig lcfg = cfg;
+    if (trace_metrics) lcfg.collect_step_trace = true;
+    uint8_t last_logged_round = 0;
 
     mcts.clear_tree();
     TurnCanonState canon{};
@@ -113,7 +120,21 @@ GameTelemetry simulate_game_with_ismcts(
         if (cur.phase == Phase::TURN || cur.phase == Phase::SUBSTEP) {
             ObservableState obs = to_observable(ctx, cur);
             bool kid_turn = mixed_family && (obs.active_helper == HELPER_NAEL || obs.active_helper == HELPER_MEKIMI);
+            bool need_round_v = trace_metrics && (cur.round_num > last_logged_round);
             if (kid_turn && obs.phase == Phase::TURN) {
+                if (need_round_v) {
+                    float vr = 0.5f;
+                    if (model && model->initialized) {
+                        SmallVec<uint8_t, 32> acts;
+                        uint64_t lmask = 0;
+                        get_canonical_actions(obs, canon, acts, &lmask);
+                        ObsFeatures feat;
+                        extract_observable_features(obs, canon, lmask, feat);
+                        vr = std::clamp(model->net.eval_value(feat), 0.0f, 1.0f);
+                    }
+                    tel.v_r.push_back(vr);
+                    last_logged_round = cur.round_num;
+                }
                 PlanStep ps = choose_casual_step(obs);
                 if (!apply_plan_step_with_telemetry(ctx, cur, ps, tel)) {
                     if (cur.phase == Phase::TURN) apply_end_turn_actions(ctx, cur);
@@ -126,11 +147,41 @@ GameTelemetry simulate_game_with_ismcts(
             } else if (kid_turn && obs.phase == Phase::SUBSTEP &&
                        (obs.substep_kind == SubstepKind::OVERTIME_DECISION ||
                         obs.substep_kind == SubstepKind::RUSH_DECISION)) {
+                if (need_round_v) {
+                    float vr = 0.5f;
+                    if (model && model->initialized) {
+                        SmallVec<uint8_t, 32> acts;
+                        uint64_t lmask = 0;
+                        get_canonical_actions(obs, canon, acts, &lmask);
+                        ObsFeatures feat;
+                        extract_observable_features(obs, canon, lmask, feat);
+                        vr = std::clamp(model->net.eval_value(feat), 0.0f, 1.0f);
+                    }
+                    tel.v_r.push_back(vr);
+                    last_logged_round = cur.round_num;
+                }
                 if (obs.substep_kind == SubstepKind::OVERTIME_DECISION) apply_overtime_choice(ctx, cur, false);
                 else apply_rush_choice(ctx, cur, false, nullptr);
                 canon.reset_for_new_turn();
             } else {
-                ISMCTSResult sr = mcts.search(obs, canon, model, cfg, rng);
+                ISMCTSResult sr = mcts.search(obs, canon, model, lcfg, rng);
+                if (need_round_v) {
+                    tel.v_r.push_back(std::clamp(sr.root_q, 0.0f, 1.0f));
+                    last_logged_round = cur.round_num;
+                }
+                if (trace_metrics) {
+                    if (sr.used_forced_win) {
+                        ++tel.n_forced_win_steps;
+                    } else if (sr.used_expectimax) {
+                        ++tel.n_expectimax_steps;
+                    } else if (sr.step_trace.valid) {
+                        if (sr.step_trace.n_legal >= 2) {
+                            if (sr.step_trace.cas_fpu_fallback) ++tel.n_cas_fpu_fallback;
+                            if (sr.step_trace.q_cas > sr.step_trace.q_best + 1e-4f) ++tel.n_qcas_gt_qbest;
+                        }
+                        tel.step_traces.push_back(sr.step_trace);
+                    }
+                }
                 if (!apply_canonical_action_with_telemetry(ctx, cur, canon, sr.chosen_action, tel)) {
                     if (cur.phase == Phase::SUBSTEP) cancel_substep(cur);
                     apply_end_turn_actions(ctx, cur);
@@ -311,13 +362,41 @@ RuleSet pick_gen_ruleset(
     return make_curriculum_rs(hard_rs, 18, 6, Difficulty::HARD);
 }
 
-float gen_lr(int gen, int total_gens) noexcept {
-    if (gen == 0) return 8.0e-4f;
-    float t = static_cast<float>(std::max(0, gen - 1)) / static_cast<float>(std::max(1, total_gens - 2));
-    t = std::clamp(t, 0.0f, 1.0f);
-    // Stable cosine decay from 5.0e-4 down to 1.0e-4 for 4-block RMSNorm ResNet
-    return 1.0e-4f + 0.5f * (5.0e-4f - 1.0e-4f) * (1.0f + std::cos(3.14159265f * t));
+}  // namespace
+
+float compute_gen_lr(int gen, int total_gens, bool skip_gen0, bool is_finetune, float lr_scale) noexcept {
+    float base_lr = 0.0f;
+    if (is_finetune) {
+        if (!skip_gen0 && gen == 0) {
+            base_lr = 2.5e-4f;
+        } else {
+            int n_ft = skip_gen0 ? std::max(1, total_gens) : std::max(1, total_gens - 1);
+            float t = (n_ft <= 1)
+                ? 0.0f
+                : std::clamp(static_cast<float>(std::max(0, gen - 1)) / static_cast<float>(n_ft - 1), 0.0f, 1.0f);
+            // Reduced fine-tune cosine schedule: 2.5e-4 -> 5.0e-5
+            base_lr = 5.0e-5f + 0.5f * (2.5e-4f - 5.0e-5f) * (1.0f + std::cos(3.14159265f * t));
+        }
+    } else {
+        if (gen == 0) {
+            base_lr = 8.0e-4f;
+        } else {
+            float t = static_cast<float>(std::max(0, gen - 1)) / static_cast<float>(std::max(1, total_gens - 2));
+            t = std::clamp(t, 0.0f, 1.0f);
+            // Stable cosine decay from 5.0e-4 down to 1.0e-4 for 4-block RMSNorm ResNet
+            base_lr = 1.0e-4f + 0.5f * (5.0e-4f - 1.0e-4f) * (1.0f + std::cos(3.14159265f * t));
+        }
+    }
+    return base_lr * lr_scale;
 }
+
+float compute_value_target(int gen, bool is_finetune, bool is_full, float z, float root_q) noexcept {
+    if (gen == 0) return z;
+    if (is_finetune && gen == 1) return z;
+    return is_full ? (0.50f * z + 0.50f * root_q) : z;
+}
+
+namespace {
 
 void fill_label_smoothed_target(
     uint64_t legal_mask,
@@ -334,21 +413,26 @@ void fill_label_smoothed_target(
     out_pi[chosen_act] += (1.0f - smooth_eps);
 }
 
-double eval_validation_wr(
+}  // namespace
+
+ValStats eval_validation_stats(
     const RuleSet& rs,
     uint32_t seed_start,
     int n_games,
     int val_sims,
     int threads,
     const MiniAlphaZeroModel& model) {
-    if (n_games <= 0) return 0.0;
+    ValStats out{};
+    if (n_games <= 0) return out;
     int nt = std::max(1, std::min(threads, n_games));
-    std::atomic<int> wins{0};
+    std::vector<uint8_t> won_vec(static_cast<size_t>(n_games), 0);
+    std::vector<double> brier_sum_vec(static_cast<size_t>(n_games), 0.0);
+    std::vector<size_t> brier_cnt_vec(static_cast<size_t>(n_games), 0);
+
     std::vector<std::thread> workers;
     for (int tid = 0; tid < nt; ++tid) {
         workers.emplace_back([&, tid]() {
             AtomicISMCTS mcts;
-            FastRng rng(700001ULL + static_cast<uint64_t>(tid) * 7919ULL + static_cast<uint64_t>(seed_start));
             ISMCTSConfig scfg;
             scfg.simulations = val_sims;
             scfg.c_puct = 0.65f;
@@ -360,36 +444,119 @@ double eval_validation_wr(
             scfg.use_one_turn_win = true;
             scfg.use_expectimax = false;
             scfg.temperature = 0.0f;
+            scfg.spare_clock_tiebreak = false;
+            scfg.collect_step_trace = false;
 
-            int local_wins = 0;
             for (int i = tid; i < n_games; i += nt) {
                 uint32_t seed = seed_start + static_cast<uint32_t>(i);
+                FastRng rng(700001ULL + static_cast<uint64_t>(seed) * 10007ULL);
                 GameTelemetry tel = simulate_game_with_ismcts(
-                    rs, seed, "val", &model, scfg, false, mcts, rng);
-                if (tel.won) ++local_wins;
+                    rs, seed, "val", &model, scfg, false, mcts, rng, 400, true);
+                won_vec[static_cast<size_t>(i)] = tel.won ? 1u : 0u;
+                double y = tel.won ? 1.0 : 0.0;
+                double bs = 0.0;
+                for (float vr : tel.v_r) {
+                    double d = static_cast<double>(std::clamp(vr, 0.0f, 1.0f)) - y;
+                    bs += d * d;
+                }
+                brier_sum_vec[static_cast<size_t>(i)] = bs;
+                brier_cnt_vec[static_cast<size_t>(i)] = tel.v_r.size();
             }
-            wins += local_wins;
         });
     }
     for (auto& w : workers) w.join();
-    return static_cast<double>(wins.load()) / static_cast<double>(n_games);
+
+    int wins = 0;
+    double total_bs = 0.0;
+    size_t total_cnt = 0;
+    for (int i = 0; i < n_games; ++i) {
+        wins += won_vec[static_cast<size_t>(i)];
+        total_bs += brier_sum_vec[static_cast<size_t>(i)];
+        total_cnt += brier_cnt_vec[static_cast<size_t>(i)];
+    }
+    out.win_rate = static_cast<double>(wins) / static_cast<double>(n_games);
+    out.brier = (total_cnt > 0) ? (total_bs / static_cast<double>(total_cnt)) : 0.0;
+    return out;
 }
 
-void save_train_log_json(const std::string& path, const TrainConfig& cfg, const std::vector<GenMetrics>& hist) {
+double eval_validation_wr(
+    const RuleSet& rs,
+    uint32_t seed_start,
+    int n_games,
+    int val_sims,
+    int threads,
+    const MiniAlphaZeroModel& model) {
+    return eval_validation_stats(rs, seed_start, n_games, val_sims, threads, model).win_rate;
+}
+
+namespace {
+
+struct TrainLogMeta {
+    bool is_finetune = false;
+    bool early_stopped = false;
+    std::string init_model_sha256;
+    bool has_baseline = false;
+    double baseline_val_std_wr = 0.0;
+    double baseline_val_hard_wr = 0.0;
+    double baseline_val_brier = 0.0;
+};
+
+void save_train_log_json(
+    const std::string& path,
+    const TrainConfig& cfg,
+    const RuleSet& std_rs,
+    const RuleSet& hard_rs,
+    const std::vector<GenMetrics>& hist,
+    const TrainLogMeta& meta) {
     std::ofstream ofs(path);
     if (!ofs) return;
+    std::string model_sha = sha256_file_hex(cfg.out_model_path);
+    int max_m = std::max<int>(std_rs.total_chores, hard_rs.total_chores);
+    int min_c = std::min<int>(6, std_rs.clock_length);
+    int max_c = std::max<int>(7, std_rs.clock_length);
     ofs << "{\n"
-        << "  \"ruleset\":" << json_escape(cfg.ruleset_name) << ",\n"
+        << "  \"ruleset\":" << json_escape(std_rs.name) << ",\n"
         << "  \"gens\":" << cfg.gens << ",\n"
         << "  \"games_per_gen\":" << cfg.games_per_gen << ",\n"
         << "  \"gen0_warmstart_games\":" << cfg.gen0_warmstart_games << ",\n"
         << "  \"joint_hard\":" << (cfg.joint_hard ? "true" : "false") << ",\n"
+        << "  \"is_finetune\":" << (meta.is_finetune ? "true" : "false") << ",\n"
+        << "  \"skip_gen0\":" << (cfg.skip_gen0 ? "true" : "false") << ",\n"
+        << "  \"init_model_sha256\":" << (meta.init_model_sha256.empty() ? "null" : json_escape(meta.init_model_sha256)) << ",\n"
+        << "  \"lr_scale\":" << cfg.lr_scale << ",\n"
+        << "  \"l2sp\":" << cfg.l2sp << ",\n"
+        << "  \"early_stop_enabled\":" << (cfg.early_stop ? "true" : "false") << ",\n"
+        << "  \"early_stopped\":" << (meta.early_stopped ? "true" : "false") << ",\n"
+        << "  \"baseline_val_std_wr\":";
+    if (meta.has_baseline) ofs << meta.baseline_val_std_wr; else ofs << "null";
+    ofs << ",\n  \"baseline_val_hard_wr\":";
+    if (meta.has_baseline && cfg.joint_hard) ofs << meta.baseline_val_hard_wr; else ofs << "null";
+    ofs << ",\n  \"baseline_val_brier\":";
+    if (meta.has_baseline) ofs << meta.baseline_val_brier; else ofs << "null";
+    ofs << ",\n"
         << "  \"fast_sims\":" << cfg.fast_sims << ",\n"
         << "  \"full_sims\":" << cfg.full_sims << ",\n"
         << "  \"full_prob\":" << cfg.full_prob << ",\n"
         << "  \"val_std_games\":" << cfg.val_std_games << ",\n"
         << "  \"val_hard_games\":" << cfg.val_hard_games << ",\n"
         << "  \"val_sims\":" << cfg.val_sims << ",\n"
+        << "  \"support_manifest\":{"
+        << "\"model_sha256\":" << (model_sha.empty() ? "null" : json_escape(model_sha))
+        << ",\"feature_schema_version\":\"maz2_v1_32x144\""
+        << ",\"base_ruleset\":" << std_rs.to_json()
+        << ",\"varied_ranges\":";
+    if (cfg.joint_hard) {
+        ofs << "{\"total_chores\":[10," << max_m << "],\"clock_length\":[" << min_c << "," << max_c
+            << "],\"box_time_flies\":[false,true],\"difficulty\":[\"BEGINNER\",\"STANDARD\",\"HARD\"]}";
+    } else {
+        ofs << "{\"total_chores\":[" << int(std_rs.total_chores) << "," << int(std_rs.total_chores)
+            << "],\"clock_length\":[" << int(std_rs.clock_length) << "," << int(std_rs.clock_length)
+            << "],\"box_time_flies\":[" << (std_rs.box_time_flies ? "true" : "false")
+            << "],\"difficulty\":[" << json_escape(difficulty_name(std_rs.difficulty)) << "]}";
+    }
+    ofs << ",\"collision_groups\":[[\"one_more_thing\",\"baton_pass\",\"rush_hour_surge\",\"double_or_nothing\"]]"
+        << ",\"unencoded_fields\":[\"refill_timing\",\"toolbox_cap\",\"max_blocked_meltdown\",\"zone_overflow_rule\",\"errand_carry_limit\",\"reshuffle_penalty\",\"balagan_spillover\"]"
+        << "},\n"
         << "  \"generations\":[\n";
     for (size_t i = 0; i < hist.size(); ++i) {
         const auto& g = hist[i];
@@ -401,8 +568,14 @@ void save_train_log_json(const std::string& path, const TrainConfig& cfg, const 
             << ",\"policy_loss\":" << g.policy_loss
             << ",\"policy_entropy\":" << g.policy_entropy
             << ",\"policy_kl\":" << g.policy_kl
+            << ",\"lr\":" << g.lr
+            << ",\"trunk_lr_scale\":" << g.trunk_lr_scale
+            << ",\"pure_z_targets\":" << (g.pure_z_targets ? "true" : "false")
             << ",\"val_std_win_rate\":" << g.val_std_win_rate
             << ",\"val_hard_win_rate\":" << g.val_hard_win_rate
+            << ",\"val_std_brier\":" << g.val_std_brier
+            << ",\"val_hard_brier\":" << g.val_hard_brier
+            << ",\"val_brier\":" << g.val_brier
             << ",\"replay_size\":" << g.replay_size
             << ",\"elapsed_sec\":" << g.elapsed_sec
             << ",\"saved_best\":" << (g.saved_best ? "true" : "false") << "}";
@@ -415,11 +588,39 @@ void save_train_log_json(const std::string& path, const TrainConfig& cfg, const 
 }  // namespace
 
 std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZeroModel& out_model) {
-    RuleSet beg_rs = get_ruleset(cfg.ruleset_name, Difficulty::BEGINNER);
-    RuleSet std_rs = get_ruleset(cfg.ruleset_name, Difficulty::STANDARD);
-    RuleSet hard_rs = get_ruleset(cfg.ruleset_name, Difficulty::HARD);
+    RuleSet std_rs = cfg.ruleset_json_path.empty()
+        ? get_ruleset(cfg.ruleset_name, Difficulty::STANDARD)
+        : load_ruleset_json_file(cfg.ruleset_json_path);
+    std_rs.validate();
+    RuleSet beg_rs = cfg.ruleset_json_path.empty()
+        ? get_ruleset(cfg.ruleset_name, Difficulty::BEGINNER)
+        : make_curriculum_rs(std_rs, std::min<uint8_t>(10, std_rs.total_chores), std::max<uint8_t>(7, std_rs.clock_length), Difficulty::BEGINNER);
+    RuleSet hard_rs = cfg.ruleset_json_path.empty()
+        ? get_ruleset(cfg.ruleset_name, Difficulty::HARD)
+        : make_curriculum_rs(std_rs, std::min<uint8_t>(18, static_cast<uint8_t>(std_rs.total_chores + 2)), std_rs.clock_length, Difficulty::HARD);
 
-    out_model.init(cfg.seed);
+    const bool is_finetune = !cfg.init_model_path.empty();
+    if (cfg.skip_gen0 && !is_finetune) {
+        throw std::runtime_error("--skip-gen0 requires --init-model");
+    }
+    if (cfg.l2sp > 0.0f && !is_finetune) {
+        throw std::runtime_error("--l2sp > 0 requires --init-model");
+    }
+
+    std::vector<float> theta_base;
+    TrainLogMeta log_meta{};
+    log_meta.is_finetune = is_finetune;
+
+    if (is_finetune) {
+        if (!out_model.load(cfg.init_model_path)) {
+            throw std::runtime_error("Failed to load --init-model from: " + cfg.init_model_path);
+        }
+        theta_base = out_model.net.params;
+        log_meta.init_model_sha256 = sha256_file_hex(cfg.init_model_path);
+    } else {
+        out_model.init(cfg.seed);
+    }
+
     AdamWState opt;
     opt.init(out_model.net.params.size());
 
@@ -428,7 +629,7 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
     FastRng train_rng(cfg.seed ^ 0xA5A55A5AULL);
 
     MiniAlphaZeroModel best_model = out_model;
-    double best_score = -1.0;
+    double best_score = -1e9;
     bool have_target_best = false;
     bool have_gen2_best = false;
     std::vector<GenMetrics> history;
@@ -438,16 +639,50 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
     const size_t p_sz = out_model.net.params.size();
     const auto t_start = std::chrono::steady_clock::now();
 
-    std::cout << "=== MAZ2 Grid-ResNet Training (" << p_sz << " params): " << cfg.ruleset_name
+    double baseline_wr = 0.0;
+    double baseline_brier = 0.0;
+    double prev_wr = 0.0;
+    double prev_brier = 0.0;
+    int plateau_streak = 0;
+
+    if (is_finetune) {
+        // Save initial baseline checkpoint immediately so degraded fine-tuning cannot overwrite it
+        if (!out_model.save(cfg.out_model_path)) {
+            throw std::runtime_error("Failed to write initial baseline checkpoint: " + cfg.out_model_path);
+        }
+        ValStats vs_std = eval_validation_stats(std_rs, 500000u, cfg.val_std_games, cfg.val_sims, nt, out_model);
+        ValStats vs_hard = cfg.joint_hard
+            ? eval_validation_stats(hard_rs, 500100u, cfg.val_hard_games, cfg.val_sims, nt, out_model)
+            : ValStats{};
+        baseline_wr = cfg.joint_hard ? (0.50 * vs_std.win_rate + 0.50 * vs_hard.win_rate) : vs_std.win_rate;
+        baseline_brier = cfg.joint_hard ? (0.50 * vs_std.brier + 0.50 * vs_hard.brier) : vs_std.brier;
+        best_score = baseline_wr - 0.50 * baseline_brier;
+        have_target_best = true;
+        have_gen2_best = true;
+        prev_wr = baseline_wr;
+        prev_brier = baseline_brier;
+        log_meta.has_baseline = true;
+        log_meta.baseline_val_std_wr = vs_std.win_rate;
+        log_meta.baseline_val_hard_wr = vs_hard.win_rate;
+        log_meta.baseline_val_brier = baseline_brier;
+    }
+
+    std::cout << "=== MAZ2 Grid-ResNet Training (" << p_sz << " params): " << std_rs.name
               << " (Standard " << static_cast<int>(std_rs.total_chores) << "M/" << static_cast<int>(std_rs.clock_length) << "C"
               << ", Hard " << static_cast<int>(hard_rs.total_chores) << "M/" << static_cast<int>(hard_rs.clock_length) << "C"
               << ", gens=" << cfg.gens << ", games/gen=" << cfg.games_per_gen
               << ", gen0_ws=" << cfg.gen0_warmstart_games
               << ", fast/full=" << cfg.fast_sims << "/" << cfg.full_sims
-              << ", joint_hard=" << (cfg.joint_hard ? 1 : 0) << ") ===\n";
-    std::cout << "Gen | SelfPlay WR | AvgDone | Val Std WR | Val Hard WR | V-Loss | P-Loss | H(pi)  | P-KL   | Replay | Time(s) | Best\n";
+              << ", joint_hard=" << (cfg.joint_hard ? 1 : 0)
+              << ", finetune=" << (is_finetune ? 1 : 0)
+              << ", skip_gen0=" << (cfg.skip_gen0 ? 1 : 0)
+              << ", l2sp=" << cfg.l2sp << ") ===\n";
+    std::cout << "Gen | SelfPlay WR | AvgDone | Val Std WR | Val Hard WR | Val Brier | V-Loss | P-Loss | H(pi)  | P-KL   | Replay | Time(s) | Best\n";
 
-    for (int gen = 0; gen < cfg.gens; ++gen) {
+    const int start_gen = cfg.skip_gen0 ? 1 : 0;
+    const int end_gen = cfg.skip_gen0 ? cfg.gens : (cfg.gens - 1);
+
+    for (int gen = start_gen; gen <= end_gen; ++gen) {
         auto g_t0 = std::chrono::steady_clock::now();
 
         // Evict non-exact curriculum samples at start of Gen 3 so Gens 3+ train 100% on exact target rules
@@ -460,8 +695,8 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
 
         const int gen_games = (gen == 0) ? cfg.gen0_warmstart_games : cfg.games_per_gen;
 
-        // 1. Parallel Episode Generation
-        std::vector<std::vector<TrainSample>> thread_samples(static_cast<size_t>(nt));
+        // 1. Parallel Episode Generation (deterministic per-game RNG & ordering)
+        std::vector<std::vector<TrainSample>> per_game_samples(static_cast<size_t>(std::max(0, gen_games)));
         std::atomic<int> sp_wins{0};
         std::atomic<uint64_t> sp_done_sum{0};
         const MiniAlphaZeroModel cur_snapshot = out_model;
@@ -470,14 +705,14 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
         for (int tid = 0; tid < nt; ++tid) {
             sp_workers.emplace_back([&, tid]() {
                 AtomicISMCTS mcts;
-                FastRng rng(cfg.seed + static_cast<uint64_t>(gen + 1) * 1000003ULL + static_cast<uint64_t>(tid) * 7919ULL);
-                auto& local_out = thread_samples[static_cast<size_t>(tid)];
                 std::vector<PendingStep> ep_steps;
                 ep_steps.reserve(80);
                 int local_wins = 0;
                 uint64_t local_done = 0;
 
                 for (int gi = tid; gi < gen_games; gi += nt) {
+                    FastRng rng(cfg.seed + static_cast<uint64_t>(gen + 1) * 1000003ULL + static_cast<uint64_t>(gi) * 7919ULL);
+                    auto& local_out = per_game_samples[static_cast<size_t>(gi)];
                     bool is_exact = true;
                     RuleSet rs = (gen == 0)
                         ? pick_gen0_ruleset(gi, beg_rs, std_rs)
@@ -644,6 +879,8 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
                                 scfg.use_gen0_bootstrap = false;
                                 scfg.use_one_turn_win = true;
                                 scfg.use_expectimax = false;
+                                scfg.spare_clock_tiebreak = false;
+                                scfg.collect_step_trace = false;
                                 if (is_full) {
                                     if (obs.round_num == 1) scfg.temperature = 0.50f;
                                     else if (obs.round_num == 2) scfg.temperature = 0.20f;
@@ -701,11 +938,7 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
                         ts.feat = ps.feat;
                         ts.legal_mask = ps.legal_mask;
                         ts.aux = aux;
-                        if (gen == 0) {
-                            ts.target_v = z;
-                        } else {
-                            ts.target_v = ps.is_full ? (0.50f * z + 0.50f * ps.root_q) : z;
-                        }
+                        ts.target_v = compute_value_target(gen, is_finetune, ps.is_full, z, ps.root_q);
                         if (ps.has_policy_target) {
                             std::memcpy(ts.target_pi, ps.target_pi, sizeof(ts.target_pi));
                         }
@@ -721,9 +954,9 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
         }
         for (auto& w : sp_workers) w.join();
 
-        for (auto& tv : thread_samples) {
-            replay.insert(replay.end(), tv.begin(), tv.end());
-            tv.clear();
+        for (auto& gv : per_game_samples) {
+            replay.insert(replay.end(), gv.begin(), gv.end());
+            gv.clear();
         }
         if (replay.size() > cfg.max_replay_samples) {
             size_t excess = replay.size() - cfg.max_replay_samples;
@@ -751,7 +984,11 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
         }
         double mean_h_pi = (n_pol == 0) ? 0.0 : (h_pi_sum / static_cast<double>(n_pol));
 
-        float lr = gen_lr(gen, cfg.gens);
+        const float lr = compute_gen_lr(gen, cfg.gens, cfg.skip_gen0, is_finetune, cfg.lr_scale);
+        const float trunk_lr_scale = (is_finetune && gen == 1) ? 0.25f : 1.0f;
+        const size_t trunk_end = (is_finetune && gen == 1) ? GridResNet::OFF_W_TRUNK : 0u;
+        const bool pure_z = (gen == 0) || (is_finetune && gen == 1);
+        const std::vector<float>* l2sp_base = (is_finetune && cfg.l2sp > 0.0f) ? &theta_base : nullptr;
         int epochs = (gen == 0) ? cfg.gen0_epochs : cfg.epochs_per_gen;
 
         std::vector<std::vector<float>> t_grads(static_cast<size_t>(nt), std::vector<float>(p_sz, 0.0f));
@@ -807,7 +1044,9 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
                     for (size_t k = 0; k < p_sz; ++k) sum_grads[k] += g[k];
                 }
                 for (size_t k = 0; k < p_sz; ++k) sum_grads[k] *= inv_b;
-                opt.update(out_model.net.params, sum_grads, lr, 3e-4f, 1.5f);
+                opt.update(
+                    out_model.net.params, sum_grads, lr, 3e-4f, 1.5f,
+                    trunk_end, trunk_lr_scale, l2sp_base, cfg.l2sp);
                 v_seen += bsz;
             }
             last_v_loss = (v_seen > 0) ? (v_loss_sum / static_cast<double>(v_seen)) : 0.0;
@@ -818,15 +1057,20 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
         out_model.save(cfg.out_model_path + ".gen" + std::to_string(gen) + ".bin");
 
         // 3. Held-out validation (disjoint seeds 500,000..500,199) with pure neural MCTS
-        double val_std = eval_validation_wr(std_rs, 500000u, cfg.val_std_games, cfg.val_sims, nt, out_model);
-        double val_hard = cfg.joint_hard
-            ? eval_validation_wr(hard_rs, 500100u, cfg.val_hard_games, cfg.val_sims, nt, out_model)
-            : 0.0;
-        double score = cfg.joint_hard ? (0.50 * val_std + 0.50 * val_hard) : val_std;
+        ValStats vs_std = eval_validation_stats(std_rs, 500000u, cfg.val_std_games, cfg.val_sims, nt, out_model);
+        ValStats vs_hard = cfg.joint_hard
+            ? eval_validation_stats(hard_rs, 500100u, cfg.val_hard_games, cfg.val_sims, nt, out_model)
+            : ValStats{};
+        double val_std = vs_std.win_rate;
+        double val_hard = vs_hard.win_rate;
+        double val_wr = cfg.joint_hard ? (0.50 * val_std + 0.50 * val_hard) : val_std;
+        double val_brier = cfg.joint_hard ? (0.50 * vs_std.brier + 0.50 * vs_hard.brier) : vs_std.brier;
 
         bool saved = false;
-        if (gen >= 2) {
-            if (!have_gen2_best || score >= best_score) {
+        if (is_finetune) {
+            // Noise-resistant Brier + paired WR gate against pre-Gen-1 baseline
+            double score = val_wr - 0.50 * val_brier;
+            if (score > best_score + 1e-9 && val_wr >= baseline_wr - 0.05) {
                 best_score = score;
                 best_model = out_model;
                 have_target_best = true;
@@ -834,18 +1078,30 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
                 saved = true;
                 out_model.save(cfg.out_model_path);
             }
-        } else if (gen >= 1 && !have_gen2_best && (!have_target_best || score >= best_score)) {
-            best_score = score;
-            best_model = out_model;
-            have_target_best = true;
-            saved = true;
-            out_model.save(cfg.out_model_path);
-        } else if (cfg.gens <= 1) {
-            best_score = score;
-            best_model = out_model;
-            have_target_best = true;
-            saved = true;
-            out_model.save(cfg.out_model_path);
+        } else {
+            double score = val_wr;
+            if (gen >= 2) {
+                if (!have_gen2_best || score >= best_score) {
+                    best_score = score;
+                    best_model = out_model;
+                    have_target_best = true;
+                    have_gen2_best = true;
+                    saved = true;
+                    out_model.save(cfg.out_model_path);
+                }
+            } else if (gen >= 1 && !have_gen2_best && (!have_target_best || score >= best_score)) {
+                best_score = score;
+                best_model = out_model;
+                have_target_best = true;
+                saved = true;
+                out_model.save(cfg.out_model_path);
+            } else if (cfg.gens <= 1) {
+                best_score = score;
+                best_model = out_model;
+                have_target_best = true;
+                saved = true;
+                out_model.save(cfg.out_model_path);
+            }
         }
 
         auto g_t1 = std::chrono::steady_clock::now();
@@ -863,26 +1119,57 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
         gm.policy_loss = last_p_loss;
         gm.policy_entropy = mean_h_pi;
         gm.policy_kl = p_kl;
+        gm.lr = lr;
+        gm.trunk_lr_scale = trunk_lr_scale;
+        gm.pure_z_targets = pure_z;
         gm.val_std_win_rate = val_std;
         gm.val_hard_win_rate = val_hard;
+        gm.val_std_brier = vs_std.brier;
+        gm.val_hard_brier = vs_hard.brier;
+        gm.val_brier = val_brier;
         gm.replay_size = replay.size();
         gm.elapsed_sec = elapsed;
         gm.saved_best = saved;
         history.push_back(gm);
-        save_train_log_json(cfg.out_model_path + ".train.json", cfg, history);
+
+        bool trigger_early_stop = false;
+        if (is_finetune && cfg.early_stop && gen >= 1) {
+            double brier_improv = prev_brier - val_brier;
+            double wr_delta = std::fabs(val_wr - prev_wr);
+            if (brier_improv < 0.005 && wr_delta < 0.02) {
+                ++plateau_streak;
+            } else {
+                plateau_streak = 0;
+            }
+            prev_wr = val_wr;
+            prev_brier = val_brier;
+            if (plateau_streak >= 2) {
+                log_meta.early_stopped = true;
+                trigger_early_stop = true;
+            }
+        }
+
+        save_train_log_json(cfg.out_model_path + ".train.json", cfg, std_rs, hard_rs, history, log_meta);
 
         std::cout << std::setw(3) << gen << " | "
                   << std::fixed << std::setprecision(1) << std::setw(10) << (sp_wr * 100.0) << "% | "
                   << std::setprecision(2) << std::setw(7) << avg_done << " | "
                   << std::setprecision(1) << std::setw(9) << (val_std * 100.0) << "% | "
                   << std::setw(10) << (val_hard * 100.0) << "% | "
-                  << std::setprecision(4) << std::setw(6) << last_v_loss << " | "
+                  << std::setprecision(4) << std::setw(9) << val_brier << " | "
+                  << std::setw(6) << last_v_loss << " | "
                   << std::setw(6) << last_p_loss << " | "
                   << std::setw(6) << mean_h_pi << " | "
                   << std::setw(6) << p_kl << " | "
                   << std::setw(6) << replay.size() << " | "
                   << std::setprecision(1) << std::setw(7) << elapsed << " | "
                   << (saved ? "YES" : "no") << std::endl;
+
+        if (trigger_early_stop) {
+            std::cout << "=== Adaptive early stop triggered after gen " << gen
+                      << " (2 consecutive plateau gens: dBrier < 0.005, |dWR| < 0.02) ===\n";
+            break;
+        }
 
         // Immediately clear Gen-0 warm-start replay buffer & AdamW moments so Gen 1+ are 100% pure self-play!
         if (gen == 0) {
@@ -897,7 +1184,7 @@ std::vector<GenMetrics> train_mini_alphazero(const TrainConfig& cfg, MiniAlphaZe
     } else {
         out_model = best_model;
     }
-    save_train_log_json(cfg.out_model_path + ".train.json", cfg, history);
+    save_train_log_json(cfg.out_model_path + ".train.json", cfg, std_rs, hard_rs, history, log_meta);
 
     double total_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
     std::cout << "=== Training complete in " << std::fixed << std::setprecision(1) << total_s

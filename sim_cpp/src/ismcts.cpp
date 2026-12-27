@@ -388,7 +388,17 @@ ISMCTSResult AtomicISMCTS::search(
         res.chosen_action = root_acts[0];
         res.visit_probs[root_acts[0]] = 1.0f;
         BeliefKey rk = compute_belief_key(obs, canon);
-        res.root_q = eval_value_cached(obs, canon, rk, model, cfg);
+        res.root_q = std::clamp(eval_value_cached(obs, canon, rk, model, cfg), 0.0f, 1.0f);
+        if (cfg.collect_step_trace) {
+            res.step_trace.valid = true;
+            res.step_trace.q_best = res.root_q;
+            res.step_trace.q_2nd = res.root_q;
+            res.step_trace.q_top50 = res.root_q;
+            res.step_trace.q_cas = res.root_q;
+            res.step_trace.n_legal = 1;
+            res.step_trace.h_pi = 0.0f;
+            res.step_trace.n_cushion = 0;
+        }
         return res;
     }
 
@@ -531,7 +541,14 @@ ISMCTSResult AtomicISMCTS::search(
                 expand_node(cur_node, cur_obs, cur_canon, model, cfg, false, rng);
             }
             if (nodes_[cur_node].num_edges == 0) {
-                leaf_value = (det.phase == Phase::WON) ? 1.0f : 0.0f;
+                if (det.phase == Phase::WON) {
+                    int spare = cfg.spare_clock_tiebreak
+                        ? std::max(0, static_cast<int>(det.clock_remaining()) - 1 + static_cast<int>(det.clock_shields.sz))
+                        : 0;
+                    leaf_value = 1.0f + (cfg.spare_clock_tiebreak ? 1e-3f * static_cast<float>(spare) : 0.0f);
+                } else {
+                    leaf_value = 0.0f;
+                }
                 leaf_resolved = true;
                 break;
             }
@@ -576,7 +593,10 @@ ISMCTSResult AtomicISMCTS::search(
             step_determinized(ctx, det, cur_canon, act);
 
             if (det.phase == Phase::WON) {
-                leaf_value = 1.0f;
+                int spare = cfg.spare_clock_tiebreak
+                    ? std::max(0, static_cast<int>(det.clock_remaining()) - 1 + static_cast<int>(det.clock_shields.sz))
+                    : 0;
+                leaf_value = 1.0f + (cfg.spare_clock_tiebreak ? 1e-3f * static_cast<float>(spare) : 0.0f);
                 leaf_resolved = true;
                 break;
             }
@@ -768,6 +788,138 @@ ISMCTSResult AtomicISMCTS::search(
             }
         }
     }
+
+    res.root_q = std::clamp(res.root_q, 0.0f, 1.0f);
+
+    if (cfg.collect_step_trace) {
+        StepTrace st{};
+        st.valid = true;
+        st.n_legal = root_acts.sz;
+        float q_root = std::clamp(res.root_q, 0.0f, 1.0f);
+        float fpu_fb = std::clamp(rnode.v_prior - cfg.fpu_reduction, 0.0f, 1.0f);
+        uint32_t min_vis_best = std::max<uint32_t>(
+            2u,
+            static_cast<uint32_t>(std::ceil(0.02 * static_cast<double>(total_edge_visits))));
+
+        int best_i = -1;
+        float q_best = -1.0f;
+        for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+            const Edge& e = edges_[rnode.first_edge + i];
+            if (e.visits >= min_vis_best) {
+                float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                if (best_i < 0 || q > q_best) { best_i = i; q_best = q; }
+            }
+        }
+        if (best_i < 0) {
+            for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+                const Edge& e = edges_[rnode.first_edge + i];
+                if (e.visits >= 1u) {
+                    float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                    if (best_i < 0 || q > q_best) { best_i = i; q_best = q; }
+                }
+            }
+        }
+        if (best_i < 0) {
+            q_best = std::clamp(rnode.v_prior, 0.0f, 1.0f);
+        }
+        st.q_best = q_best;
+
+        bool has_q2 = false;
+        float q_2nd = -1.0f;
+        for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+            if (static_cast<int>(i) == best_i) continue;
+            const Edge& e = edges_[rnode.first_edge + i];
+            if (e.visits >= 2u) {
+                float q = std::min(q_best, std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f));
+                if (!has_q2 || q > q_2nd) { has_q2 = true; q_2nd = q; }
+            }
+        }
+        if (!has_q2) {
+            for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+                if (static_cast<int>(i) == best_i) continue;
+                const Edge& e = edges_[rnode.first_edge + i];
+                if (e.visits >= 1u) {
+                    float q = std::min(q_best, std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f));
+                    if (!has_q2 || q > q_2nd) { has_q2 = true; q_2nd = q; }
+                }
+            }
+        }
+        st.q_2nd = has_q2 ? q_2nd : std::min(q_best, fpu_fb);
+
+        float alt_sum = 0.0f;
+        int n_alt = 0;
+        for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+            if (static_cast<int>(i) == best_i) continue;
+            const Edge& e = edges_[rnode.first_edge + i];
+            if (e.visits >= 1u) {
+                float q_sh = std::clamp(
+                    (e.value_sum + 1.0f * q_root) / (static_cast<float>(e.visits) + 1.0f),
+                    0.0f, 1.0f);
+                alt_sum += std::min(q_best, q_sh);
+                ++n_alt;
+            }
+        }
+        st.q_top50 = (n_alt > 0) ? (alt_sum / static_cast<float>(n_alt)) : std::min(q_best, fpu_fb);
+
+        uint8_t cush = 0;
+        int n_cush_pool = 0;
+        for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+            const Edge& e = edges_[rnode.first_edge + i];
+            if (e.visits >= min_vis_best) {
+                float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                ++n_cush_pool;
+                if (q_best - q <= 0.04f) ++cush;
+            }
+        }
+        if (n_cush_pool == 0) {
+            for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+                const Edge& e = edges_[rnode.first_edge + i];
+                if (e.visits >= 1u) {
+                    float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                    if (q_best - q <= 0.04f) ++cush;
+                }
+            }
+        }
+        st.n_cushion = cush;
+
+        float h_pi = 0.0f;
+        if (total_edge_visits > 0.0f) {
+            float inv_v = 1.0f / total_edge_visits;
+            for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+                const Edge& e = edges_[rnode.first_edge + i];
+                if (e.visits > 0) {
+                    float p = static_cast<float>(e.visits) * inv_v;
+                    h_pi -= p * std::log(p);
+                }
+            }
+        }
+        st.h_pi = std::max(0.0f, h_pi);
+
+        st.q_cas = -1.0f;
+        st.cas_fpu_fallback = false;
+        if (obs.phase == Phase::TURN && obs.ctx != nullptr) {
+            PlanStep ps = choose_casual_step(obs);
+            uint8_t cas_act = ACT_END_TURN;
+            if (map_casual_step_to_canonical(*obs.ctx, obs, canon, ps, cas_act)) {
+                float fpu_fb = std::clamp(rnode.v_prior - cfg.fpu_reduction, 0.0f, 1.0f);
+                st.q_cas = fpu_fb;
+                bool cas_visited = false;
+                for (uint8_t i = 0; i < rnode.num_edges; ++i) {
+                    const Edge& e = edges_[rnode.first_edge + i];
+                    if (e.action == cas_act) {
+                        if (e.visits > 0) {
+                            st.q_cas = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                            cas_visited = true;
+                        }
+                        break;
+                    }
+                }
+                st.cas_fpu_fallback = !cas_visited;
+            }
+        }
+        res.step_trace = st;
+    }
+
     return res;
 }
 

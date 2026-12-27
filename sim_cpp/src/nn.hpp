@@ -20,7 +20,8 @@ constexpr int MAZ2_AUX_COUNT = 3;                            // missions_left, s
 constexpr int MAZ2_VAL_OUT = 1 + MAZ2_AUX_COUNT;             // 4
 constexpr int MAZ2_SLOT_HEAD_IN = MAZ2_D + MAZ2_TRUNK_HID;   // 288
 constexpr int MAZ2_SLOT_HEAD_HID = 64;
-constexpr int MAZ2_GLOB_ACT_COUNT = NUM_CANONICAL_ACTIONS - 18;  // 46 (actions 18..63)
+constexpr int MAZ2_ACTIVE_GLOB_ACT_COUNT = NUM_CANONICAL_ACTIONS - 18;  // 46 (actions 18..63)
+constexpr int MAZ2_GLOB_ACT_COUNT = MAZ2_ACTIVE_GLOB_ACT_COUNT + MAZ2_SPARE_ACTS;
 
 struct AuxTargets {
     float missions_left_frac = 0.0f;  // final_missions_left / total_chores in [0, 1]
@@ -100,6 +101,7 @@ struct GridResNet {
 
     float eval_value(const ObsFeatures& feat) const noexcept;
     void eval_policy_logits(const ObsFeatures& feat, float out_logits[NUM_CANONICAL_ACTIONS]) const noexcept;
+    void eval_spare_policy_logits(const ObsFeatures& feat, float* out_spare) const noexcept;
     void eval_policy_probs(const ObsFeatures& feat, uint64_t legal_mask, float out_probs[NUM_CANONICAL_ACTIONS]) const noexcept;
 
     // Combined shared-trunk forward + analytical backward pass.
@@ -121,6 +123,24 @@ struct GridResNet {
     void simulate_int8_quantization();
 };
 
+// Dimension-generic MAZ2 layout & partial-weight transfer helpers (Phase 5)
+size_t maz2_param_count_for_dims(int slot_dim, int glob_dim, int glob_act_count) noexcept;
+bool load_partial_maz2_params(
+    const std::vector<float>& src,
+    int src_slot,
+    int src_glob,
+    int src_gacts,
+    std::vector<float>& dst,
+    int dst_slot,
+    int dst_glob,
+    int dst_gacts) noexcept;
+bool save_maz2_v4_file(
+    const std::string& path,
+    const std::vector<float>& params,
+    int slot_dim,
+    int glob_dim,
+    int glob_act_count);
+
 struct AdamWState {
     std::vector<float> m;
     std::vector<float> v;
@@ -137,7 +157,11 @@ struct AdamWState {
         const std::vector<float>& grads,
         float lr,
         float weight_decay = 1e-4f,
-        float max_grad_norm = 2.0f) noexcept;
+        float max_grad_norm = 2.0f,
+        size_t trunk_end = 0,
+        float trunk_lr_scale = 1.0f,
+        const std::vector<float>* theta_base = nullptr,
+        float l2sp = 0.0f) noexcept;
 };
 
 struct MiniAlphaZeroModel {
@@ -152,6 +176,7 @@ struct MiniAlphaZeroModel {
 
     bool save(const std::string& path) const;
     bool load(const std::string& path);
+    bool load_partial(const std::string& path);
     bool export_int8_json(const std::string& path) const { return net.export_int8_json(path); }
 };
 

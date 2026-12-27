@@ -1,0 +1,33 @@
+{
+  "ruleset":"crunch3_only_final",
+  "gens":18,
+  "games_per_gen":1000,
+  "gen0_warmstart_games":2400,
+  "joint_hard":true,
+  "fast_sims":80,
+  "full_sims":300,
+  "full_prob":0.3,
+  "val_std_games":100,
+  "val_hard_games":100,
+  "val_sims":120,
+  "generations":[
+    {"gen":0,"games":2400,"selfplay_win_rate":0.395833,"avg_missions_done":11.4158,"value_loss":0.3364,"policy_loss":0.482047,"policy_entropy":0.417868,"policy_kl":0.0641795,"val_std_win_rate":0.51,"val_hard_win_rate":0.12,"replay_size":160095,"elapsed_sec":203.489,"saved_best":false},
+    {"gen":1,"games":1000,"selfplay_win_rate":0.47,"avg_missions_done":12.848,"value_loss":0.386639,"policy_loss":0.68547,"policy_entropy":0.321552,"policy_kl":0.363918,"val_std_win_rate":0.77,"val_hard_win_rate":0.37,"replay_size":69432,"elapsed_sec":479.697,"saved_best":true},
+    {"gen":2,"games":1000,"selfplay_win_rate":0.742,"avg_missions_done":13.753,"value_loss":0.363559,"policy_loss":0.678356,"policy_entropy":0.374847,"policy_kl":0.303509,"val_std_win_rate":0.79,"val_hard_win_rate":0.48,"replay_size":138591,"elapsed_sec":493.223,"saved_best":true},
+    {"gen":3,"games":1000,"selfplay_win_rate":0.787,"avg_missions_done":14.126,"value_loss":0.3445,"policy_loss":0.690103,"policy_entropy":0.413363,"policy_kl":0.276739,"val_std_win_rate":0.87,"val_hard_win_rate":0.55,"replay_size":209433,"elapsed_sec":527.999,"saved_best":true},
+    {"gen":4,"games":1000,"selfplay_win_rate":0.769,"avg_missions_done":14.507,"value_loss":0.303336,"policy_loss":0.70245,"policy_entropy":0.462478,"policy_kl":0.239972,"val_std_win_rate":0.88,"val_hard_win_rate":0.71,"replay_size":220000,"elapsed_sec":554.442,"saved_best":true},
+    {"gen":5,"games":1000,"selfplay_win_rate":0.792,"avg_missions_done":14.605,"value_loss":0.269942,"policy_loss":0.71213,"policy_entropy":0.488861,"policy_kl":0.223269,"val_std_win_rate":0.84,"val_hard_win_rate":0.61,"replay_size":220000,"elapsed_sec":591.108,"saved_best":false},
+    {"gen":6,"games":1000,"selfplay_win_rate":0.78,"avg_missions_done":14.607,"value_loss":0.248011,"policy_loss":0.716068,"policy_entropy":0.499892,"policy_kl":0.216176,"val_std_win_rate":0.83,"val_hard_win_rate":0.57,"replay_size":220000,"elapsed_sec":584.41,"saved_best":false},
+    {"gen":7,"games":1000,"selfplay_win_rate":0.669,"avg_missions_done":14.711,"value_loss":0.259656,"policy_loss":0.732698,"policy_entropy":0.513033,"policy_kl":0.219665,"val_std_win_rate":0.89,"val_hard_win_rate":0.61,"replay_size":220000,"elapsed_sec":586.115,"saved_best":false},
+    {"gen":8,"games":1000,"selfplay_win_rate":0.692,"avg_missions_done":14.878,"value_loss":0.256279,"policy_loss":0.742065,"policy_entropy":0.516756,"policy_kl":0.225309,"val_std_win_rate":0.88,"val_hard_win_rate":0.49,"replay_size":220000,"elapsed_sec":570.505,"saved_best":false},
+    {"gen":9,"games":1000,"selfplay_win_rate":0.673,"avg_missions_done":14.703,"value_loss":0.252291,"policy_loss":0.745965,"policy_entropy":0.510883,"policy_kl":0.235083,"val_std_win_rate":0.81,"val_hard_win_rate":0.46,"replay_size":220000,"elapsed_sec":570.31,"saved_best":false},
+    {"gen":10,"games":1000,"selfplay_win_rate":0.659,"avg_missions_done":14.676,"value_loss":0.25078,"policy_loss":0.750603,"policy_entropy":0.511919,"policy_kl":0.238684,"val_std_win_rate":0.9,"val_hard_win_rate":0.56,"replay_size":220000,"elapsed_sec":567.429,"saved_best":false},
+    {"gen":11,"games":1000,"selfplay_win_rate":0.663,"avg_missions_done":14.757,"value_loss":0.253193,"policy_loss":0.749974,"policy_entropy":0.510038,"policy_kl":0.239936,"val_std_win_rate":0.93,"val_hard_win_rate":0.58,"replay_size":220000,"elapsed_sec":574.33,"saved_best":false},
+    {"gen":12,"games":1000,"selfplay_win_rate":0.665,"avg_missions_done":14.734,"value_loss":0.250739,"policy_loss":0.750498,"policy_entropy":0.510534,"policy_kl":0.239964,"val_std_win_rate":0.86,"val_hard_win_rate":0.5,"replay_size":220000,"elapsed_sec":581.154,"saved_best":false},
+    {"gen":13,"games":1000,"selfplay_win_rate":0.643,"avg_missions_done":14.588,"value_loss":0.24467,"policy_loss":0.754429,"policy_entropy":0.512011,"policy_kl":0.242418,"val_std_win_rate":0.8,"val_hard_win_rate":0.61,"replay_size":220000,"elapsed_sec":670.718,"saved_best":false},
+    {"gen":14,"games":1000,"selfplay_win_rate":0.62,"avg_missions_done":14.624,"value_loss":0.257673,"policy_loss":0.759357,"policy_entropy":0.510842,"policy_kl":0.248515,"val_std_win_rate":0.89,"val_hard_win_rate":0.52,"replay_size":220000,"elapsed_sec":619.622,"saved_best":false},
+    {"gen":15,"games":1000,"selfplay_win_rate":0.662,"avg_missions_done":14.693,"value_loss":0.264892,"policy_loss":0.759163,"policy_entropy":0.509837,"policy_kl":0.249326,"val_std_win_rate":0.86,"val_hard_win_rate":0.56,"replay_size":220000,"elapsed_sec":594.562,"saved_best":false},
+    {"gen":16,"games":1000,"selfplay_win_rate":0.642,"avg_missions_done":14.688,"value_loss":0.27335,"policy_loss":0.756285,"policy_entropy":0.504561,"policy_kl":0.251725,"val_std_win_rate":0.89,"val_hard_win_rate":0.59,"replay_size":220000,"elapsed_sec":601.947,"saved_best":false},
+    {"gen":17,"games":1000,"selfplay_win_rate":0.678,"avg_missions_done":14.798,"value_loss":0.266782,"policy_loss":0.745261,"policy_entropy":0.501536,"policy_kl":0.243725,"val_std_win_rate":0.81,"val_hard_win_rate":0.57,"replay_size":220000,"elapsed_sec":589.353,"saved_best":false}
+  ]
+}

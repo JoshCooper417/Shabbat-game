@@ -15,15 +15,29 @@
 
 namespace shabbat::gaz {
 
-constexpr int GAZ2_SLOT_DIM = 32;
-constexpr int GAZ2_GLOB_DIM = 96;
+#ifndef GAZ2_SPARE_SLOT
+#define GAZ2_SPARE_SLOT 0
+#endif
+#ifndef GAZ2_SPARE_GLOB
+#define GAZ2_SPARE_GLOB 0
+#endif
+#ifndef GAZ2_SPARE_T_ACTS
+#define GAZ2_SPARE_T_ACTS 0
+#endif
+
+constexpr int GAZ2_BASE_SLOT_DIM = 32;
+constexpr int GAZ2_BASE_GLOB_DIM = 96;
+constexpr int GAZ2_T_ACTIVE_GLOB_ACTS = 55;           // actions 18..72
+
+constexpr int GAZ2_SLOT_DIM = GAZ2_BASE_SLOT_DIM + GAZ2_SPARE_SLOT;
+constexpr int GAZ2_GLOB_DIM = GAZ2_BASE_GLOB_DIM + GAZ2_SPARE_GLOB;
 constexpr int GAZ2_CFEAT_DIM = 16;
 constexpr int GAZ2_D = 80;
 constexpr int GAZ2_BLOCKS = 3;
 constexpr int GAZ2_TRUNK_IN = GAZ2_D * 4;             // 320
 constexpr int GAZ2_TRUNK_HID = 128;
 constexpr int GAZ2_VAL_OUT = 4;                       // win + 3 aux (mleft, spare_clk, blocked)
-constexpr int GAZ2_T_GLOB_ACTS = 55;                  // actions 18..72
+constexpr int GAZ2_T_GLOB_ACTS = GAZ2_T_ACTIVE_GLOB_ACTS + GAZ2_SPARE_T_ACTS;
 constexpr int GAZ2_T_SLOT_IN = GAZ2_D + GAZ2_TRUNK_HID; // 208
 constexpr int GAZ2_T_POL_SHID = 48;
 constexpr int GAZ2_G_POL_IN = GAZ2_D + GAZ2_TRUNK_HID + GAZ2_CFEAT_DIM; // 224
@@ -47,7 +61,16 @@ struct AdamW {
     std::vector<float> m, v;
     uint32_t step = 0;
     void init(size_t n) { m.assign(n, 0.0f); v.assign(n, 0.0f); step = 0; }
-    void update(std::vector<float>& p, const std::vector<float>& g, float lr, float wd = 1e-4f, float clip = 2.0f) noexcept {
+    void update(
+        std::vector<float>& p,
+        const std::vector<float>& g,
+        float lr,
+        float wd = 1e-4f,
+        float clip = 2.0f,
+        size_t trunk_end = 0,
+        float trunk_lr_scale = 1.0f,
+        const std::vector<float>* theta_base = nullptr,
+        float l2sp = 0.0f) noexcept {
         double n2 = 0.0;
         for (float x : g) n2 += static_cast<double>(x) * x;
         float norm = static_cast<float>(std::sqrt(n2));
@@ -58,16 +81,48 @@ struct AdamW {
         float bc1 = 1.0f - std::pow(b1, static_cast<float>(step));
         float bc2 = 1.0f - std::pow(b2, static_cast<float>(step));
         float inv_bc1 = 1.0f / bc1, inv_bc2 = 1.0f / bc2;
+        const bool use_l2sp = (theta_base != nullptr && theta_base->size() == p.size() && l2sp > 0.0f);
         for (size_t i = 0; i < p.size(); ++i) {
             float gi = g[i] * sc;
             m[i] = b1 * m[i] + (1.0f - b1) * gi;
             v[i] = b2 * v[i] + (1.0f - b2) * gi * gi;
             float mh = m[i] * inv_bc1;
             float vh = v[i] * inv_bc2;
-            p[i] -= lr * (mh / (std::sqrt(vh) + eps) + wd * p[i]);
+            float lr_i = (i < trunk_end) ? (lr * trunk_lr_scale) : lr;
+            float decay = use_l2sp ? (l2sp * (p[i] - (*theta_base)[i])) : (wd * p[i]);
+            p[i] -= lr_i * (mh / (std::sqrt(vh) + eps) + decay);
         }
     }
 };
+
+inline float gaz_gen_lr(int gen, int total_gens, bool skip_gen0, bool is_finetune, float lr_scale) noexcept {
+    float base_lr = 0.0f;
+    if (is_finetune) {
+        if (!skip_gen0 && gen == 0) {
+            base_lr = 2.5e-4f;
+        } else {
+            int n_ft = skip_gen0 ? std::max(1, total_gens) : std::max(1, total_gens - 1);
+            float t = (n_ft <= 1)
+                ? 0.0f
+                : std::clamp(static_cast<float>(std::max(0, gen - 1)) / static_cast<float>(n_ft - 1), 0.0f, 1.0f);
+            // Reduced fine-tune cosine schedule: 2.5e-4 -> 5.0e-5
+            base_lr = 5.0e-5f + 0.5f * (2.5e-4f - 5.0e-5f) * (1.0f + std::cos(3.14159265f * t));
+        }
+    } else {
+        if (gen == 0) {
+            base_lr = 1.5e-3f;
+        } else {
+            float progress = static_cast<float>(gen) / static_cast<float>(std::max(1, total_gens - 1));
+            progress = std::clamp(progress, 0.0f, 1.0f);
+            base_lr = 1.5e-4f + 0.5f * (1.0e-3f - 1.5e-4f) * (1.0f + std::cos(3.14159265f * progress));
+        }
+    }
+    return base_lr * lr_scale;
+}
+
+inline bool gaz_should_use_hist_pool(int gen, bool is_finetune, int pool_sz) noexcept {
+    return (gen >= 2 || is_finetune) && pool_sz > 0;
+}
 
 namespace detail {
 
@@ -709,11 +764,25 @@ struct Gaz2TeamNet {
         }
         const float* pg = params.data() + OFF_PG;
         const float* bg = params.data() + OFF_BG;
-        for (int a = 0; a < GAZ2_T_GLOB_ACTS; ++a) {
+        for (int a = 0; a < GAZ2_T_ACTIVE_GLOB_ACTS; ++a) {
             const float* row = pg + a * GAZ2_TRUNK_HID;
             float s = bg[a];
             for (int i = 0; i < GAZ2_TRUNK_HID; ++i) s += row[i] * c.trunk_h[i];
             out_logits[18 + a] = s;
+        }
+    }
+
+    void eval_spare_logits(const ObsFeat& f, float* out_spare) const noexcept {
+        if (GAZ2_SPARE_T_ACTS <= 0 || out_spare == nullptr) return;
+        GazTrunkCache c; gaz_trunk_forward(params.data(), f, c);
+        const float* pg = params.data() + OFF_PG;
+        const float* bg = params.data() + OFF_BG;
+        for (int k = 0; k < GAZ2_SPARE_T_ACTS; ++k) {
+            int a = GAZ2_T_ACTIVE_GLOB_ACTS + k;
+            const float* row = pg + static_cast<size_t>(a) * GAZ2_TRUNK_HID;
+            float s = bg[a];
+            for (int i = 0; i < GAZ2_TRUNK_HID; ++i) s += row[i] * c.trunk_h[i];
+            out_spare[k] = s;
         }
     }
 
@@ -824,7 +893,7 @@ struct Gaz2TeamNet {
             const float* pg = params.data() + OFF_PG;
             float* gpg = g + OFF_PG;
             float* gbg = g + OFF_BG;
-            for (int a = 0; a < GAZ2_T_GLOB_ACTS; ++a) {
+            for (int a = 0; a < GAZ2_T_ACTIVE_GLOB_ACTS; ++a) {
                 float ga = dl[18 + a];
                 if (ga == 0.0f) continue;
                 gbg[a] += ga;
@@ -1040,27 +1109,209 @@ struct GremAZModel {
         grem.init(rng);
     }
 
-    bool save(const std::string& path) const {
+    static constexpr uint32_t GAZ2_MAGIC = 0x47415A32u;
+    static constexpr uint32_t GAZ3_MAGIC = 0x47415A33u;
+
+    struct TrunkDimsLayout {
+        size_t w_slot_sz;
+        size_t w_glob_sz;
+        size_t off_b_slot;
+        size_t off_w_glob;
+        size_t off_b_glob;
+        size_t off_pol_head;
+    };
+
+    static TrunkDimsLayout make_trunk_layout(int slot_dim, int glob_dim) noexcept {
+        using L = GazTrunkLayout;
+        TrunkDimsLayout l{};
+        l.w_slot_sz = static_cast<size_t>(GAZ2_D) * static_cast<size_t>(slot_dim);
+        l.w_glob_sz = static_cast<size_t>(GAZ2_D) * static_cast<size_t>(glob_dim);
+        l.off_b_slot = l.w_slot_sz;
+        l.off_w_glob = l.off_b_slot + L::B_SLOT_SZ;
+        l.off_b_glob = l.off_w_glob + l.w_glob_sz;
+        const size_t body =
+            L::B_GLOB_SZ +
+            static_cast<size_t>(GAZ2_BLOCKS) * L::BLOCK_SZ +
+            L::W_TRUNK_SZ + L::B_TRUNK_SZ +
+            L::W_VAL_SZ + L::B_VAL_SZ;
+        l.off_pol_head = l.off_b_glob + body;
+        return l;
+    }
+
+    static size_t team_param_count_for_dims(int slot_dim, int glob_dim, int t_gacts) noexcept {
+        if (slot_dim < 1 || glob_dim < 1 || t_gacts < 1) return 0;
+        TrunkDimsLayout tl = make_trunk_layout(slot_dim, glob_dim);
+        constexpr size_t slot_head =
+            Gaz2TeamNet::W_PS1_SZ + Gaz2TeamNet::B_PS1_SZ +
+            Gaz2TeamNet::W_PS2_SZ + Gaz2TeamNet::B_PS2_SZ;
+        return tl.off_pol_head + slot_head +
+               static_cast<size_t>(t_gacts) * static_cast<size_t>(GAZ2_TRUNK_HID) +
+               static_cast<size_t>(t_gacts);
+    }
+
+    static size_t grem_param_count_for_dims(int slot_dim, int glob_dim) noexcept {
+        if (slot_dim < 1 || glob_dim < 1) return 0;
+        TrunkDimsLayout tl = make_trunk_layout(slot_dim, glob_dim);
+        constexpr size_t ghead =
+            Gaz2GremNet::W_P1_SZ + Gaz2GremNet::B_P1_SZ +
+            Gaz2GremNet::W_P2_SZ + Gaz2GremNet::B_P2_SZ;
+        return tl.off_pol_head + ghead;
+    }
+
+    static void copy_partial_trunk(
+        const std::vector<float>& src, const TrunkDimsLayout& sl, int src_slot, int src_glob,
+        std::vector<float>& dst, const TrunkDimsLayout& dl, int dst_slot, int dst_glob) noexcept {
+        using L = GazTrunkLayout;
+        for (int r = 0; r < GAZ2_D; ++r) {
+            std::memcpy(
+                dst.data() + static_cast<size_t>(r) * static_cast<size_t>(dst_slot),
+                src.data() + static_cast<size_t>(r) * static_cast<size_t>(src_slot),
+                static_cast<size_t>(src_slot) * sizeof(float));
+        }
+        std::memcpy(dst.data() + dl.off_b_slot, src.data() + sl.off_b_slot, L::B_SLOT_SZ * sizeof(float));
+        for (int r = 0; r < GAZ2_D; ++r) {
+            std::memcpy(
+                dst.data() + dl.off_w_glob + static_cast<size_t>(r) * static_cast<size_t>(dst_glob),
+                src.data() + sl.off_w_glob + static_cast<size_t>(r) * static_cast<size_t>(src_glob),
+                static_cast<size_t>(src_glob) * sizeof(float));
+        }
+        const size_t body = sl.off_pol_head - sl.off_b_glob;
+        std::memcpy(dst.data() + dl.off_b_glob, src.data() + sl.off_b_glob, body * sizeof(float));
+    }
+
+    static bool load_partial_team_params(
+        const std::vector<float>& src, int src_slot, int src_glob, int src_gacts,
+        std::vector<float>& dst, int dst_slot, int dst_glob, int dst_gacts) noexcept {
+        if (src_slot < 1 || src_glob < 1 || src_gacts < 1) return false;
+        if (src_slot > dst_slot || src_glob > dst_glob || src_gacts > dst_gacts) return false;
+        if (src.size() != team_param_count_for_dims(src_slot, src_glob, src_gacts)) return false;
+        TrunkDimsLayout sl = make_trunk_layout(src_slot, src_glob);
+        TrunkDimsLayout dl = make_trunk_layout(dst_slot, dst_glob);
+        dst.assign(team_param_count_for_dims(dst_slot, dst_glob, dst_gacts), 0.0f);
+        copy_partial_trunk(src, sl, src_slot, src_glob, dst, dl, dst_slot, dst_glob);
+
+        constexpr size_t slot_head =
+            Gaz2TeamNet::W_PS1_SZ + Gaz2TeamNet::B_PS1_SZ +
+            Gaz2TeamNet::W_PS2_SZ + Gaz2TeamNet::B_PS2_SZ;
+        std::memcpy(dst.data() + dl.off_pol_head, src.data() + sl.off_pol_head, slot_head * sizeof(float));
+
+        const size_t src_pg = sl.off_pol_head + slot_head;
+        const size_t dst_pg = dl.off_pol_head + slot_head;
+        const size_t w_pg_copy = static_cast<size_t>(src_gacts) * static_cast<size_t>(GAZ2_TRUNK_HID);
+        std::memcpy(dst.data() + dst_pg, src.data() + src_pg, w_pg_copy * sizeof(float));
+
+        const size_t src_bg = src_pg + w_pg_copy;
+        const size_t dst_bg = dst_pg + static_cast<size_t>(dst_gacts) * static_cast<size_t>(GAZ2_TRUNK_HID);
+        std::memcpy(dst.data() + dst_bg, src.data() + src_bg, static_cast<size_t>(src_gacts) * sizeof(float));
+        return true;
+    }
+
+    static bool load_partial_grem_params(
+        const std::vector<float>& src, int src_slot, int src_glob,
+        std::vector<float>& dst, int dst_slot, int dst_glob) noexcept {
+        if (src_slot < 1 || src_glob < 1) return false;
+        if (src_slot > dst_slot || src_glob > dst_glob) return false;
+        if (src.size() != grem_param_count_for_dims(src_slot, src_glob)) return false;
+        TrunkDimsLayout sl = make_trunk_layout(src_slot, src_glob);
+        TrunkDimsLayout dl = make_trunk_layout(dst_slot, dst_glob);
+        dst.assign(grem_param_count_for_dims(dst_slot, dst_glob), 0.0f);
+        copy_partial_trunk(src, sl, src_slot, src_glob, dst, dl, dst_slot, dst_glob);
+        constexpr size_t ghead =
+            Gaz2GremNet::W_P1_SZ + Gaz2GremNet::B_P1_SZ +
+            Gaz2GremNet::W_P2_SZ + Gaz2GremNet::B_P2_SZ;
+        std::memcpy(dst.data() + dl.off_pol_head, src.data() + sl.off_pol_head, ghead * sizeof(float));
+        return true;
+    }
+
+    static bool save_gaz3_file(
+        const std::string& path,
+        const std::vector<float>& t_params,
+        const std::vector<float>& g_params,
+        int slot_dim, int glob_dim, int t_gacts) {
+        if (t_params.size() != team_param_count_for_dims(slot_dim, glob_dim, t_gacts)) return false;
+        if (g_params.size() != grem_param_count_for_dims(slot_dim, glob_dim)) return false;
         std::ofstream os(path, std::ios::binary);
         if (!os) return false;
-        uint32_t hdr[3] = {0x47415A32u, static_cast<uint32_t>(team.params.size()), static_cast<uint32_t>(grem.params.size())};
+        uint32_t hdr[6] = {
+            GAZ3_MAGIC,
+            static_cast<uint32_t>(t_params.size()),
+            static_cast<uint32_t>(g_params.size()),
+            static_cast<uint32_t>(slot_dim),
+            static_cast<uint32_t>(glob_dim),
+            static_cast<uint32_t>(t_gacts),
+        };
         os.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
-        os.write(reinterpret_cast<const char*>(team.params.data()), static_cast<std::streamsize>(team.params.size() * 4));
-        os.write(reinterpret_cast<const char*>(grem.params.data()), static_cast<std::streamsize>(grem.params.size() * 4));
+        os.write(reinterpret_cast<const char*>(t_params.data()), static_cast<std::streamsize>(t_params.size() * 4));
+        os.write(reinterpret_cast<const char*>(g_params.data()), static_cast<std::streamsize>(g_params.size() * 4));
         return os.good();
     }
 
-    bool load(const std::string& path) {
+    bool save(const std::string& path) const {
+        if constexpr (GAZ2_SLOT_DIM == GAZ2_BASE_SLOT_DIM &&
+                      GAZ2_GLOB_DIM == GAZ2_BASE_GLOB_DIM &&
+                      GAZ2_T_GLOB_ACTS == GAZ2_T_ACTIVE_GLOB_ACTS) {
+            std::ofstream os(path, std::ios::binary);
+            if (!os) return false;
+            uint32_t hdr[3] = {GAZ2_MAGIC, static_cast<uint32_t>(team.params.size()), static_cast<uint32_t>(grem.params.size())};
+            os.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
+            os.write(reinterpret_cast<const char*>(team.params.data()), static_cast<std::streamsize>(team.params.size() * 4));
+            os.write(reinterpret_cast<const char*>(grem.params.data()), static_cast<std::streamsize>(grem.params.size() * 4));
+            return os.good();
+        } else {
+            return save_gaz3_file(path, team.params, grem.params, GAZ2_SLOT_DIM, GAZ2_GLOB_DIM, GAZ2_T_GLOB_ACTS);
+        }
+    }
+
+    bool load_partial(const std::string& path) {
         std::ifstream is(path, std::ios::binary);
         if (!is) return false;
         uint32_t hdr[3]{};
         is.read(reinterpret_cast<char*>(hdr), sizeof(hdr));
-        if (hdr[0] != 0x47415A32u || hdr[1] != Gaz2TeamNet::PARAM_COUNT || hdr[2] != Gaz2GremNet::PARAM_COUNT) return false;
-        team.params.resize(hdr[1]);
-        grem.params.resize(hdr[2]);
-        is.read(reinterpret_cast<char*>(team.params.data()), static_cast<std::streamsize>(hdr[1] * 4));
-        is.read(reinterpret_cast<char*>(grem.params.data()), static_cast<std::streamsize>(hdr[2] * 4));
-        return is.good();
+        if (!is) return false;
+
+        int src_slot = 0, src_glob = 0, src_gacts = 0;
+        if (hdr[0] == GAZ2_MAGIC) {
+            src_slot = GAZ2_BASE_SLOT_DIM;
+            src_glob = GAZ2_BASE_GLOB_DIM;
+            src_gacts = GAZ2_T_ACTIVE_GLOB_ACTS;
+        } else if (hdr[0] == GAZ3_MAGIC) {
+            uint32_t dims[3]{};
+            is.read(reinterpret_cast<char*>(dims), sizeof(dims));
+            if (!is) return false;
+            src_slot = static_cast<int>(dims[0]);
+            src_glob = static_cast<int>(dims[1]);
+            src_gacts = static_cast<int>(dims[2]);
+        } else {
+            return false;
+        }
+
+        const size_t exp_t = team_param_count_for_dims(src_slot, src_glob, src_gacts);
+        const size_t exp_g = grem_param_count_for_dims(src_slot, src_glob);
+        if (exp_t == 0 || exp_g == 0 || static_cast<size_t>(hdr[1]) != exp_t || static_cast<size_t>(hdr[2]) != exp_g) {
+            return false;
+        }
+        std::vector<float> raw_t(exp_t), raw_g(exp_g);
+        is.read(reinterpret_cast<char*>(raw_t.data()), static_cast<std::streamsize>(exp_t * 4));
+        is.read(reinterpret_cast<char*>(raw_g.data()), static_cast<std::streamsize>(exp_g * 4));
+        if (!is.good()) return false;
+        char extra_byte = 0;
+        if (is.read(&extra_byte, 1)) return false;
+
+        if (!load_partial_team_params(
+                raw_t, src_slot, src_glob, src_gacts,
+                team.params, GAZ2_SLOT_DIM, GAZ2_GLOB_DIM, GAZ2_T_GLOB_ACTS)) {
+            return false;
+        }
+        if (!load_partial_grem_params(
+                raw_g, src_slot, src_glob,
+                grem.params, GAZ2_SLOT_DIM, GAZ2_GLOB_DIM)) {
+            return false;
+        }
+        return true;
+    }
+
+    bool load(const std::string& path) {
+        return load_partial(path);
     }
 
     bool export_int8_json(const std::string& path) const {

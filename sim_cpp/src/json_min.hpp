@@ -36,6 +36,12 @@ struct JsonValue {
         if (type != Type::Number) throw std::runtime_error("JSON: expected number");
         return static_cast<int64_t>(nval);
     }
+    int64_t as_strict_i64() const {
+        if (type != Type::Number || !std::isfinite(nval) || std::floor(nval) != nval) {
+            throw std::runtime_error("JSON: expected integer");
+        }
+        return static_cast<int64_t>(nval);
+    }
     int as_int() const { return static_cast<int>(as_i64()); }
     double as_double() const {
         if (type != Type::Number) throw std::runtime_error("JSON: expected number");
@@ -78,6 +84,9 @@ public:
         skip_ws();
         JsonValue v = parse_value();
         skip_ws();
+        if (pos_ != s_.size()) {
+            throw std::runtime_error("JSON: trailing data after root value");
+        }
         return v;
     }
 

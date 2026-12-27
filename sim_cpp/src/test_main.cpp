@@ -23,6 +23,7 @@
 #include "nn.hpp"
 #include "observable_state.hpp"
 #include "oracle.hpp"
+#include "sha256_min.hpp"
 #include "prng.hpp"
 #include "ruleset.hpp"
 #include "trainer.hpp"
@@ -360,6 +361,123 @@ void run_ts_golden_parity(const std::string& golden_path) {
     std::cout << "[PASS] Bit-for-bit TypeScript golden parity: "
               << setups_checked << "/11 setups, "
               << total_steps_checked << "/202 trace & edge steps (100% match)\n";
+}
+
+void run_crunch_golden_parity(const std::string& golden_path) {
+    JsonValue g = parse_json(read_file(golden_path));
+    int feat_checks = 0;
+    double max_feat_diff = 0.0;
+    bool saw_clock_shield = false;
+
+    auto assert_feat_matches_ts = [&](const BoardContext& ctx, const GameState& s, const TurnCanonState& canon,
+                                      const JsonValue& ts_f, const std::string& label) {
+        ObservableState obs = to_observable(ctx, s);
+        SmallVec<uint8_t, 32> acts;
+        uint64_t lmask = 0;
+        get_canonical_actions(obs, canon, acts, &lmask);
+        ObsFeatures feat;
+        extract_observable_features(obs, canon, lmask, feat);
+
+        const auto& sx = ts_f.at("slot_x").as_array();
+        const auto& gx = ts_f.at("glob_x").as_array();
+        const auto& rz = ts_f.at("room_zones").as_array();
+        require(sx.size() == 9 * SLOT_FEAT_DIM, label + " ts_feat.slot_x size");
+        require(gx.size() == GLOB_FEAT_DIM, label + " ts_feat.glob_x size");
+        require(rz.size() == 9, label + " ts_feat.room_zones size");
+        require(int(feat.active_slot) == ts_f.at("active_slot").as_int(), label + " ts_feat.active_slot");
+        for (int i = 0; i < 9; ++i) {
+            require(int(feat.room_zones[i]) == rz[i].as_int(), label + " ts_feat.room_zones[" + std::to_string(i) + "]");
+        }
+        for (int sl = 0; sl < 9; ++sl) {
+            for (int f = 0; f < SLOT_FEAT_DIM; ++f) {
+                double d = std::fabs(double(feat.slot_x[sl][f]) - sx[size_t(sl * SLOT_FEAT_DIM + f)].as_double());
+                if (d > max_feat_diff) max_feat_diff = d;
+                require(d < 1e-5, label + " ts_feat.slot_x[" + std::to_string(sl) + "][" + std::to_string(f) + "] diff=" + std::to_string(d));
+            }
+        }
+        for (int f = 0; f < GLOB_FEAT_DIM; ++f) {
+            double d = std::fabs(double(feat.glob_x[f]) - gx[size_t(f)].as_double());
+            if (d > max_feat_diff) max_feat_diff = d;
+            require(d < 1e-5, label + " ts_feat.glob_x[" + std::to_string(f) + "] diff=" + std::to_string(d));
+        }
+        if (s.clock_shields.sz > 0) saw_clock_shield = true;
+        ++feat_checks;
+    };
+
+    int setups_checked = 0;
+    for (const auto& entry : g.at("setups").as_array()) {
+        Difficulty diff = parse_difficulty(entry.at("difficulty").as_string());
+        uint32_t seed = static_cast<uint32_t>(entry.at("seed").as_int());
+        RuleSet rs = get_ruleset("crunch3_only_final", diff);
+        const auto& exp_st = entry.at("state");
+        rs.total_chores = static_cast<uint8_t>(
+            exp_st.at("choreRow").as_array().size() + exp_st.at("choreDeck").as_array().size());
+        BoardContext ctx;
+        GameState s;
+        create_initial_game_state(rs, seed, ctx, s);
+        EventTrace empty_ev;
+        std::string lab = std::string("crunch setup ") + difficulty_name(diff) + " s" + std::to_string(seed);
+        assert_state_matches_golden(ctx, s, empty_ev, exp_st, lab);
+        if (entry.has("ts_feat")) {
+            TurnCanonState tc;
+            assert_feat_matches_ts(ctx, s, tc, entry.at("ts_feat"), lab);
+        }
+        ++setups_checked;
+    }
+    require(setups_checked >= 4, "Expected at least 4 crunch setups");
+
+    const auto& main_trace = g.at("golden_trace");
+    Difficulty diff = parse_difficulty(main_trace.at("difficulty").as_string());
+    uint32_t seed = static_cast<uint32_t>(main_trace.at("seed").as_int());
+    RuleSet rs = get_ruleset("crunch3_only_final", diff);
+    BoardContext ctx;
+    GameState s;
+    create_initial_game_state(rs, seed, ctx, s);
+    EventTrace last_ev;
+    TurnCanonState trace_canon;
+    const std::string& tname = main_trace.at("name").as_string();
+    assert_state_matches_golden(ctx, s, last_ev, main_trace.at("initial_state"), tname + " init");
+    int steps = 0;
+    bool saw_crunch_2ev = false;
+    for (const auto& step_obj : main_trace.at("steps").as_array()) {
+        int step_idx = step_obj.at("step").as_int();
+        std::string label = tname + " step=" + std::to_string(step_idx) + " (" + step_obj.at("tag").as_string() + ")";
+        assert_state_matches_golden(ctx, s, last_ev, step_obj.at("pre_state"), "pre " + label);
+        if (step_obj.has("ts_feat")) {
+            assert_feat_matches_ts(ctx, s, trace_canon, step_obj.at("ts_feat"), "pre " + label);
+        }
+        SmallVec<LegalMoveEntry, 8> lm;
+        get_legal_moves(ctx, s, lm);
+        const auto& exp_lm = step_obj.at("legal_moves").as_array();
+        require(lm.sz == exp_lm.size(), "legal_moves size " + label);
+        for (size_t i = 0; i < exp_lm.size(); ++i) {
+            require(static_cast<int>(lm[static_cast<uint8_t>(i)].target_slot) == exp_lm[i].at("targetSlot").as_int(),
+                    "legal_moves slot " + label);
+            std::string k = lm[static_cast<uint8_t>(i)].is_turbo_crawl ? "TURBO_CRAWL" : "WALK";
+            require(k == exp_lm[i].at("kind").as_string(), "legal_moves kind " + label);
+        }
+        std::vector<LegalActionEntry> la;
+        get_legal_actions(ctx, s, la);
+        const auto& exp_la = step_obj.at("legal_action_ids").as_array();
+        require(la.size() == exp_la.size(), "legal_action_ids size " + label);
+        for (size_t i = 0; i < exp_la.size(); ++i) {
+            require(la[i].action_id() == exp_la[i].as_string(),
+                    "legal_action_ids " + label + " got " + la[i].action_id() + " vs " + exp_la[i].as_string());
+        }
+        const std::string& cmd_kind = step_obj.at("command").at("kind").as_string();
+        execute_golden_command(ctx, s, last_ev, step_obj.at("command"), label);
+        if (cmd_kind == "ADVANCE_TURN") trace_canon.reset_for_new_turn();
+        assert_state_matches_golden(ctx, s, last_ev, step_obj.at("post_state"), "post " + label);
+        if (s.clock_remaining() <= 3 && get_turn_event_draw_count(ctx, s) == 2) saw_crunch_2ev = true;
+        ++steps;
+    }
+    require(saw_crunch_2ev, "Crunch parity trace must exercise a clock_remaining<=3 2-event turn");
+    require(feat_checks >= 15, "Expected >= 15 live TS<->C++ Co-op feature parity checks");
+    require(saw_clock_shield, "Expected at least one live clock_shields>0 TS<->C++ feature parity check");
+    std::cout << "[PASS] Bit-for-bit crunch3_only_final TS parity: "
+              << setups_checked << " setups, " << steps << " steps, "
+              << feat_checks << " live extractCoopFeatures checks (maxDiff=" << max_feat_diff
+              << ", Friday Crunch + clockShield verified)\n";
 }
 
 void run_determinizer_and_zero_leak_tests() {
@@ -1400,12 +1518,895 @@ void test_wave5_track_a() {
               << "/50 adversarial hidden-deck invariance checks (including Surge layers)\n";
 }
 
+void run_phase1a_tests() {
+    // 1. Strict RuleSet::from_json rejection & 32-field lossless round-trip
+    auto expect_reject = [](const std::string& raw, const char* label) {
+        bool threw = false;
+        try {
+            RuleSet rs = RuleSet::from_json(parse_json(raw));
+            (void)rs;
+        } catch (const std::exception&) {
+            threw = true;
+        }
+        require(threw, std::string("RuleSet::from_json should reject ") + label);
+    };
+    expect_reject(R"({"clock_len":6})", "unknown key clock_len");
+    expect_reject(R"({"difficulty":"BOGUS"})", "invalid difficulty enum");
+    expect_reject(R"({"total_chores":14.5})", "float total_chores");
+    expect_reject(R"({"starting_toolbox_count":6,"event_deck_tool_count":6,"max_aviel_in_play":3})", "tool conservation");
+    expect_reject(R"({"starting_clutter_slots":[3],"starting_blocked_slots":[3]})", "overlapping clutter/blocked");
+    expect_reject(R"({"total_chores":14} junk)", "trailing garbage");
+
+    RuleSet custom = get_ruleset("crunch3_only_final", Difficulty::HARD);
+    custom.set_name("phase1a_rt");
+    custom.total_chores = 16;
+    custom.chore_row_target = 5;
+    custom.refill_timing = RefillTiming::END_OF_TURN;
+    custom.clock_length = 7;
+    custom.starting_clutter_count = 3;
+    custom.starting_clutter_slots[0] = 0;
+    custom.starting_clutter_slots[1] = 4;
+    custom.starting_clutter_slots[2] = 8;
+    custom.starting_blocked_count = 2;
+    custom.starting_blocked_slots[0] = 2;
+    custom.starting_blocked_slots[1] = 6;
+    custom.setup_slowdown_flips = 2;
+    custom.starting_toolbox_count = 3;
+    custom.event_deck_tool_count = 5;
+    custom.max_aviel_in_play = 2;
+    custom.toolbox_cap = 4;
+    custom.box_time_flies = true;
+    custom.helpers_start_together_slot = 4;
+    custom.zone_blocked_lockout = true;
+    custom.max_blocked_meltdown = 5;
+    custom.zone_overflow_rule = ZoneOverflowRule::NEXT_CLEAR_SCAN;
+    custom.clean_house_to_win = CleanHouseWin::MAX_1_BLOCKED;
+    custom.errand_carry_limit = 2;
+    custom.event_draw_on_clock_remaining = 3;
+    custom.extra_event_on_mekimi_turn = true;
+    custom.end_of_round_blocked_tax_threshold = 4;
+    custom.reshuffle_penalty = ReshufflePenalty::BONUS_SLOWDOWN;
+    custom.telegraphed_next_event = true;
+    custom.priority_leftmost_mission = PriorityLeftmostRule::EOR_EXTRA_EVENT;
+    custom.blocked_stops_movement = true;
+    custom.balagan_spillover = true;
+    custom.one_more_thing = true;
+    custom.baton_pass = true;
+    custom.rush_hour_surge = true;
+    custom.double_or_nothing = true;
+    custom.validate();
+    RuleSet rt = RuleSet::from_json(parse_json(custom.to_json()));
+    require(rt == custom, "RuleSet 32-field JSON round-trip mismatch");
+
+    // 2. FPU fallback check when N(a_Cas) == 0
+    MiniAlphaZeroModel m;
+    m.init(1337ULL);
+    RuleSet std_rs = get_ruleset("crunch3_only_final", Difficulty::STANDARD);
+    bool fpu_checked = false;
+    for (uint32_t seed = 1001u; seed <= 1040u && !fpu_checked; ++seed) {
+        BoardContext ctx;
+        GameState cur;
+        create_initial_game_state(std_rs, seed, ctx, cur);
+        TurnCanonState canon{};
+        ObservableState obs = to_observable(ctx, cur);
+        if (obs.phase != Phase::TURN) continue;
+        SmallVec<uint8_t, 32> acts;
+        uint64_t lmask = 0;
+        get_canonical_actions(obs, canon, acts, &lmask);
+        if (acts.sz < 2) continue;
+        PlanStep ps = choose_casual_step(obs);
+        uint8_t cas_act = ACT_END_TURN;
+        if (!map_casual_step_to_canonical(*obs.ctx, obs, canon, ps, cas_act)) continue;
+
+        AtomicISMCTS mcts;
+        ISMCTSConfig scfg{};
+        scfg.simulations = 1;
+        scfg.use_one_turn_win = false;
+        scfg.use_expectimax = false;
+        scfg.use_gen0_bootstrap = false;
+        scfg.fpu_reduction = 0.12f;
+        scfg.collect_step_trace = true;
+        scfg.temperature = 0.0f;
+        FastRng rng(9001ULL + seed);
+        ISMCTSResult res = mcts.search(obs, canon, &m, scfg, rng);
+        if (res.visit_probs[cas_act] == 0.0f) {
+            ObsFeatures feat;
+            extract_observable_features(obs, canon, lmask, feat);
+            float exp_fpu = std::clamp(m.net.eval_value(feat) - scfg.fpu_reduction, 0.0f, 1.0f);
+            require(res.step_trace.valid, "FPU check step_trace invalid");
+            require(std::fabs(res.step_trace.q_cas - exp_fpu) < 1e-5f,
+                    "FPU fallback mismatch: got=" + std::to_string(res.step_trace.q_cas) +
+                    " exp=" + std::to_string(exp_fpu));
+            float exp_alt = std::min(res.step_trace.q_best, exp_fpu);
+            require(std::fabs(res.step_trace.q_2nd - exp_alt) < 1e-5f,
+                    "q_2nd n_vis==1 fallback mismatch: got=" + std::to_string(res.step_trace.q_2nd) +
+                    " exp=" + std::to_string(exp_alt));
+            require(std::fabs(res.step_trace.q_top50 - exp_alt) < 1e-5f,
+                    "q_alt n_vis==1 fallback mismatch: got=" + std::to_string(res.step_trace.q_top50) +
+                    " exp=" + std::to_string(exp_alt));
+            fpu_checked = true;
+        }
+    }
+    require(fpu_checked, "Failed to find N(a_Cas)==0 state for FPU fallback check");
+
+    // 3. spare_clock_tiebreak default false & Q clamping to [0, 1]
+    require(!ISMCTSConfig{}.spare_clock_tiebreak, "ISMCTSConfig::spare_clock_tiebreak must default to false");
+    // 3b. SHA-256 known vectors
+    {
+        const std::string h_empty = sha256_bytes_hex(nullptr, 0);
+        require(h_empty == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "SHA-256 empty mismatch: " + h_empty);
+        const char* abc = "abc";
+        const std::string h_abc = sha256_bytes_hex(reinterpret_cast<const uint8_t*>(abc), 3);
+        require(h_abc == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                "SHA-256 abc mismatch: " + h_abc);
+    }
+    {
+        BoardContext ctx;
+        GameState cur;
+        create_initial_game_state(std_rs, 1001u, ctx, cur);
+        int team_idx = -1;
+        for (uint8_t i = 0; i < cur.chore_row.sz; ++i) {
+            if (!CHORE_IS_ERRAND[cur.chore_row[i]]) { team_idx = i; break; }
+        }
+        uint8_t team_cid = 0;
+        if (team_idx >= 0) {
+            team_cid = cur.chore_row[static_cast<uint8_t>(team_idx)];
+            for (uint8_t i = 0; i < cur.chore_row.sz; ++i) {
+                if (static_cast<int>(i) == team_idx) continue;
+                uint8_t c = cur.chore_row[i];
+                cur.done_chores.push_back(c);
+                cur.done_mask |= (1u << c);
+            }
+        } else {
+            int d_idx = -1;
+            for (uint8_t i = 0; i < cur.chore_deck.sz; ++i) {
+                if (!CHORE_IS_ERRAND[cur.chore_deck[i]]) { d_idx = i; break; }
+            }
+            require(d_idx >= 0, "No team chore available for spare_clock_tiebreak test");
+            team_cid = cur.chore_deck[static_cast<uint8_t>(d_idx)];
+            for (uint8_t i = 0; i < cur.chore_row.sz; ++i) {
+                uint8_t c = cur.chore_row[i];
+                cur.done_chores.push_back(c);
+                cur.done_mask |= (1u << c);
+            }
+            for (uint8_t i = 0; i < cur.chore_deck.sz; ++i) {
+                if (static_cast<int>(i) == d_idx) continue;
+                uint8_t c = cur.chore_deck[i];
+                cur.done_chores.push_back(c);
+                cur.done_mask |= (1u << c);
+            }
+            cur.chore_deck.clear();
+        }
+        while (!cur.chore_deck.empty()) {
+            uint8_t c = cur.chore_deck.data[--cur.chore_deck.sz];
+            cur.done_chores.push_back(c);
+            cur.done_mask |= (1u << c);
+        }
+        cur.chore_row.clear();
+        cur.chore_row.push_back(team_cid);
+        uint8_t z = CHORE_START_ZONE[team_cid];
+        uint8_t target_slot = ctx.zone_slots[z][0];
+        cur.rooms_mask = set_room_state(cur.rooms_mask, target_slot, ROOM_CLEAR);
+        cur.helper_pos[HELPER_ABBA] = target_slot;
+        cur.helper_pos[HELPER_NAEL] = target_slot;
+        cur.active_helper = HELPER_ABBA;
+        cur.actions_remaining = 2;
+        cur.phase = Phase::TURN;
+        std::string verr;
+        require(verify_72_cards(ctx, cur, &verr), "spare_clock_tiebreak state 72-card fail: " + verr);
+
+        ObservableState obs = to_observable(ctx, cur);
+        TurnCanonState canon{};
+        AtomicISMCTS mcts;
+        ISMCTSConfig scfg{};
+        scfg.simulations = 32;
+        scfg.spare_clock_tiebreak = true;
+        scfg.collect_step_trace = true;
+        scfg.use_one_turn_win = false;
+        scfg.use_expectimax = false;
+        scfg.use_gen0_bootstrap = false;
+        scfg.temperature = 0.0f;
+        FastRng rng(424242ULL);
+        ISMCTSResult res = mcts.search(obs, canon, &m, scfg, rng);
+        auto chk01 = [](float v, const char* name) {
+            require(v >= 0.0f && v <= 1.0f, std::string(name) + " out of [0,1]: " + std::to_string(v));
+        };
+        chk01(res.root_q, "root_q");
+        chk01(res.step_trace.q_best, "q_best");
+        chk01(res.step_trace.q_2nd, "q_2nd");
+        chk01(res.step_trace.q_top50, "q_top50");
+        require(res.step_trace.q_cas == -1.0f ||
+                (res.step_trace.q_cas >= 0.0f && res.step_trace.q_cas <= 1.0f),
+                "q_cas out of range");
+    }
+
+    // 4. eval_validation_wr thread invariance (1 vs 4 threads)
+    double wr1 = eval_validation_wr(std_rs, 1001u, 8, 12, 1, m);
+    double wr4 = eval_validation_wr(std_rs, 1001u, 8, 12, 4, m);
+    require(wr1 == wr4, "eval_validation_wr thread mismatch: t1=" + std::to_string(wr1) + " t4=" + std::to_string(wr4));
+
+    std::cout << "[PASS] Phase 1A internal invariants verified\n";
+}
+
+void run_coop_fuzz_configs(int n) {
+    require(n > 0, "--fuzz-configs requires N > 0");
+    FastRng rng(20261227ULL);
+    int invar_checked = 0;
+
+    for (int i = 0; i < n; ++i) {
+        RuleSet rs;
+        rs.set_name("fuzz_" + std::to_string(i));
+        rs.difficulty = static_cast<Difficulty>(rng.next_below(3));
+        rs.total_chores = static_cast<uint8_t>(6 + rng.next_below(13)); // [6, 18]
+        uint8_t max_row = std::min<uint8_t>(6, rs.total_chores);
+        rs.chore_row_target = static_cast<uint8_t>(1 + rng.next_below(max_row));
+        rs.refill_timing = static_cast<RefillTiming>(rng.next_below(2));
+        rs.clock_length = static_cast<uint8_t>(3 + rng.next_below(7)); // [3, 9]
+
+        // Disjoint random clutter / blocked slots
+        uint8_t slots[9] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+        rng.shuffle(slots, 9);
+        rs.starting_clutter_count = static_cast<uint8_t>(rng.next_below(4)); // [0, 3]
+        rs.starting_blocked_count = static_cast<uint8_t>(rng.next_below(3)); // [0, 2]
+        for (uint8_t k = 0; k < rs.starting_clutter_count; ++k) rs.starting_clutter_slots[k] = slots[k];
+        for (uint8_t k = 0; k < rs.starting_blocked_count; ++k) {
+            rs.starting_blocked_slots[k] = slots[rs.starting_clutter_count + k];
+        }
+        rs.setup_slowdown_flips = static_cast<uint8_t>(rng.next_below(3));
+
+        rs.max_aviel_in_play = static_cast<uint8_t>(rng.next_below(4)); // [0, 3]
+        uint8_t max_tools = static_cast<uint8_t>(7 + rs.max_aviel_in_play);
+        rs.starting_toolbox_count = static_cast<uint8_t>(rng.next_below(std::min<uint8_t>(4, max_tools + 1)));
+        uint8_t rem_tools = static_cast<uint8_t>(max_tools - rs.starting_toolbox_count);
+        rs.event_deck_tool_count = static_cast<uint8_t>(rng.next_below(std::min<uint8_t>(6, rem_tools + 1)));
+        if (rng.next_below(2) == 0) {
+            rs.toolbox_cap = -1;
+        } else {
+            uint8_t lo = std::max<uint8_t>(1, rs.starting_toolbox_count);
+            rs.toolbox_cap = static_cast<int8_t>(lo + rng.next_below(11 - lo));
+        }
+        rs.box_time_flies = (rng.next_below(2) != 0);
+        rs.helpers_start_together_slot = (rng.next_below(2) == 0) ? -1 : static_cast<int8_t>(rng.next_below(9));
+
+        rs.zone_blocked_lockout = (rng.next_below(2) != 0);
+        if (rng.next_below(2) == 0) {
+            rs.max_blocked_meltdown = -1;
+        } else {
+            int lo = std::max<int>(4, static_cast<int>(rs.starting_blocked_count) + 2);
+            rs.max_blocked_meltdown = (lo <= 9) ? static_cast<int8_t>(lo + rng.next_below(10 - lo)) : -1;
+        }
+        rs.zone_overflow_rule = static_cast<ZoneOverflowRule>(rng.next_below(4));
+        rs.clean_house_to_win = static_cast<CleanHouseWin>(rng.next_below(3));
+        rs.errand_carry_limit = (rng.next_below(2) == 0) ? -1 : static_cast<int8_t>(1 + rng.next_below(4));
+        rs.event_draw_on_clock_remaining = (rng.next_below(2) == 0) ? -1 : static_cast<int8_t>(rng.next_below(rs.clock_length + 1));
+        rs.extra_event_on_mekimi_turn = (rng.next_below(2) != 0);
+        rs.end_of_round_blocked_tax_threshold = (rng.next_below(2) == 0) ? -1 : static_cast<int8_t>(1 + rng.next_below(9));
+        rs.reshuffle_penalty = static_cast<ReshufflePenalty>(rng.next_below(3));
+        rs.telegraphed_next_event = (rng.next_below(2) != 0);
+        rs.priority_leftmost_mission = static_cast<PriorityLeftmostRule>(rng.next_below(3));
+        rs.blocked_stops_movement = (rng.next_below(2) != 0);
+        rs.balagan_spillover = (rng.next_below(2) != 0);
+        rs.one_more_thing = (rng.next_below(2) != 0);
+        rs.baton_pass = (rng.next_below(2) != 0);
+        rs.rush_hour_surge = (rng.next_below(2) != 0);
+        rs.double_or_nothing = (rng.next_below(2) != 0);
+
+        rs.validate();
+        RuleSet rs2 = RuleSet::from_json(parse_json(rs.to_json()));
+        require(rs2 == rs, "Co-op fuzz JSON round-trip mismatch on " + std::string(rs.name));
+
+        BoardContext ctx;
+        GameState cur;
+        create_initial_game_state(rs, static_cast<uint32_t>(20000 + i), ctx, cur);
+        TurnCanonState canon{};
+        std::string err;
+        bool did_invar = false;
+
+        for (int step = 0; step < 400 && cur.phase != Phase::WON && cur.phase != Phase::LOST; ++step) {
+            require(verify_72_cards(ctx, cur, &err),
+                    "Co-op fuzz 72-card fail on " + std::string(rs.name) + ": " + err);
+            if (cur.phase == Phase::TURN || cur.phase == Phase::SUBSTEP) {
+                ObservableState obs = to_observable(ctx, cur);
+                if (!did_invar && step >= 3) {
+                    GameState pert = cur;
+                    uint8_t s0 = std::min(pert.surge_layer_sz[0], pert.event_deck.sz);
+                    uint8_t s1 = std::min(pert.surge_layer_sz[1], static_cast<uint8_t>(pert.event_deck.sz - s0));
+                    uint8_t fix0 = (rs.telegraphed_next_event && pert.event_deck.sz > 0) ? 1 : 0;
+                    if (s0 > fix0 + 1) rng.shuffle(pert.event_deck.data + fix0, static_cast<uint8_t>(s0 - fix0));
+                    uint8_t l1_start = std::max(s0, fix0);
+                    if (s0 + s1 > l1_start + 1) {
+                        rng.shuffle(pert.event_deck.data + l1_start, static_cast<uint8_t>(s0 + s1 - l1_start));
+                    }
+                    uint8_t rem_start = std::max(static_cast<uint8_t>(s0 + s1), fix0);
+                    if (pert.event_deck.sz > rem_start + 1) {
+                        rng.shuffle(pert.event_deck.data + rem_start, static_cast<uint8_t>(pert.event_deck.sz - rem_start));
+                    }
+                    if (pert.chore_deck.sz > 1) rng.shuffle(pert.chore_deck.data, pert.chore_deck.sz);
+                    pert.seed ^= 0xCAFEBABEu;
+                    ObservableState pobs = to_observable(ctx, pert);
+                    require(pobs == obs, "Co-op fuzz hidden-deck leak on " + std::string(rs.name));
+
+                    AtomicISMCTS m1, m2;
+                    ISMCTSConfig icfg{};
+                    icfg.simulations = 16;
+                    icfg.use_gen0_bootstrap = true;
+                    icfg.use_expectimax = false;
+                    icfg.temperature = 0.0f;
+                    FastRng r1(55555ULL + static_cast<uint64_t>(i));
+                    FastRng r2(55555ULL + static_cast<uint64_t>(i));
+                    ISMCTSResult res1 = m1.search(obs, canon, nullptr, icfg, r1);
+                    ISMCTSResult res2 = m2.search(pobs, canon, nullptr, icfg, r2);
+                    require(res1.chosen_action == res2.chosen_action && res1.root_q == res2.root_q,
+                            "Co-op fuzz ISMCTS invariance fail on " + std::string(rs.name));
+                    did_invar = true;
+                    ++invar_checked;
+                }
+                SmallVec<uint8_t, 32> acts;
+                get_canonical_actions(obs, canon, acts);
+                require(!acts.empty(), "Co-op fuzz empty actions on " + std::string(rs.name));
+                uint8_t pick = acts[static_cast<uint8_t>(rng.next_below(acts.sz))];
+                require(apply_canonical_action(ctx, cur, canon, pick),
+                        "Co-op fuzz apply failed on " + std::string(rs.name));
+            } else if (cur.phase == Phase::EVENT_READY) {
+                resolve_event_flip(ctx, cur, nullptr);
+            } else if (cur.phase == Phase::EVENT_RESOLVED) {
+                advance_after_event(ctx, cur, nullptr);
+                canon.reset_for_new_turn();
+            } else {
+                break;
+            }
+        }
+    }
+    std::cout << "[PASS] Co-op fuzz-configs verified: " << n << " configs, "
+              << invar_checked << " invariance checks\n";
+}
+
+void run_phase1b_tests() {
+    // 1. Step-0 identity (< 1e-6) across 50 diverse observable states
+    {
+        MiniAlphaZeroModel m1, m2;
+        std::string mpath = "sim/runs/wave10/maz2_gen4_coop.bin";
+        if (!m1.load(mpath)) {
+            mpath = "../sim/runs/wave10/maz2_gen4_coop.bin";
+            require(m1.load(mpath), "Failed to load Wave 10 MAZ2 checkpoint for Step-0 identity check");
+        }
+        require(m2.load(mpath), "Failed to load second copy of Wave 10 MAZ2 checkpoint");
+
+        // Zero-LR AdamW update must preserve weights and outputs within < 1e-6
+        AdamWState opt0;
+        opt0.init(GridResNet::PARAM_COUNT);
+        std::vector<float> dummy_grads(GridResNet::PARAM_COUNT, 0.5f);
+        std::vector<float> base_copy = m2.net.params;
+        opt0.update(m2.net.params, dummy_grads, 0.0f, 3e-4f, 1.5f, GridResNet::OFF_W_TRUNK, 0.25f, &base_copy, 0.0f);
+
+        int states_checked = 0;
+        float max_v_diff = 0.0f;
+        float max_p_diff = 0.0f;
+        RuleSet rs_std = get_ruleset("crunch3_only_final", Difficulty::STANDARD);
+        RuleSet rs_hard = get_ruleset("crunch3_only_final", Difficulty::HARD);
+        for (int g = 0; g < 15 && states_checked < 50; ++g) {
+            const RuleSet& rs = (g % 2 == 0) ? rs_std : rs_hard;
+            BoardContext ctx;
+            GameState cur;
+            create_initial_game_state(rs, static_cast<uint32_t>(7100 + g), ctx, cur);
+            TurnCanonState canon{};
+            int cap_this_game = 0;
+            for (int step = 0; step < 120 && cur.phase != Phase::WON && cur.phase != Phase::LOST && states_checked < 50; ++step) {
+                if (cur.phase == Phase::TURN) {
+                    ObservableState obs = to_observable(ctx, cur);
+                    SmallVec<uint8_t, 32> acts;
+                    uint64_t lmask = 0;
+                    get_canonical_actions(obs, canon, acts, &lmask);
+                    if (!acts.empty() && cap_this_game < 5 && (step % 3 == 0)) {
+                        ObsFeatures feat;
+                        extract_observable_features(obs, canon, lmask, feat);
+                        float v1 = 0.0f, v2 = 0.0f;
+                        float p1[NUM_CANONICAL_ACTIONS]{}, p2[NUM_CANONICAL_ACTIONS]{};
+                        m1.net.eval_both(feat, lmask, v1, p1);
+                        m2.net.eval_both(feat, lmask, v2, p2);
+                        max_v_diff = std::max(max_v_diff, std::fabs(v1 - v2));
+                        for (int a = 0; a < NUM_CANONICAL_ACTIONS; ++a) {
+                            max_p_diff = std::max(max_p_diff, std::fabs(p1[a] - p2[a]));
+                        }
+                        ++states_checked;
+                        ++cap_this_game;
+                    }
+                    PlanStep ps = choose_casual_step(obs);
+                    uint8_t act = ACT_END_TURN;
+                    if (map_casual_step_to_canonical(ctx, obs, canon, ps, act)) {
+                        if (!apply_canonical_action(ctx, cur, canon, act)) apply_end_turn_actions(ctx, cur);
+                    } else {
+                        GameTelemetry dummy{};
+                        if (!apply_plan_step_with_telemetry(ctx, cur, ps, dummy)) apply_end_turn_actions(ctx, cur);
+                        canon.reset_for_new_turn();
+                    }
+                } else if (cur.phase == Phase::SUBSTEP) {
+                    if (!apply_canonical_action(ctx, cur, canon, ACT_IC_CONFIRM)) cancel_substep(cur);
+                } else if (cur.phase == Phase::EVENT_READY) {
+                    resolve_event_flip(ctx, cur, nullptr);
+                } else if (cur.phase == Phase::EVENT_RESOLVED) {
+                    advance_after_event(ctx, cur, nullptr);
+                    canon.reset_for_new_turn();
+                } else {
+                    break;
+                }
+            }
+        }
+        require(states_checked == 50, "Expected 50 states checked, got " + std::to_string(states_checked));
+        require(max_v_diff < 1e-6f && max_p_diff < 1e-6f, "Step-0 identity diff exceeded 1e-6");
+        std::cout << "[PASS] phase1b_step0_identity_50 (states=" << states_checked
+                  << ", max_v_diff=" << max_v_diff << ", max_p_diff=" << max_p_diff << ")\n";
+    }
+
+    // 2. Differential trunk LR slice check: [OFF_W_SLOT, OFF_W_TRUNK) = 0.25x vs [OFF_W_TRUNK, PARAM_COUNT) = 1.0x
+    {
+        FastRng rng(12345ULL);
+        GridResNet net;
+        net.init(rng);
+        std::vector<float> p_before = net.params;
+        std::vector<float> grads(GridResNet::PARAM_COUNT, 1.0f);
+        AdamWState opt;
+        opt.init(GridResNet::PARAM_COUNT);
+        const float lr = 1.0e-3f;
+        opt.update(net.params, grads, lr, 0.0f, 1.5f, GridResNet::OFF_W_TRUNK, 0.25f, nullptr, 0.0f);
+
+        const float head_delta = p_before[GridResNet::OFF_W_TRUNK] - net.params[GridResNet::OFF_W_TRUNK];
+        const float trunk_boundary_delta = p_before[GridResNet::OFF_W_TRUNK - 1] - net.params[GridResNet::OFF_W_TRUNK - 1];
+        require(head_delta > 0.9e-3f && head_delta < 1.1e-3f, "Unexpected head step magnitude");
+        require(std::fabs(trunk_boundary_delta / head_delta - 0.25f) < 1e-4f,
+                "Boundary OFF_W_TRUNK - 1 did not scale by 0.25x");
+
+        float max_ratio_err = 0.0f;
+        for (size_t i = 0; i < GridResNet::PARAM_COUNT; ++i) {
+            float d = p_before[i] - net.params[i];
+            float expected_ratio = (i < GridResNet::OFF_W_TRUNK) ? 0.25f : 1.0f;
+            float err = std::fabs((d / head_delta) - expected_ratio);
+            if (err > max_ratio_err) max_ratio_err = err;
+        }
+        require(max_ratio_err < 1e-4f, "Differential trunk LR slice mismatch, max_ratio_err=" + std::to_string(max_ratio_err));
+        std::cout << "[PASS] phase1b_diff_trunk_lr (trunk_end=" << GridResNet::OFF_W_TRUNK
+                  << ", max_ratio_err=" << max_ratio_err << ")\n";
+    }
+
+    // 3. Zero-gradient L2-SP anchor: preserves RMSNorm gammas at 1.0 and pulls perturbed params toward theta_base
+    {
+        FastRng rng(67890ULL);
+        GridResNet net;
+        net.init(rng);
+        const std::vector<float> theta_base = net.params;
+        std::vector<float> p_std = theta_base;
+        std::vector<float> p_l2sp = theta_base;
+
+        const size_t idx_pos = GridResNet::OFF_W_TRUNK + 7;
+        const size_t idx_neg = GridResNet::OFF_W_VAL + 3;
+        const float delta_pos = 0.25f;
+        const float delta_neg = -0.40f;
+        p_l2sp[idx_pos] = theta_base[idx_pos] + delta_pos;
+        p_l2sp[idx_neg] = theta_base[idx_neg] + delta_neg;
+
+        std::vector<float> zero_grads(GridResNet::PARAM_COUNT, 0.0f);
+        AdamWState opt_std, opt_l2sp;
+        opt_std.init(GridResNet::PARAM_COUNT);
+        opt_l2sp.init(GridResNet::PARAM_COUNT);
+        const float lr = 0.1f;
+        const float lam = 0.05f;
+        opt_std.update(p_std, zero_grads, lr, lam, 2.0f);
+        opt_l2sp.update(p_l2sp, zero_grads, lr, 0.0f, 2.0f, 0u, 1.0f, &theta_base, lam);
+
+        // Standard WD shrinks RMSNorm gammas away from 1.0 toward 0.0
+        const size_t first_gs = GridResNet::OFF_BLOCKS + GridResNet::BLK_OFF_GS;
+        require(p_std[first_gs] < 0.996f, "Expected standard WD to decay RMSNorm gamma toward 0");
+
+        // L2-SP preserves all RMSNorm gammas at 1.0 (since gamma == theta_base)
+        float max_gamma_drift = 0.0f;
+        for (int b = 0; b < MAZ2_BLOCKS; ++b) {
+            size_t bo = GridResNet::OFF_BLOCKS + static_cast<size_t>(b) * GridResNet::BLOCK_SZ;
+            for (int d = 0; d < MAZ2_D; ++d) {
+                max_gamma_drift = std::max(max_gamma_drift, std::fabs(p_l2sp[bo + GridResNet::BLK_OFF_GS + d] - 1.0f));
+                max_gamma_drift = std::max(max_gamma_drift, std::fabs(p_l2sp[bo + GridResNet::BLK_OFF_GG + d] - 1.0f));
+            }
+        }
+        require(max_gamma_drift < 1e-6f, "L2-SP drifted RMSNorm gammas away from 1.0");
+
+        // Perturbed parameters pull strictly toward theta_base by -lr * lam * delta
+        const float exp_pos = theta_base[idx_pos] + delta_pos * (1.0f - lr * lam);
+        const float exp_neg = theta_base[idx_neg] + delta_neg * (1.0f - lr * lam);
+        require(std::fabs(p_l2sp[idx_pos] - exp_pos) < 1e-6f, "L2-SP positive perturbation pull mismatch");
+        require(std::fabs(p_l2sp[idx_neg] - exp_neg) < 1e-6f, "L2-SP negative perturbation pull mismatch");
+        std::cout << "[PASS] phase1b_l2sp_anchor (max_gamma_drift=" << max_gamma_drift << ")\n";
+    }
+
+    // 4. Gen-1 pure terminal z vs Gen-2 blended value target
+    {
+        float ft_g1_loss = compute_value_target(1, true, true, 0.0f, 0.92f);
+        float ft_g1_win = compute_value_target(1, true, true, 1.0f, 0.11f);
+        float ft_g2_full = compute_value_target(2, true, true, 0.0f, 0.92f);
+        float ft_g2_fast = compute_value_target(2, true, false, 0.0f, 0.92f);
+        float scr_g1_full = compute_value_target(1, false, true, 0.0f, 0.80f);
+        require(ft_g1_loss == 0.0f && ft_g1_win == 1.0f, "Fine-tune Gen-1 target_v must be pure terminal z in {0, 1}");
+        require(std::fabs(ft_g2_full - 0.46f) < 1e-6f, "Fine-tune Gen-2 full target_v must blend 0.5*z + 0.5*root_q");
+        require(ft_g2_fast == 0.0f, "Fine-tune Gen-2 fast target_v must be z");
+        require(std::fabs(scr_g1_full - 0.40f) < 1e-6f, "Scratch Gen-1 full target_v changed unexpectedly");
+        std::cout << "[PASS] phase1b_gen1_pure_z_target\n";
+    }
+
+    // 5. --skip-gen0-safe fine-tune cosine LR schedule (2.5e-4 -> 5e-5) + scratch preservation
+    {
+        float ft1_single = compute_gen_lr(1, 1, true, true, 1.0f);
+        require(std::isfinite(ft1_single) && std::fabs(ft1_single - 2.5e-4f) < 1e-7f, "Single-gen skip-gen0 LR mismatch");
+        float ft4_g1 = compute_gen_lr(1, 4, true, true, 1.0f);
+        float ft4_g2 = compute_gen_lr(2, 4, true, true, 1.0f);
+        float ft4_g3 = compute_gen_lr(3, 4, true, true, 1.0f);
+        float ft4_g4 = compute_gen_lr(4, 4, true, true, 1.0f);
+        require(std::fabs(ft4_g1 - 2.5e-4f) < 1e-7f && std::fabs(ft4_g4 - 5.0e-5f) < 1e-7f, "4-gen fine-tune cosine endpoints mismatch");
+        require(ft4_g1 > ft4_g2 && ft4_g2 > ft4_g3 && ft4_g3 > ft4_g4, "Fine-tune cosine LR not strictly decreasing");
+        require(compute_gen_lr(1, 4, true, true, 0.0f) == 0.0f, "lr_scale=0 must yield 0.0");
+        require(std::fabs(compute_gen_lr(1, 4, true, true, 2.0f) - 5.0e-4f) < 1e-7f, "lr_scale=2 scaling mismatch");
+
+        // Scratch schedule preserved
+        require(std::fabs(compute_gen_lr(0, 8, false, false, 1.0f) - 8.0e-4f) < 1e-7f, "Scratch Gen 0 LR mismatch");
+        require(std::fabs(compute_gen_lr(1, 8, false, false, 1.0f) - 5.0e-4f) < 1e-7f, "Scratch Gen 1 LR mismatch");
+        require(std::fabs(compute_gen_lr(7, 8, false, false, 1.0f) - 1.0e-4f) < 1e-7f, "Scratch final Gen LR mismatch");
+        std::cout << "[PASS] phase1b_finetune_gen_lr\n";
+    }
+}
+
+void run_phase5_tests() {
+    auto req = [](bool cond, const std::string& msg) {
+        if (!cond) throw std::runtime_error("Phase 5 test failed: " + msg);
+    };
+
+    MiniAlphaZeroModel base;
+    std::string mpath = "sim/runs/wave10/maz2_gen4_coop.bin";
+    if (!base.load(mpath)) {
+        mpath = "../sim/runs/wave10/maz2_gen4_coop.bin";
+        req(base.load(mpath), "Failed to load Wave 10 MAZ2 checkpoint");
+    }
+
+    constexpr int WS = 36, WG = 160, WA = 54;
+    const size_t w_slot_sz = size_t(MAZ2_D) * WS;
+    const size_t w_glob_sz = size_t(MAZ2_D) * WG;
+    const size_t off_b_slot = w_slot_sz;
+    const size_t off_w_glob = off_b_slot + GridResNet::B_SLOT_SZ;
+    const size_t off_b_glob = off_w_glob + w_glob_sz;
+    const size_t off_blocks = off_b_glob + GridResNet::B_GLOB_SZ;
+    const size_t off_w_trunk = off_blocks + size_t(MAZ2_BLOCKS) * GridResNet::BLOCK_SZ;
+    const size_t off_b_trunk = off_w_trunk + GridResNet::W_TRUNK_SZ;
+    const size_t off_w_val = off_b_trunk + GridResNet::B_TRUNK_SZ;
+    const size_t off_b_val = off_w_val + GridResNet::W_VAL_SZ;
+    const size_t off_w_ps1 = off_b_val + GridResNet::B_VAL_SZ;
+    const size_t off_b_ps1 = off_w_ps1 + GridResNet::W_PS1_SZ;
+    const size_t off_w_ps2 = off_b_ps1 + GridResNet::B_PS1_SZ;
+    const size_t off_b_ps2 = off_w_ps2 + GridResNet::W_PS2_SZ;
+    const size_t off_w_pg = off_b_ps2 + GridResNet::B_PS2_SZ;
+    const size_t off_b_pg = off_w_pg + size_t(WA) * MAZ2_TRUNK_HID;
+    const size_t wide_total = off_b_pg + WA;
+    req(wide_total == maz2_param_count_for_dims(WS, WG, WA), "Wide MAZ2 param count mismatch");
+
+    std::vector<float> wp;
+    req(load_partial_maz2_params(base.net.params, 32, 144, 46, wp, WS, WG, WA), "load_partial_maz2_params failed");
+    req(wp.size() == wide_total, "Unexpected wide parameter vector size");
+
+    // Verify all newly introduced columns & action rows are exact 0.0f
+    for (int r = 0; r < MAZ2_D; ++r) {
+        for (int c = 32; c < WS; ++c) req(wp[size_t(r) * WS + c] == 0.0f, "W_SLOT spare col not zero");
+        for (int c = 144; c < WG; ++c) req(wp[off_w_glob + size_t(r) * WG + c] == 0.0f, "W_GLOB spare col not zero");
+    }
+    for (int a = 46; a < WA; ++a) {
+        req(wp[off_b_pg + a] == 0.0f, "B_PG spare bias not zero");
+        for (int i = 0; i < MAZ2_TRUNK_HID; ++i) req(wp[off_w_pg + size_t(a) * MAZ2_TRUNK_HID + i] == 0.0f, "W_PG spare row not zero");
+    }
+
+    auto rms_norm_local = [](const float* x, const float* gamma, float* y, int D) {
+        float ss = 0.0f;
+        for (int i = 0; i < D; ++i) ss += x[i] * x[i];
+        float ir = 1.0f / std::sqrt(ss * (1.0f / float(D)) + 1e-5f);
+        for (int i = 0; i < D; ++i) y[i] = x[i] * ir * gamma[i];
+    };
+    auto eval_wide = [&](const ObsFeatures& feat, float slot_spare[9][4], float glob_spare[16],
+                         float& out_v, float out_logits[64], float out_spare[8],
+                         float out_trunk_h[MAZ2_TRUNK_HID], float out_d_H0[9][MAZ2_D], float out_d_g0[MAZ2_D],
+                         bool save_act) {
+        (void)out_d_H0; (void)out_d_g0; (void)save_act;
+        constexpr int D = MAZ2_D;
+        constexpr float inv9 = 1.0f / 9.0f;
+        int zc[4]{};
+        for (int sl = 0; sl < 9; ++sl) ++zc[feat.room_zones[sl] & 3u];
+        float H[2][9][D]{}, g[2][D]{};
+        for (int sl = 0; sl < 9; ++sl) {
+            for (int o = 0; o < D; ++o) {
+                float s = wp[off_b_slot + o];
+                const float* row = wp.data() + size_t(o) * WS;
+                for (int i = 0; i < 32; ++i) s += row[i] * feat.slot_x[sl][i];
+                for (int i = 0; i < 4; ++i) s += row[32 + i] * slot_spare[sl][i];
+                H[0][sl][o] = s > 0.0f ? s : 0.0f;
+            }
+        }
+        for (int o = 0; o < D; ++o) {
+            float s = wp[off_b_glob + o];
+            const float* row = wp.data() + off_w_glob + size_t(o) * WG;
+            for (int i = 0; i < 144; ++i) s += row[i] * feat.glob_x[i];
+            for (int i = 0; i < 16; ++i) s += row[144 + i] * glob_spare[i];
+            g[0][o] = s > 0.0f ? s : 0.0f;
+        }
+        static constexpr uint8_t ON[9][4] = {{1,3,0,0},{0,2,4,0},{1,5,0,0},{0,4,6,0},{1,3,5,7},{2,4,8,0},{3,7,0,0},{4,6,8,0},{5,7,0,0}};
+        static constexpr uint8_t OC[9] = {2,3,2,3,4,3,2,3,2};
+        for (int b = 0; b < MAZ2_BLOCKS; ++b) {
+            const float(*Hin)[D] = H[b & 1];
+            const float* gin = g[b & 1];
+            float(*Hout)[D] = H[(b + 1) & 1];
+            float* gout = g[(b + 1) & 1];
+            const float* bp = wp.data() + off_blocks + size_t(b) * GridResNet::BLOCK_SZ;
+            const float* w1 = bp + GridResNet::BLK_OFF_W1;
+            const float* wg = bp + GridResNet::BLK_OFF_WG;
+            const float* b1 = bp + GridResNet::BLK_OFF_B1;
+            const float* w2 = bp + GridResNet::BLK_OFF_W2;
+            const float* b2 = bp + GridResNet::BLK_OFF_B2;
+            const float* gs = bp + GridResNet::BLK_OFF_GS;
+            const float* wgu = bp + GridResNet::BLK_OFF_WGU;
+            const float* bgu = bp + GridResNet::BLK_OFF_BGU;
+            const float* gg = bp + GridResNet::BLK_OFF_GG;
+            float zsum[4][D]{};
+            for (int sl = 0; sl < 9; ++sl) {
+                uint8_t z = feat.room_zones[sl] & 3u;
+                for (int i = 0; i < D; ++i) zsum[z][i] += Hin[sl][i];
+            }
+            float gb[D]{};
+            for (int o = 0; o < D; ++o) {
+                float s = b1[o];
+                for (int i = 0; i < D; ++i) s += wg[size_t(o) * D + i] * gin[i];
+                gb[o] = s;
+            }
+            for (int sl = 0; sl < 9; ++sl) {
+                float x[3 * D];
+                uint8_t z = feat.room_zones[sl] & 3u;
+                float iz = zc[z] > 0 ? (1.0f / float(zc[z])) : 0.0f;
+                float io = 1.0f / float(OC[sl]);
+                for (int i = 0; i < D; ++i) {
+                    x[i] = Hin[sl][i];
+                    float ns = 0.0f;
+                    for (uint8_t k = 0; k < OC[sl]; ++k) ns += Hin[ON[sl][k]][i];
+                    x[D + i] = ns * io;
+                    x[2 * D + i] = zsum[z][i] * iz;
+                }
+                float z1[D];
+                for (int o = 0; o < D; ++o) {
+                    float s = gb[o];
+                    for (int i = 0; i < 3 * D; ++i) s += w1[size_t(o) * (3 * D) + i] * x[i];
+                    z1[o] = s > 0.0f ? s : 0.0f;
+                }
+                float res[D];
+                for (int o = 0; o < D; ++o) {
+                    float s = b2[o];
+                    for (int i = 0; i < D; ++i) s += w2[size_t(o) * D + i] * z1[i];
+                    res[o] = Hin[sl][o] + s;
+                }
+                rms_norm_local(res, gs, Hout[sl], D);
+            }
+            float gp[3 * D];
+            for (int i = 0; i < D; ++i) {
+                gp[i] = gin[i];
+                float sm = 0.0f, mx = Hout[0][i];
+                for (int sl = 0; sl < 9; ++sl) { sm += Hout[sl][i]; if (Hout[sl][i] > mx) mx = Hout[sl][i]; }
+                gp[D + i] = sm * inv9;
+                gp[2 * D + i] = mx;
+            }
+            float rg[D];
+            for (int o = 0; o < D; ++o) {
+                float s = bgu[o];
+                for (int i = 0; i < 3 * D; ++i) s += wgu[size_t(o) * (3 * D) + i] * gp[i];
+                rg[o] = gin[o] + (s > 0.0f ? s : 0.0f);
+            }
+            rms_norm_local(rg, gg, gout, D);
+        }
+        const float(*HL)[D] = H[MAZ2_BLOCKS & 1];
+        const float* gL = g[MAZ2_BLOCKS & 1];
+        float tin[MAZ2_TRUNK_IN];
+        for (int i = 0; i < D; ++i) {
+            float sm = 0.0f, mx = HL[0][i];
+            for (int sl = 0; sl < 9; ++sl) { sm += HL[sl][i]; if (HL[sl][i] > mx) mx = HL[sl][i]; }
+            tin[i] = sm * inv9;
+            tin[D + i] = mx;
+            tin[2 * D + i] = gL[i];
+            tin[3 * D + i] = HL[feat.active_slot][i];
+        }
+        for (int o = 0; o < MAZ2_TRUNK_HID; ++o) {
+            float s = wp[off_b_trunk + o];
+            for (int i = 0; i < MAZ2_TRUNK_IN; ++i) s += wp[off_w_trunk + size_t(o) * MAZ2_TRUNK_IN + i] * tin[i];
+            out_trunk_h[o] = s > 0.0f ? s : 0.0f;
+        }
+        float vz = wp[off_b_val];
+        for (int i = 0; i < MAZ2_TRUNK_HID; ++i) vz += wp[off_w_val + i] * out_trunk_h[i];
+        out_v = vz >= 0.0f ? (1.0f / (1.0f + std::exp(-vz))) : (std::exp(vz) / (1.0f + std::exp(vz)));
+
+        float hp[MAZ2_SLOT_HEAD_HID];
+        for (int k = 0; k < MAZ2_SLOT_HEAD_HID; ++k) {
+            float s = wp[off_b_ps1 + k];
+            const float* w1h = wp.data() + off_w_ps1 + size_t(k) * MAZ2_SLOT_HEAD_IN + D;
+            for (int i = 0; i < MAZ2_TRUNK_HID; ++i) s += w1h[i] * out_trunk_h[i];
+            hp[k] = s;
+        }
+        for (int sl = 0; sl < 9; ++sl) {
+            float s0 = wp[off_b_ps2], s1 = wp[off_b_ps2 + 1];
+            for (int k = 0; k < MAZ2_SLOT_HEAD_HID; ++k) {
+                float pre = hp[k];
+                const float* w1e = wp.data() + off_w_ps1 + size_t(k) * MAZ2_SLOT_HEAD_IN;
+                for (int i = 0; i < D; ++i) pre += w1e[i] * HL[sl][i];
+                float a = pre > 0.0f ? pre : 0.0f;
+                s0 += wp[off_w_ps2 + k] * a;
+                s1 += wp[off_w_ps2 + MAZ2_SLOT_HEAD_HID + k] * a;
+            }
+            out_logits[sl] = s0;
+            out_logits[9 + sl] = s1;
+        }
+        for (int a = 0; a < 46; ++a) {
+            float s = wp[off_b_pg + a];
+            const float* row = wp.data() + off_w_pg + size_t(a) * MAZ2_TRUNK_HID;
+            for (int i = 0; i < MAZ2_TRUNK_HID; ++i) s += row[i] * out_trunk_h[i];
+            out_logits[18 + a] = s;
+        }
+        for (int k = 0; k < 8; ++k) {
+            int a = 46 + k;
+            float s = wp[off_b_pg + a];
+            const float* row = wp.data() + off_w_pg + size_t(a) * MAZ2_TRUNK_HID;
+            for (int i = 0; i < MAZ2_TRUNK_HID; ++i) s += row[i] * out_trunk_h[i];
+            out_spare[k] = s;
+        }
+    };
+
+    // 1. Step-0 identity across 50 real states WITH non-zero spare inputs
+    RuleSet rs = get_ruleset("crunch3_only_final", Difficulty::STANDARD);
+    float max_diff = 0.0f;
+    int checked = 0;
+    float slot_sp[9][4], glob_sp[16];
+    for (int sl = 0; sl < 9; ++sl) for (int i = 0; i < 4; ++i) slot_sp[sl][i] = 0.73f * float(i + 1) - 0.15f * float(sl);
+    for (int i = 0; i < 16; ++i) glob_sp[i] = -0.41f + 0.07f * float(i);
+    ObsFeatures saved_feat{};
+    float saved_th[MAZ2_TRUNK_HID]{};
+    for (uint32_t sd = 9101u; sd < 9125u && checked < 50; ++sd) {
+        BoardContext ctx; GameState s;
+        create_initial_game_state(rs, sd, ctx, s);
+        TurnCanonState tc{};
+        for (int st = 0; st < 20 && checked < 50 && s.phase != Phase::WON && s.phase != Phase::LOST; ++st) {
+            if (s.phase == Phase::TURN) {
+                ObservableState obs = to_observable(ctx, s);
+                SmallVec<uint8_t, 32> acts; uint64_t lmask = 0;
+                get_canonical_actions(obs, tc, acts, &lmask);
+                ObsFeatures feat; extract_observable_features(obs, tc, lmask, feat);
+                float v_b = base.net.eval_value(feat);
+                float l_b[64]{}; base.net.eval_policy_logits(feat, l_b);
+                float v_w = 0.0f, l_w[64]{}, sp_w[8]{}, th[MAZ2_TRUNK_HID]{};
+                float v_z = 0.0f, l_z[64]{}, sp_z[8]{}, th_z[MAZ2_TRUNK_HID]{};
+                float slot_zero[9][4]{}, glob_zero[16]{};
+                eval_wide(feat, slot_sp, glob_sp, v_w, l_w, sp_w, th, nullptr, nullptr, false);
+                eval_wide(feat, slot_zero, glob_zero, v_z, l_z, sp_z, th_z, nullptr, nullptr, false);
+                // Exact IEEE identity between non-zero spare inputs and zero spare inputs
+                req(v_w == v_z, "Non-zero spare inputs changed value at Step 0");
+                for (int a = 0; a < 64; ++a) req(l_w[a] == l_z[a], "Non-zero spare inputs changed logit at Step 0");
+                // Agreement with NN_CXXFLAGS (-fassociative-math) compiled base model
+                max_diff = std::max(max_diff, std::fabs(v_b - v_w));
+                for (int a = 0; a < 64; ++a) max_diff = std::max(max_diff, std::fabs(l_b[a] - l_w[a]));
+                for (int k = 0; k < 8; ++k) req(sp_w[k] == 0.0f, "Spare logit not exact 0.0 at Step 0");
+                if (checked == 0) { saved_feat = feat; std::memcpy(saved_th, th, sizeof(saved_th)); }
+                ++checked;
+                PlanStep ps = choose_casual_step(obs);
+                uint8_t act = ACT_END_TURN;
+                if (map_casual_step_to_canonical(ctx, obs, tc, ps, act) && apply_canonical_action(ctx, s, tc, act)) {}
+                else { apply_end_turn_actions(ctx, s); tc.reset_for_new_turn(); }
+            } else if (s.phase == Phase::SUBSTEP) {
+                if (!apply_canonical_action(ctx, s, tc, ACT_IC_CONFIRM)) cancel_substep(s);
+            } else if (s.phase == Phase::EVENT_READY) {
+                resolve_event_flip(ctx, s, nullptr);
+            } else if (s.phase == Phase::EVENT_RESOLVED) {
+                advance_after_event(ctx, s, nullptr); tc.reset_for_new_turn();
+            }
+        }
+    }
+    req(checked == 50, "Expected 50 states checked");
+    req(max_diff < 1e-5f, "Wide MAZ2 vs fast-math base exceeded 1e-5: " + std::to_string(max_diff));
+    std::cout << "[PASS] phase5_coop_load_partial_step0_50 (max_diff=" << max_diff << ")\n";
+
+    // 2. Step-1 gradient check: spare W_SLOT cols, W_GLOB cols, W_PG rows, B_PG biases receive non-zero gradients
+    {
+        float eps = 1e-3f;
+        float g_slot = 0.0f, g_glob = 0.0f, g_wpg = 0.0f;
+        for (int o = 0; o < MAZ2_D; ++o) {
+            float saved_w = wp[size_t(o) * WS + 32];
+            wp[size_t(o) * WS + 32] = saved_w + eps;
+            float vp = 0.0f, lp[64]{}, spp[8]{}, th[MAZ2_TRUNK_HID]{};
+            eval_wide(saved_feat, slot_sp, glob_sp, vp, lp, spp, th, nullptr, nullptr, false);
+            wp[size_t(o) * WS + 32] = saved_w - eps;
+            float vm = 0.0f, lm[64]{}, spm[8]{};
+            eval_wide(saved_feat, slot_sp, glob_sp, vm, lm, spm, th, nullptr, nullptr, false);
+            wp[size_t(o) * WS + 32] = saved_w;
+            g_slot = std::max(g_slot, std::fabs(vp - vm) / (2.0f * eps));
+
+            float saved_g = wp[off_w_glob + size_t(o) * WG + 144];
+            wp[off_w_glob + size_t(o) * WG + 144] = saved_g + eps;
+            eval_wide(saved_feat, slot_sp, glob_sp, vp, lp, spp, th, nullptr, nullptr, false);
+            wp[off_w_glob + size_t(o) * WG + 144] = saved_g - eps;
+            eval_wide(saved_feat, slot_sp, glob_sp, vm, lm, spm, th, nullptr, nullptr, false);
+            wp[off_w_glob + size_t(o) * WG + 144] = saved_g;
+            g_glob = std::max(g_glob, std::fabs(vp - vm) / (2.0f * eps));
+        }
+        auto loss_pg = [&](int col, float dw, float db) {
+            size_t wi = off_w_pg + 46 * MAZ2_TRUNK_HID + size_t(col);
+            float svw = wp[wi], svb = wp[off_b_pg + 46];
+            wp[wi] += dw; wp[off_b_pg + 46] += db;
+            float vw = 0.0f, lw[64]{}, spw[8]{}, th[MAZ2_TRUNK_HID]{};
+            eval_wide(saved_feat, slot_sp, glob_sp, vw, lw, spw, th, nullptr, nullptr, false);
+            wp[wi] = svw; wp[off_b_pg + 46] = svb;
+            return (spw[0] - 1.0f) * (spw[0] - 1.0f);
+        };
+        for (int i = 0; i < MAZ2_TRUNK_HID; ++i) {
+            if (saved_th[i] > 0.0f) {
+                g_wpg = std::max(g_wpg, std::fabs(loss_pg(i, eps, 0.0f) - loss_pg(i, -eps, 0.0f)) / (2.0f * eps));
+                if (g_wpg > 1e-4f) break;
+            }
+        }
+        float g_bpg = std::fabs(loss_pg(0, 0.0f, eps) - loss_pg(0, 0.0f, -eps)) / (2.0f * eps);
+        req(g_slot > 1e-6f && g_glob > 1e-6f && g_wpg > 1e-6f && g_bpg > 1e-6f,
+            "Spare param gradient check failed: slot=" + std::to_string(g_slot) +
+            " glob=" + std::to_string(g_glob) + " wpg=" + std::to_string(g_wpg) + " bpg=" + std::to_string(g_bpg));
+        std::cout << "[PASS] phase5_coop_spare_grad_nonzero\n";
+    }
+
+    // 3. v4 round-trip & strict shrink/corrupt rejection
+    {
+        std::string tmp_v4 = "/tmp/shabbat_p5_coop_v4_test.bin";
+        std::string tmp_base_v4 = "/tmp/shabbat_p5_coop_base_v4.bin";
+        req(save_maz2_v4_file(tmp_v4, wp, WS, WG, WA), "save_maz2_v4_file wide failed");
+        req(save_maz2_v4_file(tmp_base_v4, base.net.params, 32, 144, 46), "save_maz2_v4_file base failed");
+
+        // Reload same-dims v4 cleanly
+        MiniAlphaZeroModel reloaded;
+        req(reloaded.load_partial(tmp_base_v4), "Failed to load base-dims v4 via load_partial");
+        req(reloaded.net.params == base.net.params, "Base-dims v4 reload mismatch");
+
+        // Narrow model MUST reject wider v4
+        MiniAlphaZeroModel narrow;
+        req(!narrow.load_partial(tmp_v4), "Narrow model must reject wider v4 checkpoint");
+
+        // Corrupt header/length must reject
+        std::string tmp_bad = "/tmp/shabbat_p5_coop_bad.bin";
+        { std::ofstream ofs(tmp_bad, std::ios::binary); uint32_t bad[6] = {0x4D415A32u, 4u, 123u, 32u, 144u, 46u}; ofs.write(reinterpret_cast<const char*>(bad), sizeof(bad)); }
+        req(!narrow.load_partial(tmp_bad), "Corrupt v4 param count must fail");
+        std::vector<float> shrunk;
+        req(!load_partial_maz2_params(wp, WS, WG, WA, shrunk, 32, 144, 46), "Shrinking dims must fail");
+        std::remove(tmp_v4.c_str());
+        std::remove(tmp_base_v4.c_str());
+        std::remove(tmp_bad.c_str());
+        std::cout << "[PASS] phase5_coop_v4_roundtrip_and_reject\n";
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc >= 2 && std::string(argv[1]) == "--phase1a-tests") {
+            run_phase1a_tests();
+            return 0;
+        }
+        if (argc >= 2 && std::string(argv[1]) == "--phase1b-tests") {
+            run_phase1b_tests();
+            return 0;
+        }
+        if (argc >= 2 && std::string(argv[1]) == "--phase5-tests") {
+            run_phase5_tests();
+            return 0;
+        }
+        if (argc >= 3 && std::string(argv[1]) == "--fuzz-configs") {
+            run_coop_fuzz_configs(std::stoi(argv[2]));
+            return 0;
+        }
         if (argc >= 3 && std::string(argv[1]) == "--cross-parity") {
             run_cross_parity_batch(argv[2]);
+            return 0;
+        }
+        if (argc >= 3 && std::string(argv[1]) == "--verify-crunch-parity") {
+            run_crunch_golden_parity(argv[2]);
             return 0;
         }
         std::string golden = (argc >= 2) ? argv[1] : "../sim/tests/ts_parity_golden.json";
@@ -1428,3 +2429,4 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+

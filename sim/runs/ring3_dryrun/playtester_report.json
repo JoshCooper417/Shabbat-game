@@ -1,0 +1,95 @@
+{
+  "candidate_id": "wave10_finalist_dryrun",
+  "coop_games": [
+    {
+      "seed": 7001,
+      "outcome": "WON",
+      "rounds": 6,
+      "done_chores": 15,
+      "moves_taken": 65,
+      "notes": "Tense Round 6 win (Clock 2/6) with 7/9 rooms Blocked under Friday Crunch after Time Flies hit R3 T1; Abba solo-unblocked [8]D:BLK on R6 T1 while Nael completed TEAM(D) in CLU and Mommy delivered final M[D] in CLU."
+    },
+    {
+      "seed": 7002,
+      "outcome": "WON",
+      "rounds": 6,
+      "done_chores": 15,
+      "moves_taken": 62,
+      "notes": "Dramatic comeback from 8/9 Blocked rooms in R5 T4 to win R6 T2 (Clock 2/6). Exposed major mismatch on R1 T1 where playing AVIEL on AP:2 left AP:1 displayed but only END_TURN legal; verified Abba's Clutter Guard on R2 T4 and R6 T1."
+    },
+    {
+      "seed": 7003,
+      "outcome": "WON",
+      "rounds": 5,
+      "done_chores": 15,
+      "moves_taken": 58,
+      "notes": "Breezy Round 5 win (Clock 4/6) without ever triggering Friday Crunch thanks to two early Aviels. Exposed GIVE-hides-Tools quirk on R2 T2 & R5 T3; verified IC_PICK on AP:2 keeps AP:1 intact and Mommy free pickup in CLU."
+    },
+    {
+      "seed": 7004,
+      "outcome": "WON",
+      "rounds": 6,
+      "done_chores": 15,
+      "moves_taken": 54,
+      "notes": "Final-round nail-biter win on R6 T1 (Clock 1/6) after early Friday Crunch in R3 and simultaneous lockout of all 3 Upstairs and both Kitchen rooms in R4. Verified SNACK on AP:2, ev=2 Friday Crunch, Double Trouble + Slow-Down 3-room swing, and Event deck reshuffle."
+    }
+  ],
+  "gremlin_games": [
+    {
+      "seed": 7001,
+      "side": "team",
+      "outcome": "GREMLIN_WIN",
+      "rounds": 5,
+      "moves_taken": 37,
+      "notes": "Lost 9/10 on R5 via TOTAL_BALAGAN (Blk=5/5). AI Gremlin's R2 corner-blocking strategy (placing all 3 Blocks at distance 2 from center 4) put us permanently on defense; our R5 gamble to tidy 3:Uc instead of unblocking 1:DB was punished immediately for Blk=5/5."
+    },
+    {
+      "seed": 7002,
+      "side": "team",
+      "outcome": "GREMLIN_WIN",
+      "rounds": 7,
+      "moves_taken": 50,
+      "notes": "Lost 9/10 on R7 via SHABBAT_CLOCK (Blk=4/5). Directly hurt by Gremlin-mode AVIEL auto-ending Mommy's R5 S2 turn before legal free take + free deliver at AP=0; AI Gremlin sealed the win with a surgical R6 block on 0:TB right next to Mommy@1."
+    },
+    {
+      "seed": 7003,
+      "side": "gremlin",
+      "outcome": "TEAM_WIN",
+      "rounds": 6,
+      "moves_taken": 15,
+      "notes": "As Gremlin (Nael), pushed Blk=4/5 twice, locked the sole Kitchen in R2 and both Tables in R5, and used Time Flies, yet AI Team surged 6->9/10 in R5 and closed 10/10 in R6. Hidden Chores/Carry in Gremlin CLI hampered final-round targeting."
+    },
+    {
+      "seed": 7004,
+      "side": "gremlin",
+      "outcome": "TEAM_WIN",
+      "rounds": 6,
+      "moves_taken": 15,
+      "notes": "As Gremlin (Mommy), reached Blk=3/5 with 2 clutters entering final Round 6 (Clk=1/6, Shd=0, no IC/AV) while AI Team stood at just 6/10 — yet AI Team pulled off a stunning 4-mission buzzer-beater (6->10/10) to win! Noted play on Abba's Clutter-Guarded room 0:Kc was listed as legal on R2 P3."
+    }
+  ],
+  "rulebook_vs_engine_mismatches": [
+    "MISMATCH (Co-op): Playing Cousin Aviel (AVIEL) on AP:2 forfeits the remaining Action Point. In Co-op Seed 7002 R1 T1, Abba played AVIEL with AP:2 -> HUD showed AP:1 and Sh:1, yet MOVE(1), MOVE(3), and IC_PICK all disappeared and ONLY '0: END_TURN' was legal. By contrast, SNACK on AP:2 (Co-op 7004 R1 T4) and IC_PICK on AP:2 (Co-op 7003 R5 T1) both preserved AP:1 normally.",
+    "MISMATCH (Gremlin 1v3): Playing 'aviel' on AP:1/2 immediately auto-ended Mommy's turn without pausing at AP=0/2 for free handoffs/free errands. In Gremlin Game 2 (Seed 7002 R5 S2), Mommy at 7:T Snacked Abba (carrying E(K->T)) to 7:T and played 'aviel' on AP:1/2; instead of pausing at AP=0 for legal free 'take 0 2' + free 'deliver' (unlike Co-op 7001 R5 T3 where AVIEL on AP:1 DID pause at AP:0 for free GIVE), the engine jumped straight to the Gremlin turn, costing Team a decisive turn in a 9/10 R7 clock loss.",
+    "MISMATCH (Both Modes): Performing a free handoff ('GIVE') while AP > 0 temporarily hides all Toolbox Tools (IC_PICK, SNACK) and TAKE from legal moves until after a MOVE. Observed in Co-op 7003 R2 T2 (Nael gave UPSTAIRS at AP:2; IC_PICK/SNACK/TAKE vanished, then reappeared after MOVE(8)), re-confirmed in Co-op 7003 R5 T3 (SNACK vanished after GIVE at AP:1), and confirmed in Gremlin Game 2 R6 S0 (Abba's 'snack 1' vanished after 'give 2 2' at AP:2/2). Nothing in the plain-English rules restricts using Tools after a free handoff.",
+    "MINOR UNDOCUMENTED RESTRICTION / CLARIFICATION: Helpers cannot backtrack to the room they just moved from on the same turn (e.g., MOVE(0) hidden after MOVE(1) from s0 in Co-op 7001 R1 T1), and Helpers can carry multiple Errands simultaneously (e.g., M[T,T,D] in Co-op 7001 R4 T3), which isn't explicitly stated in the brief.",
+    "POTENTIAL MISMATCH / AMBIGUITY (Gremlin 1v3): On Gremlin Game 4 (Seed 7004) R2 P3, 'play 2 0 (Kc)' was listed as a legal Gremlin Slow-Down target even though Abba was standing in 0:Kc (Clutter Guard room). Either Gremlin can waste a card on an Abba-guarded CLU room or Clutter Guard does not block Gremlin plays (not tested directly to avoid throwing a close game, but worth flagging).",
+    "VERIFIED WORKING RULES: Abba's solo Unblock (Co-op 7001/7002/7004, Gremlin 7001/7002); Abba's Clutter Guard blocking Slow-Down flip to BLK (Co-op 7002 R2 T4 zero-change event & R6 T1); Nael's Learning Tower enabling Team Chores in CLU rooms (Co-op 7001/7002/7003/7004); Mommy's once-per-turn free Errand pickup/delivery including in CLU rooms and at AP=0 (Co-op 7001/7003/7004, Gremlin 7001/7002); Mekimi's board-wide Move jump; Friday Crunch doubling Event flips to ev=2 at Clock <= 3 (Co-op 7001/7002/7004); Time Flies (+1 Clock Flip + Kitchen hit, leaving deck); Gremlin Tool refill (+1 Tool on Team Chores up to cap 3, and NO refill on Errands — verified in Gremlin 7001 R2 and 7002 R2/R3); Gremlin Total Balagan immediate loss at 5 Blocked rooms (verified in Gremlin 7001 R5)."
+  ],
+  "claim_vs_reality": [
+    "Co-op Standard claim ('~80-95% experienced win rate, tense nail-biter final rounds under Friday Crunch'): STRONGLY CONFIRMED. Playing attentively yielded 4/4 wins (100% on this 4-seed sample), and 3 of 4 games (7001, 7002, 7004) escalated into genuinely thrilling Round 6 climaxes with 7 to 8 of 9 rooms Blocked under Friday Crunch — requiring creative Snack/Clutter-Guard/Mommy-CLU rescue lines. Seed 7003 showed a mild variance edge case: drawing two early Aviels let us cruise to a Round 5 win (Clock 4/6) without ever experiencing Friday Crunch.",
+    "Gremlin 1v3 claim ('Playful cat-and-mouse tug-of-war where both Team Shabbat and the Gremlin have meaningful tactical turns'): CONFIRMED IN CORE GAMEPLAY, WITH A CLI CAVEAT FOR THE GREMLIN SIDE. Every single one of the 4 Gremlin matches was razor-close and full of counterplay — 2 GREMLIN_WIN (both at Done=9/10, one by Total Balagan on R5 and one by Shabbat Clock on R7) and 2 TEAM_WIN (both on Round 6 with Blk=3/5 after repeated Blk=4/5 scares). Both sides clearly have real win paths and rich tactical puzzles, though playing Gremlin through the text CLI felt unfairly handicapped because the CLI hides the public Chore Row and Carried Errands."
+  ],
+  "biggest_ai_disagreements": [
+    "Gremlin Game 4 (Seed 7004, Gremlin side) R6 buzzer-beater: Entering the final round (Clk=1/6, Shd=0, no IC/AV, only SN=1) at Done=6/10 with Blk=3/5 and 2 clutters, my human intuition said Team Shabbat (without Mommy!) was completely dead to the Clock. The AI Team nonetheless pulled off a jaw-dropping 4-mission final round (6->10/10) using Abba/Nael/Mekimi positioning and Snack chaining to steal TEAM_WIN.",
+    "Gremlin Game 2 (Seed 7002, Team side) R6 checkmate snipe: With Mommy stationed at 1:K ready for a trivial R7 1->0:T delivery to win 10/10, the AI Gremlin spent its final R6 card (DOUBLE:Table+Upstairs @slot0) to surgically block 0:TB right beside Mommy@1 while also blocking 3:KB (Blk=4/5), cutting Mommy off from every remaining Table room by exactly 1 AP to lock in a R7 Clock win.",
+    "Gremlin Game 1 (Seed 7001, Team side) R2 corner-blocking geometry & R5 fork: On R2 when all 3 Team Helpers clustered at center 4:K, the AI Gremlin deliberately blocked all three distance-2 corners (2:KB, 6:UB, 8:TB) so no Helper could reach and unblock any BLK room on R3. Later on R5 (Done=9/10, Blk=3/5), I chose to tidy 3:Uc to secure R6 Upstairs delivery rather than unblock 1:DB; the AI Gremlin instantly punished the single remaining 0:Tc clutter for a Blk=5/5 Total Balagan win.",
+    "Gremlin Game 3 (Seed 7003, Gremlin side) R3 & R5 AI Team tempo surges: Even after I blocked the sole Kitchen room (5:KB) in R2 and pushed Blk=4/5 in R4, the AI Team refused to panic-unblock everything — instead converging all 3 Helpers to unblock 5:KB and double-tap Team Chores in R3, then surging from 6/10 to 9/10 in R5 while leaving Blk=3/5 intact to win on R6."
+  ],
+  "friction_flags": [
+    "HIGH (Gremlin CLI — Missing Public Information): When playing as Gremlin, the CLI hides the visible 4-card Chore Row ('Chores:') and Carried Errands ('Carry:'), which are face-up public information on a real tabletop. This forces the Gremlin to guess blindly which zones/rooms Team needs on critical final turns (especially painful in Seeds 7003 R5 at 9/10 and 7004 R5).",
+    "HIGH (Both CLIs — Missing Turn/Event Log): In Co-op, 'Last: ... | ev=1/2' never names the flipped Event cards (Slow-Down zones, Double Trouble, Time Flies, Tool draws, or Clutter Guard blocks); players must manually diff the entire 3x3 board, Clock, and Tools every turn. In Gremlin 1v3, 'Log:' shows only the very last single action of the opposing side (e.g., 1 of 3 Gremlin plays or 1 of ~6 Team actions), hiding how the opponent got there.",
+    "MEDIUM (Gremlin CLI — Unreadable Encodings): The Gremlin CLI renders the 3x3 board as a flat single line ('0:T. 1:Dc ... 8:T.') instead of a 3x3 grid, uses raw numeric IDs in move labels ('snack 1', 'pickup 2', 'give 1 2') instead of helper/zone names, prints carried chores only as opaque IDs ('MOMMY=[CHORE_34]') without showing the destination zone, and still lists the excluded Gremlin helper in 'Pos:' (confusing until you realize the Gremlin pawn moves onto the last hit room).",
+    "MEDIUM (Rules Trap — AVIEL & GIVE Ordering): Discovering mid-game that playing AVIEL on AP:2 locks out AP:1 (Co-op), playing 'aviel' on AP:1 skips AP:0 free actions (Gremlin), or doing a free GIVE hides Tools until MOVE (both modes) feels like an invisible gotcha rather than a rulebook mechanic and can directly swing close games (as in Gremlin Seed 7002)."
+  ]
+}

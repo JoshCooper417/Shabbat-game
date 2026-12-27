@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -37,6 +39,77 @@ enum class ZoneOverflowRule : uint8_t { NONE = 0, CLOCK_FLIP = 1, EXTRA_EVENT = 
 enum class CleanHouseWin : uint8_t { NONE = 0, NO_BLOCKED = 1, MAX_1_BLOCKED = 2 };
 enum class ReshufflePenalty : uint8_t { NONE = 0, CLOCK_FLIP = 1, BONUS_SLOWDOWN = 2 };
 enum class PriorityLeftmostRule : uint8_t { NONE = 0, EOR_EXTRA_EVENT = 1, EOR_CLOCK_FLIP = 2 };
+
+constexpr const char* refill_timing_name(RefillTiming v) noexcept {
+    return (v == RefillTiming::END_OF_TURN) ? "END_OF_TURN" : "IMMEDIATE";
+}
+inline RefillTiming parse_refill_timing(std::string_view s) {
+    if (s == "IMMEDIATE") return RefillTiming::IMMEDIATE;
+    if (s == "END_OF_TURN") return RefillTiming::END_OF_TURN;
+    throw std::runtime_error("Unknown refill_timing: " + std::string(s));
+}
+
+constexpr const char* zone_overflow_rule_name(ZoneOverflowRule v) noexcept {
+    switch (v) {
+        case ZoneOverflowRule::NONE: return "NONE";
+        case ZoneOverflowRule::CLOCK_FLIP: return "CLOCK_FLIP";
+        case ZoneOverflowRule::EXTRA_EVENT: return "EXTRA_EVENT";
+        case ZoneOverflowRule::NEXT_CLEAR_SCAN: return "NEXT_CLEAR_SCAN";
+    }
+    return "NONE";
+}
+inline ZoneOverflowRule parse_zone_overflow_rule(std::string_view s) {
+    if (s == "NONE") return ZoneOverflowRule::NONE;
+    if (s == "CLOCK_FLIP") return ZoneOverflowRule::CLOCK_FLIP;
+    if (s == "EXTRA_EVENT") return ZoneOverflowRule::EXTRA_EVENT;
+    if (s == "NEXT_CLEAR_SCAN") return ZoneOverflowRule::NEXT_CLEAR_SCAN;
+    throw std::runtime_error("Unknown zone_overflow_rule: " + std::string(s));
+}
+
+constexpr const char* clean_house_win_name(CleanHouseWin v) noexcept {
+    switch (v) {
+        case CleanHouseWin::NONE: return "NONE";
+        case CleanHouseWin::NO_BLOCKED: return "NO_BLOCKED";
+        case CleanHouseWin::MAX_1_BLOCKED: return "MAX_1_BLOCKED";
+    }
+    return "NONE";
+}
+inline CleanHouseWin parse_clean_house_win(std::string_view s) {
+    if (s == "NONE") return CleanHouseWin::NONE;
+    if (s == "NO_BLOCKED") return CleanHouseWin::NO_BLOCKED;
+    if (s == "MAX_1_BLOCKED") return CleanHouseWin::MAX_1_BLOCKED;
+    throw std::runtime_error("Unknown clean_house_to_win: " + std::string(s));
+}
+
+constexpr const char* reshuffle_penalty_name(ReshufflePenalty v) noexcept {
+    switch (v) {
+        case ReshufflePenalty::NONE: return "NONE";
+        case ReshufflePenalty::CLOCK_FLIP: return "CLOCK_FLIP";
+        case ReshufflePenalty::BONUS_SLOWDOWN: return "BONUS_SLOWDOWN";
+    }
+    return "NONE";
+}
+inline ReshufflePenalty parse_reshuffle_penalty(std::string_view s) {
+    if (s == "NONE") return ReshufflePenalty::NONE;
+    if (s == "CLOCK_FLIP") return ReshufflePenalty::CLOCK_FLIP;
+    if (s == "BONUS_SLOWDOWN") return ReshufflePenalty::BONUS_SLOWDOWN;
+    throw std::runtime_error("Unknown reshuffle_penalty: " + std::string(s));
+}
+
+constexpr const char* priority_leftmost_rule_name(PriorityLeftmostRule v) noexcept {
+    switch (v) {
+        case PriorityLeftmostRule::NONE: return "NONE";
+        case PriorityLeftmostRule::EOR_EXTRA_EVENT: return "EOR_EXTRA_EVENT";
+        case PriorityLeftmostRule::EOR_CLOCK_FLIP: return "EOR_CLOCK_FLIP";
+    }
+    return "NONE";
+}
+inline PriorityLeftmostRule parse_priority_leftmost_rule(std::string_view s) {
+    if (s == "NONE") return PriorityLeftmostRule::NONE;
+    if (s == "EOR_EXTRA_EVENT") return PriorityLeftmostRule::EOR_EXTRA_EVENT;
+    if (s == "EOR_CLOCK_FLIP") return PriorityLeftmostRule::EOR_CLOCK_FLIP;
+    throw std::runtime_error("Unknown priority_leftmost_mission: " + std::string(s));
+}
 
 // Flat trivially-copyable POD RuleSet mirroring sim/rulesets.py RuleSet 1:1.
 struct RuleSet {
@@ -161,91 +234,224 @@ struct RuleSet {
         return true;
     }
 
+    void validate() const {
+        if (name[0] == '\0') {
+            throw std::runtime_error("RuleSet invalid: name must be non-empty");
+        }
+        if (total_chores < 4 || total_chores > 18) {
+            throw std::runtime_error("RuleSet invalid: total_chores must be in [4, 18]");
+        }
+        if (chore_row_target < 1 || chore_row_target > total_chores) {
+            throw std::runtime_error("RuleSet invalid: chore_row_target must be in [1, total_chores]");
+        }
+        if (clock_length < 2 || clock_length > 10) {
+            throw std::runtime_error("RuleSet invalid: clock_length must be in [2, 10]");
+        }
+        if (starting_clutter_count > 9 || starting_blocked_count > 9) {
+            throw std::runtime_error("RuleSet invalid: starting slot counts must be <= 9");
+        }
+        bool seen_clut[9]{};
+        for (uint8_t i = 0; i < starting_clutter_count; ++i) {
+            uint8_t sl = starting_clutter_slots[i];
+            if (sl > 8) throw std::runtime_error("RuleSet invalid: clutter slot out of range [0, 8]");
+            if (seen_clut[sl]) throw std::runtime_error("RuleSet invalid: duplicate clutter slot");
+            seen_clut[sl] = true;
+        }
+        bool seen_blk[9]{};
+        for (uint8_t i = 0; i < starting_blocked_count; ++i) {
+            uint8_t sl = starting_blocked_slots[i];
+            if (sl > 8) throw std::runtime_error("RuleSet invalid: blocked slot out of range [0, 8]");
+            if (seen_blk[sl]) throw std::runtime_error("RuleSet invalid: duplicate blocked slot");
+            if (seen_clut[sl]) throw std::runtime_error("RuleSet invalid: clutter and blocked slots overlap");
+            seen_blk[sl] = true;
+        }
+        if (setup_slowdown_flips > 17) {
+            throw std::runtime_error("RuleSet invalid: setup_slowdown_flips must be in [0, 17]");
+        }
+        if (max_aviel_in_play > 3) {
+            throw std::runtime_error("RuleSet invalid: max_aviel_in_play must be in [0, 3]");
+        }
+        if (static_cast<int>(starting_toolbox_count) + static_cast<int>(event_deck_tool_count) >
+            7 + static_cast<int>(max_aviel_in_play)) {
+            throw std::runtime_error("RuleSet invalid: starting_toolbox_count + event_deck_tool_count > 7 + max_aviel_in_play");
+        }
+        if (toolbox_cap != -1 &&
+            (toolbox_cap < 1 || toolbox_cap > 10 || starting_toolbox_count > static_cast<uint8_t>(toolbox_cap))) {
+            throw std::runtime_error("RuleSet invalid: toolbox_cap must be null/-1 or in [max(1, starting_toolbox_count), 10]");
+        }
+        if (helpers_start_together_slot != -1 &&
+            (helpers_start_together_slot < 0 || helpers_start_together_slot > 8)) {
+            throw std::runtime_error("RuleSet invalid: helpers_start_together_slot must be null/-1 or in [0, 8]");
+        }
+        if (max_blocked_meltdown != -1 && (max_blocked_meltdown < 1 || max_blocked_meltdown > 9)) {
+            throw std::runtime_error("RuleSet invalid: max_blocked_meltdown must be null/-1 or in [1, 9]");
+        }
+        if (errand_carry_limit != -1 && (errand_carry_limit < 1 || errand_carry_limit > 18)) {
+            throw std::runtime_error("RuleSet invalid: errand_carry_limit must be null/-1 or in [1, 18]");
+        }
+        if (event_draw_on_clock_remaining != -1 &&
+            (event_draw_on_clock_remaining < 0 || event_draw_on_clock_remaining > static_cast<int8_t>(clock_length))) {
+            throw std::runtime_error("RuleSet invalid: event_draw_on_clock_remaining must be null/-1 or in [0, clock_length]");
+        }
+        if (end_of_round_blocked_tax_threshold != -1 &&
+            (end_of_round_blocked_tax_threshold < 1 || end_of_round_blocked_tax_threshold > 9)) {
+            throw std::runtime_error("RuleSet invalid: end_of_round_blocked_tax_threshold must be null/-1 or in [1, 9]");
+        }
+    }
+
+    std::string to_json() const {
+        auto opt_i8 = [](int8_t v) -> std::string {
+            return (v == -1) ? "null" : std::to_string(static_cast<int>(v));
+        };
+        std::ostringstream oss;
+        oss << "{"
+            << "\"name\":" << json_escape(name)
+            << ",\"difficulty\":" << json_escape(difficulty_name(difficulty))
+            << ",\"total_chores\":" << static_cast<int>(total_chores)
+            << ",\"chore_row_target\":" << static_cast<int>(chore_row_target)
+            << ",\"refill_timing\":" << json_escape(refill_timing_name(refill_timing))
+            << ",\"clock_length\":" << static_cast<int>(clock_length)
+            << ",\"starting_clutter_slots\":[";
+        for (uint8_t i = 0; i < starting_clutter_count; ++i) {
+            if (i > 0) oss << ",";
+            oss << static_cast<int>(starting_clutter_slots[i]);
+        }
+        oss << "],\"starting_blocked_slots\":[";
+        for (uint8_t i = 0; i < starting_blocked_count; ++i) {
+            if (i > 0) oss << ",";
+            oss << static_cast<int>(starting_blocked_slots[i]);
+        }
+        oss << "]"
+            << ",\"setup_slowdown_flips\":" << static_cast<int>(setup_slowdown_flips)
+            << ",\"starting_toolbox_count\":" << static_cast<int>(starting_toolbox_count)
+            << ",\"event_deck_tool_count\":" << static_cast<int>(event_deck_tool_count)
+            << ",\"max_aviel_in_play\":" << static_cast<int>(max_aviel_in_play)
+            << ",\"toolbox_cap\":" << opt_i8(toolbox_cap)
+            << ",\"box_time_flies\":" << (box_time_flies ? "true" : "false")
+            << ",\"helpers_start_together_slot\":" << opt_i8(helpers_start_together_slot)
+            << ",\"zone_blocked_lockout\":" << (zone_blocked_lockout ? "true" : "false")
+            << ",\"max_blocked_meltdown\":" << opt_i8(max_blocked_meltdown)
+            << ",\"zone_overflow_rule\":" << json_escape(zone_overflow_rule_name(zone_overflow_rule))
+            << ",\"clean_house_to_win\":" << json_escape(clean_house_win_name(clean_house_to_win))
+            << ",\"errand_carry_limit\":" << opt_i8(errand_carry_limit)
+            << ",\"event_draw_on_clock_remaining\":" << opt_i8(event_draw_on_clock_remaining)
+            << ",\"extra_event_on_mekimi_turn\":" << (extra_event_on_mekimi_turn ? "true" : "false")
+            << ",\"end_of_round_blocked_tax_threshold\":" << opt_i8(end_of_round_blocked_tax_threshold)
+            << ",\"reshuffle_penalty\":" << json_escape(reshuffle_penalty_name(reshuffle_penalty))
+            << ",\"telegraphed_next_event\":" << (telegraphed_next_event ? "true" : "false")
+            << ",\"priority_leftmost_mission\":" << json_escape(priority_leftmost_rule_name(priority_leftmost_mission))
+            << ",\"blocked_stops_movement\":" << (blocked_stops_movement ? "true" : "false")
+            << ",\"balagan_spillover\":" << (balagan_spillover ? "true" : "false")
+            << ",\"one_more_thing\":" << (one_more_thing ? "true" : "false")
+            << ",\"baton_pass\":" << (baton_pass ? "true" : "false")
+            << ",\"rush_hour_surge\":" << (rush_hour_surge ? "true" : "false")
+            << ",\"double_or_nothing\":" << (double_or_nothing ? "true" : "false")
+            << "}";
+        return oss.str();
+    }
+
     static RuleSet from_json(const JsonValue& j) {
+        if (!j.is_object()) {
+            throw std::runtime_error("RuleSet JSON must be an object");
+        }
+        auto parse_u8 = [](const JsonValue& v, const char* field, int lo, int hi) -> uint8_t {
+            int64_t x = v.as_strict_i64();
+            if (x < lo || x > hi) {
+                throw std::runtime_error(std::string("RuleSet field out of bounds: ") + field);
+            }
+            return static_cast<uint8_t>(x);
+        };
+        auto parse_opt_i8 = [](const JsonValue& v, const char* field, int lo, int hi) -> int8_t {
+            if (v.is_null()) return -1;
+            int64_t x = v.as_strict_i64();
+            if (x == -1) return -1;
+            if (x < lo || x > hi) {
+                throw std::runtime_error(std::string("RuleSet field out of bounds: ") + field);
+            }
+            return static_cast<int8_t>(x);
+        };
+
         RuleSet rs;
-        if (j.has("name") && j.at("name").is_string()) rs.set_name(j.at("name").as_string());
-        if (j.has("difficulty") && j.at("difficulty").is_string()) {
+        // Validate all keys against exact 32-key whitelist first
+        for (const auto& [k, v] : j.as_object()) {
+            (void)v;
+            if (k != "name" && k != "difficulty" && k != "total_chores" &&
+                k != "chore_row_target" && k != "refill_timing" && k != "clock_length" &&
+                k != "starting_clutter_slots" && k != "starting_blocked_slots" &&
+                k != "setup_slowdown_flips" && k != "starting_toolbox_count" &&
+                k != "event_deck_tool_count" && k != "max_aviel_in_play" &&
+                k != "toolbox_cap" && k != "box_time_flies" &&
+                k != "helpers_start_together_slot" && k != "zone_blocked_lockout" &&
+                k != "max_blocked_meltdown" && k != "zone_overflow_rule" &&
+                k != "clean_house_to_win" && k != "errand_carry_limit" &&
+                k != "event_draw_on_clock_remaining" && k != "extra_event_on_mekimi_turn" &&
+                k != "end_of_round_blocked_tax_threshold" && k != "reshuffle_penalty" &&
+                k != "telegraphed_next_event" && k != "priority_leftmost_mission" &&
+                k != "blocked_stops_movement" && k != "balagan_spillover" &&
+                k != "one_more_thing" && k != "baton_pass" &&
+                k != "rush_hour_surge" && k != "double_or_nothing") {
+                throw std::runtime_error("Unknown RuleSet key: " + k);
+            }
+        }
+
+        // Apply preset difficulty first so explicit fields override preset defaults.
+        if (j.has("difficulty")) {
             rs.set_official_setup(parse_difficulty(j.at("difficulty").as_string()));
         }
-        if (j.has("total_chores")) rs.total_chores = static_cast<uint8_t>(j.at("total_chores").as_int());
-        if (j.has("chore_row_target")) rs.chore_row_target = static_cast<uint8_t>(j.at("chore_row_target").as_int());
-        if (j.has("refill_timing")) {
-            const auto& s = j.at("refill_timing").as_string();
-            rs.refill_timing = (s == "END_OF_TURN") ? RefillTiming::END_OF_TURN : RefillTiming::IMMEDIATE;
+        if (j.has("name")) {
+            const std::string& nm = j.at("name").as_string();
+            if (nm.empty()) throw std::runtime_error("RuleSet invalid: name must be non-empty");
+            rs.set_name(nm);
         }
-        if (j.has("clock_length")) rs.clock_length = static_cast<uint8_t>(j.at("clock_length").as_int());
+        if (j.has("total_chores")) rs.total_chores = parse_u8(j.at("total_chores"), "total_chores", 4, 18);
+        if (j.has("chore_row_target")) rs.chore_row_target = parse_u8(j.at("chore_row_target"), "chore_row_target", 1, 18);
+        if (j.has("refill_timing")) rs.refill_timing = parse_refill_timing(j.at("refill_timing").as_string());
+        if (j.has("clock_length")) rs.clock_length = parse_u8(j.at("clock_length"), "clock_length", 2, 10);
         if (j.has("starting_clutter_slots")) {
             const auto& arr = j.at("starting_clutter_slots").as_array();
+            if (arr.size() > 9) throw std::runtime_error("RuleSet invalid: starting_clutter_slots length > 9");
             rs.starting_clutter_count = static_cast<uint8_t>(arr.size());
-            for (size_t i = 0; i < arr.size() && i < 9; ++i) {
-                rs.starting_clutter_slots[i] = static_cast<uint8_t>(arr[i].as_int());
+            for (size_t i = 0; i < arr.size(); ++i) {
+                rs.starting_clutter_slots[i] = parse_u8(arr[i], "starting_clutter_slots[]", 0, 8);
             }
         }
         if (j.has("starting_blocked_slots")) {
             const auto& arr = j.at("starting_blocked_slots").as_array();
+            if (arr.size() > 9) throw std::runtime_error("RuleSet invalid: starting_blocked_slots length > 9");
             rs.starting_blocked_count = static_cast<uint8_t>(arr.size());
-            for (size_t i = 0; i < arr.size() && i < 9; ++i) {
-                rs.starting_blocked_slots[i] = static_cast<uint8_t>(arr[i].as_int());
+            for (size_t i = 0; i < arr.size(); ++i) {
+                rs.starting_blocked_slots[i] = parse_u8(arr[i], "starting_blocked_slots[]", 0, 8);
             }
         }
-        if (j.has("setup_slowdown_flips")) rs.setup_slowdown_flips = static_cast<uint8_t>(j.at("setup_slowdown_flips").as_int());
-        if (j.has("starting_toolbox_count")) rs.starting_toolbox_count = static_cast<uint8_t>(j.at("starting_toolbox_count").as_int());
-        if (j.has("event_deck_tool_count")) rs.event_deck_tool_count = static_cast<uint8_t>(j.at("event_deck_tool_count").as_int());
-        if (j.has("max_aviel_in_play")) rs.max_aviel_in_play = static_cast<uint8_t>(j.at("max_aviel_in_play").as_int());
-        if (j.has("toolbox_cap")) rs.toolbox_cap = j.at("toolbox_cap").is_null() ? -1 : static_cast<int8_t>(j.at("toolbox_cap").as_int());
+        if (j.has("setup_slowdown_flips")) rs.setup_slowdown_flips = parse_u8(j.at("setup_slowdown_flips"), "setup_slowdown_flips", 0, 17);
+        if (j.has("starting_toolbox_count")) rs.starting_toolbox_count = parse_u8(j.at("starting_toolbox_count"), "starting_toolbox_count", 0, 10);
+        if (j.has("event_deck_tool_count")) rs.event_deck_tool_count = parse_u8(j.at("event_deck_tool_count"), "event_deck_tool_count", 0, 10);
+        if (j.has("max_aviel_in_play")) rs.max_aviel_in_play = parse_u8(j.at("max_aviel_in_play"), "max_aviel_in_play", 0, 3);
+        if (j.has("toolbox_cap")) rs.toolbox_cap = parse_opt_i8(j.at("toolbox_cap"), "toolbox_cap", 1, 10);
         if (j.has("box_time_flies")) rs.box_time_flies = j.at("box_time_flies").as_bool();
         if (j.has("helpers_start_together_slot")) {
-            rs.helpers_start_together_slot = j.at("helpers_start_together_slot").is_null()
-                ? -1
-                : static_cast<int8_t>(j.at("helpers_start_together_slot").as_int());
+            rs.helpers_start_together_slot = parse_opt_i8(j.at("helpers_start_together_slot"), "helpers_start_together_slot", 0, 8);
         }
         if (j.has("zone_blocked_lockout")) rs.zone_blocked_lockout = j.at("zone_blocked_lockout").as_bool();
         if (j.has("max_blocked_meltdown")) {
-            rs.max_blocked_meltdown = j.at("max_blocked_meltdown").is_null()
-                ? -1
-                : static_cast<int8_t>(j.at("max_blocked_meltdown").as_int());
+            rs.max_blocked_meltdown = parse_opt_i8(j.at("max_blocked_meltdown"), "max_blocked_meltdown", 1, 9);
         }
-        if (j.has("zone_overflow_rule")) {
-            const auto& s = j.at("zone_overflow_rule").as_string();
-            if (s == "CLOCK_FLIP") rs.zone_overflow_rule = ZoneOverflowRule::CLOCK_FLIP;
-            else if (s == "EXTRA_EVENT") rs.zone_overflow_rule = ZoneOverflowRule::EXTRA_EVENT;
-            else if (s == "NEXT_CLEAR_SCAN") rs.zone_overflow_rule = ZoneOverflowRule::NEXT_CLEAR_SCAN;
-            else rs.zone_overflow_rule = ZoneOverflowRule::NONE;
-        }
-        if (j.has("clean_house_to_win")) {
-            const auto& s = j.at("clean_house_to_win").as_string();
-            if (s == "NO_BLOCKED") rs.clean_house_to_win = CleanHouseWin::NO_BLOCKED;
-            else if (s == "MAX_1_BLOCKED") rs.clean_house_to_win = CleanHouseWin::MAX_1_BLOCKED;
-            else rs.clean_house_to_win = CleanHouseWin::NONE;
-        }
+        if (j.has("zone_overflow_rule")) rs.zone_overflow_rule = parse_zone_overflow_rule(j.at("zone_overflow_rule").as_string());
+        if (j.has("clean_house_to_win")) rs.clean_house_to_win = parse_clean_house_win(j.at("clean_house_to_win").as_string());
         if (j.has("errand_carry_limit")) {
-            rs.errand_carry_limit = j.at("errand_carry_limit").is_null()
-                ? -1
-                : static_cast<int8_t>(j.at("errand_carry_limit").as_int());
+            rs.errand_carry_limit = parse_opt_i8(j.at("errand_carry_limit"), "errand_carry_limit", 1, 18);
         }
         if (j.has("event_draw_on_clock_remaining")) {
-            rs.event_draw_on_clock_remaining = j.at("event_draw_on_clock_remaining").is_null()
-                ? -1
-                : static_cast<int8_t>(j.at("event_draw_on_clock_remaining").as_int());
+            rs.event_draw_on_clock_remaining = parse_opt_i8(j.at("event_draw_on_clock_remaining"), "event_draw_on_clock_remaining", 0, 10);
         }
         if (j.has("extra_event_on_mekimi_turn")) rs.extra_event_on_mekimi_turn = j.at("extra_event_on_mekimi_turn").as_bool();
         if (j.has("end_of_round_blocked_tax_threshold")) {
-            rs.end_of_round_blocked_tax_threshold = j.at("end_of_round_blocked_tax_threshold").is_null()
-                ? -1
-                : static_cast<int8_t>(j.at("end_of_round_blocked_tax_threshold").as_int());
+            rs.end_of_round_blocked_tax_threshold = parse_opt_i8(j.at("end_of_round_blocked_tax_threshold"), "end_of_round_blocked_tax_threshold", 1, 9);
         }
-        if (j.has("reshuffle_penalty")) {
-            const auto& s = j.at("reshuffle_penalty").as_string();
-            if (s == "CLOCK_FLIP") rs.reshuffle_penalty = ReshufflePenalty::CLOCK_FLIP;
-            else if (s == "BONUS_SLOWDOWN") rs.reshuffle_penalty = ReshufflePenalty::BONUS_SLOWDOWN;
-            else rs.reshuffle_penalty = ReshufflePenalty::NONE;
-        }
+        if (j.has("reshuffle_penalty")) rs.reshuffle_penalty = parse_reshuffle_penalty(j.at("reshuffle_penalty").as_string());
         if (j.has("telegraphed_next_event")) rs.telegraphed_next_event = j.at("telegraphed_next_event").as_bool();
         if (j.has("priority_leftmost_mission")) {
-            const auto& s = j.at("priority_leftmost_mission").as_string();
-            if (s == "EOR_CLOCK_FLIP") rs.priority_leftmost_mission = PriorityLeftmostRule::EOR_CLOCK_FLIP;
-            else if (s == "EOR_EXTRA_EVENT") rs.priority_leftmost_mission = PriorityLeftmostRule::EOR_EXTRA_EVENT;
-            else rs.priority_leftmost_mission = PriorityLeftmostRule::NONE;
+            rs.priority_leftmost_mission = parse_priority_leftmost_rule(j.at("priority_leftmost_mission").as_string());
         }
         if (j.has("blocked_stops_movement")) rs.blocked_stops_movement = j.at("blocked_stops_movement").as_bool();
         if (j.has("balagan_spillover")) rs.balagan_spillover = j.at("balagan_spillover").as_bool();
@@ -253,9 +459,19 @@ struct RuleSet {
         if (j.has("baton_pass")) rs.baton_pass = j.at("baton_pass").as_bool();
         if (j.has("rush_hour_surge")) rs.rush_hour_surge = j.at("rush_hour_surge").as_bool();
         if (j.has("double_or_nothing")) rs.double_or_nothing = j.at("double_or_nothing").as_bool();
+        rs.validate();
         return rs;
     }
 };
+
+inline RuleSet load_ruleset_json_file(const std::string& path) {
+    std::ifstream ifs(path);
+    if (!ifs) throw std::runtime_error("Cannot open ruleset JSON file: " + path);
+    std::ostringstream oss;
+    oss << ifs.rdbuf();
+    JsonValue j = parse_json(oss.str());
+    return RuleSet::from_json(j);
+}
 
 // All registered rulesets mirroring sim/rulesets.py RULESET_REGISTRY
 inline RuleSet get_ruleset(std::string_view name, Difficulty diff = Difficulty::STANDARD) {

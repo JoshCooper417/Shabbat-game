@@ -1,0 +1,154 @@
+{
+  "candidate_id": "wave10_finalist_dryrun",
+  "coop_games": [
+    {
+      "seed": 7001,
+      "outcome": "WON",
+      "rounds": 6,
+      "done_chores": 15,
+      "moves_taken": 65,
+      "final_clock": "2/6",
+      "final_blocked_rooms": 7,
+      "key_events": [
+        "R1: Abba moved to [1]D:CLU and tidied it; Nael completed TEAM(D) at [1]; Mommy picked up ERR(D->U) free at [8], moved to [5], and played AVIEL on AP:1 (Sh:1); Mekimi picked up ERR(K->T) at [6], jumped to [5], and handed TABLE to Mommy for free.",
+        "R2: Shield absorbed R1 Clock Flip (Clock stayed 6/6). Abba moved to [4]U and cleared [1] & [2] with Ice Coffee; Nael finished TEAM(U) at [4]; Mommy free-delivered TABLE, finished TEAM(T) with Mekimi, picked up ERR(T->D), and handed DOWNSTAIRS to Mekimi who jumped to [1]D and delivered (Done 5/15).",
+        "R3: Abba moved to [3]K:BLK and solo-unblocked it; Time Flies immediately hit Clock 5->4 and re-cluttered [3]K:CLU(A). Nael moved to [3]K:CLU and finished TEAM(K) via Learning Tower (Done 6/15). Mommy moved to [4]U, free-delivered M[U], picked up ERR(U->T); Mekimi jumped to [4]U and finished TEAM(U) (Done 8/15).",
+        "R4 (Friday Crunch, Clock 3/6, ev=2): Abba finished TEAM(K) in [3]K:CLU and cleared [3]K & [8]D with IC; Nael picked up ERR(K->T), moved to [4], and handed TABLE to Mommy; Mommy free-picked up ERR(U->D), moved to [5]T, delivered TABLE (Done 10/15); Mekimi jumped to [5] and tidied [5]T:CLU.",
+        "R5 (Clock 2/6): Abba walked [3]->[4]->[5]T:CLU to put Clutter Guard on the last open Table room; Nael finished TEAM(T) in [5]T:CLU (Done 11/15); Mommy free-delivered M[T] in CLU (Done 12/15), picked up ERR(T->K) in CLU, played AVIEL on AP:1 (Sh:1), then at AP:0 handed KITCHEN to Mekimi, who jumped to [6]K:CLR and delivered (Done 13/15).",
+        "R6 (Clock 2/6, 7 BLK rooms): [8]D turned BLK; Abba moved [5]->[8] and solo-unblocked [8]D:BLK; ev=2 re-cluttered [8]D:CLU(A) (Clutter Guard held); Nael moved [5]->[8] and completed TEAM(D) in CLU (Done 14/15); Mommy moved [5]->[8] and free-delivered final M[D] in CLU (Done 15/15 WON)."
+      ],
+      "notes": "Super tense Friday Crunch finish with 7/9 rooms Blocked in R6. Cleanly verified Abba solo-Unblock, Nael Learning Tower in CLU, Mommy free pickup/delivery in CLU, and Time Flies (+Clock +Kitchen)."
+    },
+    {
+      "seed": 7002,
+      "outcome": "WON",
+      "rounds": 6,
+      "done_chores": 15,
+      "moves_taken": 62,
+      "final_clock": "2/6",
+      "final_blocked_rooms": 7,
+      "key_events": [
+        "R1: RULE MISMATCH OBSERVED — Abba played AVIEL on AP:2 (HUD showed AP:1, Sh:1), yet all movement/tool options disappeared and only 0: END_TURN was legal, forfeiting Abba's 2nd AP. Nael moved to [5]U and cleared [1] & [7] with IC; Mommy moved to [5], free-picked up ERR(U->D), finished TEAM(U); Mekimi jumped to [5]U:CLU and finished 2nd TEAM(U) via Learning Tower (Done 2/15).",
+        "R2: Shield absorbed R1 Clock Flip. Abba Snacked Nael to [0]T:CLU and finished TEAM(T) in CLU; Nael finished 2nd TEAM(T) in CLU (Done 4/15) and moved to [1]D. Mommy left [5]U:BLK to [8]D, free-delivered M[D], picked up ERR(D->U). Time Flies hit R2 T3 (Clock 6->5 + [2]K:CLU). Mekimi jumped to [1]D and finished TEAM(D) (Done 6/15). R2 T4 ev=1 produced zero board/tool change while Abba stood in [0]T:CLU (Clutter Guard verified blocking Table Slow-Down).",
+        "R3: Abba tidied [0]T and picked up ERR(T->K); Nael finished TEAM(D) at [1]D (Done 7/15) and moved to [4]K; Mommy moved to [7]U, free-delivered M[U] (Done 8/15), picked up ERR(U->T); Mekimi jumped to [4]K and finished TEAM(K) (Done 9/15).",
+        "R4 (Friday Crunch, Clock 3/6): Abba walked [0]->[3]->[4]K and handed KITCHEN to Nael; Nael delivered KITCHEN (Done 10/15), picked up ERR(K->T), handed TABLE to Mekimi; Mommy moved to [6]T, free-delivered M[T] (Done 11/15), picked up ERR(T->D); Mekimi jumped to [6]T, finished TEAM(T) (Done 12/15), handed TABLE to Mommy.",
+        "R5 (Clock 2/6): Abba moved to [3]D:BLK and solo-unblocked it; Nael moved to [3]D and picked up ERR(D->T); Mommy free-delivered M[T] at [6]T (Done 13/15), moved to [3]D, delivered M[D] (Done 14/15). Then ev=2 double-hit [6]T to BLK, leaving 8 of 9 rooms Blocked! Mekimi at [6]T:BLK Snacked Nael (carrying N[T]) to [6]T:BLK and played AVIEL on AP:1 (Sh:1).",
+        "R6 (Clock 2/6): Abba moved [3]->[6]T:BLK and unblocked it; ev=2 hit [6]T:CLU (Abba Clutter Guard prevented re-blocking); Nael tidied [6]T and delivered final N[T] (Done 15/15 WON)."
+      ],
+      "notes": "Wild comeback from 8 of 9 rooms Blocked in R5! Exposed the AVIEL-on-AP:2 lockout mismatch on R1 T1 (showing AP:1 with only END_TURN legal) and cleanly verified Abba's Clutter Guard on R2 T4 and R6 T1."
+    },
+    {
+      "seed": 7003,
+      "outcome": "WON",
+      "rounds": 5,
+      "done_chores": 15,
+      "moves_taken": 58,
+      "final_clock": "4/6",
+      "final_blocked_rooms": 5,
+      "key_events": [
+        "R1: Abba tidied [1]K:CLU; Nael picked up ERR(D->U) at [2] and moved to [5]T; Mommy free-picked up ERR(U->D) at [8], moved to [5]T, finished TEAM(T) (Done 1/15); Mekimi picked up ERR(T->D) at [6] and played AVIEL on AP:1 (Sh:1).",
+        "R2: Shield absorbed R1 Clock Flip (Clock stayed 6/6) and drew a 2nd Aviel! Abba picked up ERR(K->T) at [1]K and played AVIEL on AP:1 (Sh:1). RULE MISMATCH OBSERVED on R2 T2: Nael did free GIVE(MOMMY,UPSTAIRS) at AP:2, which hid IC_PICK, SNACK, and TAKE from Legal Moves until Nael moved to [8]U (where tools reappeared!). Nael cleared [0] & [8] with IC; Mommy moved to [8]U, free-delivered M[U] (Done 2/15), finished TEAM(U) (Done 3/15); Mekimi jumped to [1]K and finished TEAM(K) (Done 4/15).",
+        "R3: 2nd Shield absorbed R2 Clock Flip (Clock still 6/6 entering R3!). Abba finished 2nd TEAM(K) (Done 5/15) and picked up ERR(K->T); Nael finished TEAM(U) in [8]U:CLU (Done 6/15) and moved to [5]T; Mommy free-picked up ERR(U->T) in [8]U:CLU (verified Mommy pickup in CLU!), moved to [5]T, finished TEAM(T) (Done 7/15); Mekimi jumped to [3]D and delivered K[D] (Done 8/15).",
+        "R4 (Clock 5/6): Abba walked [1]->[4]->[5]T and handed BOTH carried TABLE errands to Nael; Nael delivered both TABLE errands (Done 10/15); Mommy free-delivered M[T] (Done 11/15), finished TEAM(T) (Done 12/15), moved to [4]; Mekimi at [3]D Snacked Mommy to [3]D and finished TEAM(D) (Done 13/15).",
+        "R5 (Clock 4/6): Verified IC_PICK on AP:2 keeps AP:1 intact (Abba cleared [3] & [4] with IC on AP:2 and retained full AP:1 options). Mommy free-delivered M[D] (Done 14/15), picked up final ERR(D->T), and handed TABLE to Mekimi (re-confirming GIVE hides SNACK while AP>0); Mekimi jumped to [6]T:CLR and delivered (Done 15/15 WON)."
+      ],
+      "notes": "Breezy Round 5 win at Clock 4/6 — drawing two early Aviels prevented Friday Crunch from ever activating. Exposed the GIVE-hides-Toolbox-Tools quirk twice (R2 T2 and R5 T3) and verified IC_PICK on AP:2 works normally."
+    },
+    {
+      "seed": 7004,
+      "outcome": "WON",
+      "rounds": 6,
+      "done_chores": 15,
+      "moves_taken": 54,
+      "final_clock": "1/6",
+      "final_blocked_rooms": 6,
+      "key_events": [
+        "R1: Abba tidied [1]U:CLU; Nael moved to [1]U and finished TEAM(U) (Done 1/15); Mommy free-picked up ERR(U->T) at [8]U, moved to [5]T, delivered (Done 2/15); Mekimi at [6]K played SNACK(MOMMY) on AP:2 (verified SNACK keeps AP:1 intact!) and finished TEAM(K) (Done 3/15).",
+        "R2: Abba finished 2nd TEAM(U) (Done 4/15), picked up ERR(U->D), handed DOWNSTAIRS to Nael; Nael stepped to [2]D and delivered (Done 5/15); Mommy blasted two more TEAM(K) chores at [6]K (Done 7/15), free-picked up ERR(K->T) at AP:0, handed TABLE to Mekimi; Time Flies hit R2 T3 (Clock 5->4 + [3]K:BLK); Mekimi jumped to [5]T and delivered (Done 8/15).",
+        "R3 (Early Friday Crunch, Clock 3/6, ev=2): Abba moved to [2]D, picked up ERR(D->T), handed TABLE to Nael; ev=2 dealt a 3-room hit (Double Trouble + Slow-Down); Nael moved to [5]T and delivered (Done 9/15); ev=2 pushed board to 6 BLK rooms (both Kitchens blocked!); Mekimi finished two TEAM(T) chores in [5]T:CLU via Learning Tower (Done 11/15).",
+        "R4 (Clock 2/6): Abba tidied [2]D and picked up ERR(D->U); ev=2 blocked [5]T:BLK (7 rooms BLK!); Nael unblocked [5]T with Mekimi and finished 3rd TEAM(T) (Done 12/15); ev=2 blocked [8]U:BLK (all 3 Upstairs & both Kitchens simultaneously BLK!). Mommy moved [8]->[5]T, free-picked up ERR(T->K), played AVIEL (Sh:1); Mekimi jumped to [3]K:BLK and Snacked Mommy there; Event deck reshuffled cleanly (EvLeft 0->17).",
+        "R5 (Clock 2/6): Shield absorbed R4 Clock Flip. Abba moved to [1]U:BLK and solo-unblocked it; Nael moved to [2]D and tidied it; Mommy unblocked [3]K:BLK with Mekimi and free-delivered M[K] (Done 13/15); Mekimi jumped to [2]D and finished TEAM(D) (Done 14/15).",
+        "R6 (FINAL ROUND, Clock 1/6): Abba in [1]U:CLU (protected by Clutter Guard!) tidied [1]U and delivered final A[U] (Done 15/15 WON)."
+      ],
+      "notes": "Peak nail-biter finish on Round 6 Turn 1 (Clock 1/6) after surviving 7 Blocked rooms including simultaneous lockout of all Upstairs and Kitchen rooms in R4. Verified early Friday Crunch, Double Trouble + Slow-Down 3-room turn, SNACK on AP:2, and Event deck reshuffle."
+    }
+  ],
+  "gremlin_games": [
+    {
+      "seed": 7001,
+      "side": "team",
+      "outcome": "GREMLIN_WIN",
+      "loss_reason": "TOTAL_BALAGAN",
+      "rounds": 5,
+      "done_chores": 9,
+      "final_blk": "5/5",
+      "moves_taken": 37,
+      "key_events": [
+        "R1: Abba moved to 1:Dc and cleared both 1:Dc & 7:Dc with IC; Nael finished T(D) (Done 1/10, refilled AV=1); Mommy free-picked up E(T->D) at 8:T, moved to 7:D, played AVIEL (Shd=1). AI Gremlin (Mekimi) blocked empty corner 6:UB (Blk=1/5) and cluttered 8:Tc.",
+        "R2: Shield absorbed R1 Clock Flip (Clk=6/6). Abba moved to center 4:K; Nael moved to 4:K and finished T(K) (Done 2/10, refilled IC=1); Mommy free-delivered E(T->D) at 7:D (Done 3/10, verified NO Tool refill on Errand!), moved to 4:K, finished 2nd T(K) (Done 4/10, refilled SN=2). AI Gremlin unleashed a brutal combo (Time Flies + DOUBLE:Table+Upstairs), blocking corners 2:KB & 8:TB (Blk=3/5, all 3 blocked rooms at distance 2 from center 4!), cluttering 3:Uc, and dropping Clk 6->4.",
+        "R3: Abba walked 4->5->8:TB to prepare R4 solo-Unblock; Nael cleared 3:Uc with IC and moved to 5:T; Mommy free-picked up E(K->T) at 4:K, moved to 5:T, finished T(T) (Done 5/10, refilled IC=1). AI Gremlin played DOUBLE:K+D to block 1:DB (Blk=4/5) and clutter 3:Uc & 4:Kc.",
+        "R4: Abba solo-unblocked 8:TB (Blk 4->3) and cleared 3:Uc & 4:Kc with IC; Nael finished 2nd T(T) (Done 6/10, refilled SN=3) and moved to 4:K; Mommy free-delivered E(K->T) at 5:T (Done 7/10), picked up E(T->K), moved to 4:K. AI Gremlin cluttered 0:Tc, 3:Uc, and 7:Dc (Blk=3/5).",
+        "R5 (Clk=2/6, Done=7/10): Agonizing tactical fork at Blk=3/5 with 3 clutters. Abba tidied 7:Dc; Nael finished T(K) at 4:K (Done 8/10, capped at 3 Tools) and moved to 3:Uc; Mommy free-delivered E(T->K) (Done 9/10!), moved to 3:Uc, and tidied 3:Uc to guarantee R6 Upstairs delivery rather than unblocking 1:DB. AI Gremlin punished 0:Tc + 2 matching cards immediately for Blk=5/5 TOTAL_BALAGAN GREMLIN_WIN at Done=9/10!"
+      ],
+      "notes": "Electrifying cat-and-mouse defeat at 9/10! AI Gremlin's R2 corner-blocking strategy (placing all 3 Blocks at distance 2 from our center cluster) created lasting pressure, and our R5 gamble to leave Blk=3/5 + 0:Tc was ruthlessly punished by Total Balagan."
+    },
+    {
+      "seed": 7002,
+      "side": "team",
+      "outcome": "GREMLIN_WIN",
+      "loss_reason": "SHABBAT_CLOCK",
+      "rounds": 7,
+      "done_chores": 9,
+      "final_blk": "4/5",
+      "moves_taken": 50,
+      "key_events": [
+        "R1: Abba tidied 1:Kc; Nael moved to 1:K and finished T(K) (Done 1/10, refilled IC=1 to cap 3); Mommy free-picked up E(U->T) at 8:U, moved to 7:Tc, tidied 7:Tc. AI Gremlin blocked empty corner 6:TB (Blk=1/5) and cluttered 3:Kc.",
+        "R2: Abba cleared 3:Kc with IC (opening a Tool slot) and finished 2nd T(K) (Done 2/10, refilled AV=2); Nael moved to 4:U and played AVIEL (Shd=1); Mommy free-delivered E(U->T) at 7:T (Done 3/10, verified NO Tool refill on Errand!), moved to 4:U, finished T(U) (Done 4/10, refilled IC=1). AI Gremlin blocked 0:TB (Blk=2/5) and cluttered 3:Kc & 4:Uc.",
+        "R3: Shield absorbed R2 Clock Flip (Clk=5/6). Abba cleared 3:Kc & 4:Uc with IC and picked up E(K->T); Nael finished 2nd T(U) (Done 5/10, refilled SN=2) and moved to 5:D; Mommy moved to 5:D, free-picked up E(D->T), finished T(D) (Done 6/10, Tool cap 3 verified). AI Gremlin played Time Flies + Kitchen to block 3:KB (Blk=3/5), clutter 2:Dc, and drop Clk 5->3.",
+        "R4: Abba solo-unblocked 0:TB (Blk 3->2); Nael tidied 2:Dc (0 clutter!); Mommy walked 5->4->7:T and free-delivered E(D->T) at AP=0 (Done 7/10, verified Mommy free Errand works at AP=0 in Gremlin mode!). AI Gremlin blocked 8:UB (Blk=3/5) and cluttered 5:Dc.",
+        "R5 (Clk=2/6): Abba solo-unblocked 3:KB (Blk 3->2); Nael tidied 5:Dc (0 clutter!); Mommy at 7:T Snacked Abba (carrying E(K->T)) to 7:T and played AVIEL on AP:1. RULE MISMATCH OBSERVED: playing AVIEL on AP:1 immediately auto-ended Mommy's turn instead of pausing at AP=0 for legal free take + free deliver (costing a crucial turn!).",
+        "R6 (Clk=2/6, Shield absorbed R5 Clock Flip): Abba gave E(K->T) to Mommy (re-confirming GIVE hides SNACK while AP>0!), solo-unblocked 6:TB (Blk 3->2); Nael tidied 5:Dc and moved to 4:U; Mommy free-delivered E(K->T) (Done 8/10) and walked 7->4->1:K. BRILLIANT AI GREMLIN PLAY: AI blocked 0:TB (DOUBLE:T+U @slot0) right next to Mommy@1 AND 3:KB (Blk=4/5), cutting Mommy off from every open Table room by exactly 1 AP!",
+        "R7 (FINAL ROUND, Clk=1/6): Abba solo-unblocked 3:KB (Blk 4->3); Nael moved 4->3:K and finished T(K) (Done 9/10, refilled IC instead of the miracle AV needed for R8); Mommy free-picked up final E(K->T) at 1:K and walked 1->4->7:T with 0 AP left (already used free errand on pickup) -> GREMLIN_WIN by SHABBAT_CLOCK at Done=9/10!"
+      ],
+      "notes": "Heartbreaking 1-AP loss on Round 7 (9/10)! Directly impacted by the Gremlin-mode AVIEL-auto-ends-turn mismatch on R5 S2 AND sealed by the AI Gremlin's surgical R6 checkmate block on 0:TB beside Mommy@1."
+    },
+    {
+      "seed": 7003,
+      "side": "gremlin",
+      "outcome": "TEAM_WIN",
+      "loss_reason": "NONE",
+      "rounds": 6,
+      "done_chores": 10,
+      "final_blk": "3/5",
+      "moves_taken": 15,
+      "key_events": [
+        "R1 (Gremlin=Nael): AI Team burned IC & AV (Shd=1) for 0 chores. Gremlin blocked 1:DB and double-hit distant corner 8:UB (Blk=2/5 on R1!).",
+        "R2: Shield absorbed R1 Clock Flip (Clk=6/6); AI Team unblocked 8:UB and finished T(U) (Done 1/10, IC=1). Gremlin played DOUBLE:K+D on 5:K (the sole Kitchen room!) -> 5:Kc + auto-scanned 3:Dc, then blocked 3:DB (Blk=2/5), drew Kitchen and blocked 5:KB (Blk=3/5, locking out Kitchen!).",
+        "R3: AI Team converged all 3 Helpers onto 5:KB, unblocked it, and blasted two Team Chores (Done 3/10, Tools refilled to IC=1 SN=1 AV=1). Gremlin cluttered 5:Kc(AMK), hit distant 6:Uc, then played DOUBLE:T+U on 6:Uc -> 6:UB (Blk=3/5) + auto-scanned 0:Tc.",
+        "R4: AI Team cleared 0:Tc & 5:Kc with IC, surged to Done=6/10, and Snacked Mommy onto 1:DB with Mekimi. Gremlin double-hit distant 7:T -> 7:TB (Blk=4/5!) and played Time Flies on 5:K(A) (Clk 4->3->2).",
+        "R5: AI Team surged Done 6->9/10 in one round, unblocked 1:DB, cleared 5:Kc, and played AVIEL (Shd=1). Gremlin blocked 0:TB (Blk=4/5, locking BOTH Table rooms!) and cluttered 1:Dc(M) — playing blind without seeing the visible Chores row or Carried errands.",
+        "R6: AI Team unblocked 1 room (Blk 4->3) and completed their 10th mission for TEAM_WIN on R6."
+      ],
+      "notes": "Relentless back-and-forth tug-of-war! Reaching Blk=4/5 twice and locking both Table rooms still wasn't enough against an ultra-efficient AI Team that surged 3 chores/round in R4 & R5. Hiding Chores/Carry from the Gremlin in CLI severely hampered R5 targeting."
+    },
+    {
+      "seed": 7004,
+      "side": "gremlin",
+      "outcome": "TEAM_WIN",
+      "loss_reason": "NONE",
+      "rounds": 6,
+      "done_chores": 10,
+      "final_blk": "3/5",
+      "moves_taken": 15,
+      "key_events": [
+        "R1 (Gremlin=Mommy): AI Team cleared starting clutters and paired Abba+Mekimi on 0:K. Gremlin played Time Flies on 7:K (Clk 6->5), drew Kitchen and blocked 7:KB (Blk=1/5), then cluttered distant corner 8:Uc (Clk -> 4/6).",
+        "R2: AI Team blasted 3 missions (Done 3/10, Tools IC=2 SN=1). Gremlin cluttered 0:Kc(A), then double-hit empty 1:D -> 1:DB (Blk=2/5). Observed potential UI/rule quirk: on P3, 'play 2 0 (Kc)' was listed as a legal move even though ABBA@0 occupied 0:Kc (Clutter Guard).",
+        "R3: AI Team cleared 0:Kc & 8:Uc with IC, Abba solo-unblocked 1:DB, finished 1 mission (Done 4/10), and Mekimi played AVIEL (Shd=1). Gremlin cluttered 0:Kc and double-hit corner 6:T -> 6:TB (Blk=2/5).",
+        "R4: Shield absorbed R3 Clock Flip (Clk=3/6). AI Team cleared 0:Kc, finished 1 mission (Done 5/10), and Mekimi Snacked Nael onto 7:KB (leaving Tools 0/0/0!). Gremlin cluttered 3:Tc and double-hit 8:U -> 8:UB (Blk=3/5, Clk -> 2/6).",
+        "R5: AI Team unblocked both 7:KB and 6:TB (Blk 3->1) and finished 1 mission (Done 6/10, Tools SN=1 only, Shd=0). Gremlin unleashed DOUBLE:T+U on 3:Tc -> 3:TB + 4:Uc, DOUBLE:K+D on 7:K(A) -> 7:Kc + 1:Dc, and blocked 1:DB (Blk=3/5, Clk -> 1/6 FINAL ROUND!).",
+        "R6 (FINAL ROUND, Clk=1/6): Entering R6 at Done=6/10 with Blk=3/5, 2 clutters, no Mommy, no IC, and no AV, the AI Team somehow pulled off a shocking 4-mission buzzer-beater (Done 6->10/10) for TEAM_WIN!"
+      ],
+      "notes": "Jaw-dropping AI Team comeback! Entering Round 6 (Clk=1/6) down 4 missions at 6/10 with Blk=3/5 and only SN=1, I thought Gremlin had locked in a Clock victory — yet the AI Team (Abba/Nael/Mekimi) completed all 4 remaining missions on R6! Not seeing Chores/Carry prevented targeting their R6 setup."
+    }
+  ]
+}

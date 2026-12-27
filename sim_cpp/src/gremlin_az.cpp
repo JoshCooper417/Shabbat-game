@@ -27,6 +27,7 @@
 #include "gaz2_net.hpp"
 #include "json_min.hpp"
 #include "prng.hpp"
+#include "sha256_min.hpp"
 
 namespace shabbat::gaz {
 
@@ -106,11 +107,111 @@ static const char* rhythm_name(uint8_t r) noexcept {
     return "raw";
 }
 
-static uint8_t parse_rhythm(const std::string& s) noexcept {
+static uint8_t parse_rhythm(const std::string& s) {
     if (s == "end3") return 3;
     if (s == "end2") return 2;
     if (s == "inter2") return 1;
-    return 0;
+    if (s == "raw") return 0;
+    throw std::runtime_error("Unknown rhythm: " + s);
+}
+
+static uint8_t canonical_grem_plays_for(uint8_t rhythm) {
+    if (rhythm == 3 || rhythm == 0) return 3;
+    if (rhythm == 2 || rhythm == 1) return 2;
+    throw std::runtime_error("Invalid rhythm code");
+}
+
+struct GremFullConfig {
+    uint8_t total_chores = 10;
+    GremConfig cfg{};
+};
+
+static void validate_grem_config(const GremFullConfig& fc) {
+    if (fc.total_chores < 4 || fc.total_chores > 18) {
+        throw std::runtime_error("GremConfig invalid: total_chores must be in [4, 18]");
+    }
+    if (fc.cfg.rhythm > 3) {
+        throw std::runtime_error("GremConfig invalid: rhythm must be in [0, 3]");
+    }
+    if (fc.cfg.balagan_limit < 3 || fc.cfg.balagan_limit > 7) {
+        throw std::runtime_error("GremConfig invalid: balagan_limit must be in [3, 7]");
+    }
+    if (fc.cfg.clock_len < 4 || fc.cfg.clock_len > 8) {
+        throw std::runtime_error("GremConfig invalid: clock_len must be in [4, 8]");
+    }
+    if (fc.cfg.start_tools < 1 || fc.cfg.start_tools > 3) {
+        throw std::runtime_error("GremConfig invalid: start_tools must be in [1, 3]");
+    }
+    uint8_t canon_gp = canonical_grem_plays_for(fc.cfg.rhythm);
+    if (fc.cfg.grem_plays != canon_gp) {
+        throw std::runtime_error(
+            std::string("GremConfig invalid: non-canonical (rhythm=") + rhythm_name(fc.cfg.rhythm) +
+            ", grem_plays=" + std::to_string(int(fc.cfg.grem_plays)) + ")");
+    }
+}
+
+static GremFullConfig parse_grem_config_json(const shabbat::JsonValue& j) {
+    if (!j.is_object()) {
+        throw std::runtime_error("GremConfig JSON must be an object");
+    }
+    for (const auto& [k, v] : j.as_object()) {
+        (void)v;
+        if (k != "total_chores" && k != "rhythm" && k != "balagan_limit" &&
+            k != "clock_len" && k != "start_tools" && k != "grem_plays" &&
+            k != "tool_on_team_chore" && k != "box_aviel" && k != "allow_lure") {
+            throw std::runtime_error("Unknown GremConfig key: " + k);
+        }
+    }
+    auto parse_u8 = [](const shabbat::JsonValue& v, const char* field, int lo, int hi) -> uint8_t {
+        int64_t x = v.as_strict_i64();
+        if (x < lo || x > hi) {
+            throw std::runtime_error(std::string("GremConfig field out of bounds: ") + field);
+        }
+        return static_cast<uint8_t>(x);
+    };
+
+    GremFullConfig fc{};
+    if (j.has("total_chores")) fc.total_chores = parse_u8(j.at("total_chores"), "total_chores", 4, 18);
+    if (j.has("rhythm")) {
+        const auto& rv = j.at("rhythm");
+        if (rv.is_string()) fc.cfg.rhythm = parse_rhythm(rv.as_string());
+        else if (rv.is_number()) fc.cfg.rhythm = parse_u8(rv, "rhythm", 0, 3);
+        else throw std::runtime_error("GremConfig invalid: rhythm must be string or int");
+    }
+    fc.cfg.grem_plays = canonical_grem_plays_for(fc.cfg.rhythm);
+    if (j.has("grem_plays")) fc.cfg.grem_plays = parse_u8(j.at("grem_plays"), "grem_plays", 2, 3);
+    if (j.has("balagan_limit")) fc.cfg.balagan_limit = parse_u8(j.at("balagan_limit"), "balagan_limit", 3, 7);
+    if (j.has("clock_len")) fc.cfg.clock_len = parse_u8(j.at("clock_len"), "clock_len", 4, 8);
+    if (j.has("start_tools")) fc.cfg.start_tools = parse_u8(j.at("start_tools"), "start_tools", 1, 3);
+    if (j.has("tool_on_team_chore")) fc.cfg.tool_on_team_chore = j.at("tool_on_team_chore").as_bool();
+    if (j.has("box_aviel")) fc.cfg.box_aviel = j.at("box_aviel").as_bool();
+    if (j.has("allow_lure")) fc.cfg.allow_lure = j.at("allow_lure").as_bool();
+    validate_grem_config(fc);
+    return fc;
+}
+
+static GremFullConfig load_grem_config_json_file(const std::string& path) {
+    std::ifstream ifs(path);
+    if (!ifs) throw std::runtime_error("Cannot open config JSON file: " + path);
+    std::ostringstream oss;
+    oss << ifs.rdbuf();
+    return parse_grem_config_json(shabbat::parse_json(oss.str()));
+}
+
+static std::string grem_config_to_json(const GremFullConfig& fc) {
+    std::ostringstream oss;
+    oss << "{"
+        << "\"total_chores\":" << int(fc.total_chores)
+        << ",\"rhythm\":" << shabbat::json_escape(rhythm_name(fc.cfg.rhythm))
+        << ",\"balagan_limit\":" << int(fc.cfg.balagan_limit)
+        << ",\"clock_len\":" << int(fc.cfg.clock_len)
+        << ",\"start_tools\":" << int(fc.cfg.start_tools)
+        << ",\"grem_plays\":" << int(fc.cfg.grem_plays)
+        << ",\"tool_on_team_chore\":" << (fc.cfg.tool_on_team_chore ? "true" : "false")
+        << ",\"box_aviel\":" << (fc.cfg.box_aviel ? "true" : "false")
+        << ",\"allow_lure\":" << (fc.cfg.allow_lure ? "true" : "false")
+        << "}";
+    return oss.str();
 }
 
 static std::string cfg_label(const GremConfig& c) {
@@ -164,7 +265,7 @@ struct GremState {
     uint32_t done_mask = 0;
 
     Vec<uint8_t, 8> clock_row;
-    Vec<uint8_t, 5> boxed_clocks;
+    Vec<uint8_t, 6> boxed_clocks;
     uint8_t clock_flipped = 0;
     Vec<uint8_t, 3> clock_shields;
 
@@ -179,6 +280,10 @@ struct GremState {
     Vec<uint8_t, 2> boxed_slows;
 
     uint16_t lures_used = 0, abba_guards = 0, handoffs_used = 0;
+    uint16_t abba_solo_cleanups = 0, nael_learning_towers = 0;
+    uint16_t mommy_free_errands = 0, mommy_cluttered_errands = 0;
+    uint16_t mekimi_turbo_crawls = 0;
+    uint16_t ice_coffee_uses = 0, snack_summons_uses = 0, aviel_uses = 0;
     uint8_t clock_rem() const noexcept { return static_cast<uint8_t>(clock_row.sz - clock_flipped); }
 };
 
@@ -300,7 +405,7 @@ static GremState create_initial(uint8_t total_chores, uint32_t seed, int8_t forc
     GremConfig cfg = cfg_in;
     cfg.clock_len = static_cast<uint8_t>(std::clamp<int>(cfg.clock_len, 4, 8));
     cfg.start_tools = static_cast<uint8_t>(std::clamp<int>(cfg.start_tools, 1, 3));
-    cfg.balagan_limit = static_cast<uint8_t>(std::clamp<int>(cfg.balagan_limit, 4, 5));
+    cfg.balagan_limit = static_cast<uint8_t>(std::clamp<int>(cfg.balagan_limit, 3, 7));
     if (cfg.rhythm == 3) { cfg.rhythm = 3; cfg.grem_plays = 3; }
     else if (cfg.rhythm == 2) { cfg.grem_plays = static_cast<uint8_t>(std::clamp<int>(cfg.grem_plays, 2, 3)); }
     else { cfg.grem_plays = (cfg.rhythm == 0) ? 3 : 2; }
@@ -735,14 +840,17 @@ static bool apply_team_action(GremState& s, TeamCanon& canon, uint8_t a) noexcep
         s.rooms_mask = set_room_state(s.rooms_mask, static_cast<uint8_t>(s.ic_pick1), ROOM_CLEAR);
         s.ready_tools.erase_first(tid);
         s.tool_discard.push(tid);
+        ++s.ice_coffee_uses;
         --s.actions_rem; canon.prev_move = -1;
         finish_team_step(s, canon);
         return true;
     }
     if (s.phase != GPhase::TEAM_TURN) return false;
     uint8_t act = s.active_helper, sl = s.helper_pos[act], rz = s.room_zones[sl];
+    uint8_t rst = get_room_state(s.rooms_mask, sl);
     if (a < 9) {
         if (s.actions_rem == 0) return false;
+        if (act == HELPER_MEKIMI && (ORTHO_NEIGHBOR_MASKS[sl] & (1u << a)) == 0u) ++s.mekimi_turbo_crawls;
         canon.prev_move = static_cast<int8_t>(sl); canon.reset_ho();
         s.helper_pos[act] = a; --s.actions_rem;
         finish_team_step(s, canon); return true;
@@ -757,11 +865,19 @@ static bool apply_team_action(GremState& s, TeamCanon& canon, uint8_t a) noexcep
             if (tid == 255) return false;
             s.rooms_mask = set_room_state(s.rooms_mask, r1, ROOM_CLEAR);
             s.ready_tools.erase_first(tid); s.tool_discard.push(tid);
+            ++s.ice_coffee_uses;
             --s.actions_rem; canon.prev_move = -1; finish_team_step(s, canon); return true;
         }
         s.ic_pick1 = static_cast<int8_t>(r1); s.phase = GPhase::TEAM_IC2; return true;
     }
     if (a == TA_TIDY) {
+        if (rst == ROOM_BLOCKED && act == HELPER_ABBA) {
+            bool solo = true;
+            for (uint8_t h = 0; h < 4; ++h) {
+                if (h != HELPER_ABBA && h != s.gremlin_helper && s.helper_pos[h] == sl) { solo = false; break; }
+            }
+            if (solo) ++s.abba_solo_cleanups;
+        }
         s.rooms_mask = set_room_state(s.rooms_mask, sl, ROOM_CLEAR);
         --s.actions_rem; canon.prev_move = -1; finish_team_step(s, canon); return true;
     }
@@ -769,6 +885,9 @@ static bool apply_team_action(GremState& s, TeamCanon& canon, uint8_t a) noexcep
         int8_t ch = -1;
         for (uint8_t i = 0; i < s.chore_row.sz; ++i) if (!CHORE_IS_ERRAND[s.chore_row.d[i]] && CHORE_START_ZONE[s.chore_row.d[i]] == rz) { ch = s.chore_row.d[i]; break; }
         if (ch < 0) return false;
+        if (rst == ROOM_CLUTTERED && s.gremlin_helper != HELPER_NAEL && s.helper_pos[HELPER_NAEL] == sl) {
+            ++s.nael_learning_towers;
+        }
         s.chore_row.erase_first(static_cast<uint8_t>(ch));
         s.done_chores.push(static_cast<uint8_t>(ch)); s.done_mask |= 1u << ch;
         if (s.cfg.tool_on_team_chore) flip_one_tool(s);
@@ -784,7 +903,8 @@ static bool apply_team_action(GremState& s, TeamCanon& canon, uint8_t a) noexcep
         }
         if (ch < 0) return false;
         s.chore_row.erase_first(static_cast<uint8_t>(ch)); s.carried[act].push(static_cast<uint8_t>(ch));
-        if (mf) s.mommy_free_used = true; else --s.actions_rem;
+        if (mf) { s.mommy_free_used = true; ++s.mommy_free_errands; } else --s.actions_rem;
+        if (act == HELPER_MOMMY && rst == ROOM_CLUTTERED) ++s.mommy_cluttered_errands;
         canon.prev_move = -1; finish_team_step(s, canon); return true;
     }
     if (a == TA_DEL) {
@@ -794,7 +914,8 @@ static bool apply_team_action(GremState& s, TeamCanon& canon, uint8_t a) noexcep
         if (ch < 0) return false;
         s.carried[act].erase_first(static_cast<uint8_t>(ch));
         s.done_chores.push(static_cast<uint8_t>(ch)); s.done_mask |= 1u << ch;
-        if (mf) s.mommy_free_used = true; else --s.actions_rem;
+        if (mf) { s.mommy_free_used = true; ++s.mommy_free_errands; } else --s.actions_rem;
+        if (act == HELPER_MOMMY && rst == ROOM_CLUTTERED) ++s.mommy_cluttered_errands;
         canon.prev_move = -1; finish_team_step(s, canon); return true;
     }
     if (a >= TA_SNACK && a < TA_SNACK + 4) {
@@ -803,6 +924,7 @@ static bool apply_team_action(GremState& s, TeamCanon& canon, uint8_t a) noexcep
         for (uint8_t i = 0; i < s.ready_tools.sz; ++i) if (TOOL_KIND_BY_IDX[s.ready_tools.d[i]] == TOOL_SNACK_SUMMONS) { tid = s.ready_tools.d[i]; break; }
         if (tid == 255 || mate == act || mate == s.gremlin_helper) return false;
         s.helper_pos[mate] = sl; s.ready_tools.erase_first(tid); s.tool_discard.push(tid);
+        ++s.snack_summons_uses;
         --s.actions_rem; canon.prev_move = -1; canon.reset_ho(); finish_team_step(s, canon); return true;
     }
     if (a == TA_AVIEL) {
@@ -810,6 +932,7 @@ static bool apply_team_action(GremState& s, TeamCanon& canon, uint8_t a) noexcep
         for (uint8_t i = 0; i < s.ready_tools.sz; ++i) if (TOOL_KIND_BY_IDX[s.ready_tools.d[i]] == TOOL_EARLY_PREP) { tid = s.ready_tools.d[i]; break; }
         if (tid == 255 || s.clock_shields.sz >= s.clock_rem()) return false;
         s.ready_tools.erase_first(tid); s.clock_shields.push(tid);
+        ++s.aviel_uses;
         --s.actions_rem; canon.prev_move = -1; finish_team_step(s, canon); return true;
     }
     if (a == TA_END) { advance_turn(s, canon); return true; }
@@ -1552,7 +1675,20 @@ struct SearchCfg {
     float temperature = 0.0f;
     int max_depth = 40;
     bool use_tactical = true;
+    bool collect_trace = false;
     const Gaz1Model* legacy_gaz1 = nullptr;
+};
+
+struct GremStepTrace {
+    bool valid = false;
+    float q_best = 0.5f;
+    float q_2nd = 0.5f;
+    float q_top50 = 0.5f;
+    float q_cas = -1.0f;
+    uint8_t n_legal = 0;
+    float h_pi = 0.0f;
+    uint8_t n_cushion = 0;
+    bool cas_fpu_fallback = false;
 };
 
 struct SearchOut {
@@ -1561,6 +1697,8 @@ struct SearchOut {
     float pi[73]{};
     Vec<uint8_t, 27> grem_acts;
     Mask73 team_mask;
+    bool used_tactical = false;
+    GremStepTrace step_trace{};
 };
 
 class GremISMCTS {
@@ -1574,7 +1712,27 @@ public:
         Vec<uint8_t, 40> root_acts;
         get_team_actions(root_det, canon, root_acts, &res.team_mask);
         if (root_acts.empty()) { res.action = TA_END; return res; }
-        if (root_acts.sz == 1) { res.action = root_acts.d[0]; res.pi[root_acts.d[0]] = 1.0f; return res; }
+        if (root_acts.sz == 1) {
+            res.action = root_acts.d[0];
+            res.pi[root_acts.d[0]] = 1.0f;
+            float v = 0.5f;
+            if (model) {
+                ObsFeat ff;
+                fill_team_feat(obs, ff);
+                v = model->team.eval_value(ff);
+            } else if (cfg.legacy_gaz1 && cfg.legacy_gaz1->loaded) {
+                ObsFeat ff;
+                fill_team_feat(obs, ff);
+                v = cfg.legacy_gaz1->eval_val(cfg.legacy_gaz1->team_v, ff);
+            } else {
+                v = team_progress(root_det);
+            }
+            res.root_q = std::clamp(v, 0.0f, 1.0f);
+            if (cfg.collect_trace) {
+                res.step_trace = {true, res.root_q, res.root_q, res.root_q, res.root_q, 1, 0.0f, 0};
+            }
+            return res;
+        }
 
         if (cfg.use_tactical) {
             int8_t fw = find_team_immediate_win(root_det, canon);
@@ -1582,6 +1740,7 @@ public:
                 res.action = static_cast<uint8_t>(fw);
                 res.root_q = 1.0f;
                 res.pi[res.action] = 1.0f;
+                res.used_tactical = true;
                 return res;
             }
         }
@@ -1628,7 +1787,121 @@ public:
             }
         }
         res.action = best_a;
-        res.root_q = (rn.visits > 0) ? (rn.value_sum / static_cast<float>(rn.visits)) : rn.v_prior;
+        res.root_q = std::clamp((rn.visits > 0) ? (rn.value_sum / static_cast<float>(rn.visits)) : rn.v_prior, 0.0f, 1.0f);
+        if (cfg.collect_trace) {
+            GremStepTrace st{};
+            st.valid = true;
+            st.n_legal = root_acts.sz;
+            float q_root = std::clamp(res.root_q, 0.0f, 1.0f);
+            float fpu_fb = std::clamp(rn.v_prior - cfg.fpu_red, 0.0f, 1.0f);
+            uint32_t min_vis_best = std::max<uint32_t>(2u, static_cast<uint32_t>(std::ceil(0.02 * static_cast<double>(total_v))));
+            int best_i = -1;
+            float q_best = -1.0f;
+            for (int i = 0; i < rn.num_edges; ++i) {
+                const Edge& e = edges_[rn.first_edge + i];
+                if (e.visits >= min_vis_best) {
+                    float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                    if (best_i < 0 || q > q_best) { best_i = i; q_best = q; }
+                }
+            }
+            if (best_i < 0) {
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.visits >= 1u) {
+                        float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                        if (best_i < 0 || q > q_best) { best_i = i; q_best = q; }
+                    }
+                }
+            }
+            if (best_i < 0) q_best = std::clamp(rn.v_prior, 0.0f, 1.0f);
+            st.q_best = q_best;
+
+            bool has_q2 = false;
+            float q_2nd = -1.0f;
+            for (int i = 0; i < rn.num_edges; ++i) {
+                if (i == best_i) continue;
+                const Edge& e = edges_[rn.first_edge + i];
+                if (e.visits >= 2u) {
+                    float q = std::min(q_best, std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f));
+                    if (!has_q2 || q > q_2nd) { has_q2 = true; q_2nd = q; }
+                }
+            }
+            if (!has_q2) {
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    if (i == best_i) continue;
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.visits >= 1u) {
+                        float q = std::min(q_best, std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f));
+                        if (!has_q2 || q > q_2nd) { has_q2 = true; q_2nd = q; }
+                    }
+                }
+            }
+            st.q_2nd = has_q2 ? q_2nd : std::min(q_best, fpu_fb);
+
+            float alt_sum = 0.0f;
+            int n_alt = 0;
+            for (int i = 0; i < rn.num_edges; ++i) {
+                if (i == best_i) continue;
+                const Edge& e = edges_[rn.first_edge + i];
+                if (e.visits >= 1u) {
+                    float q_sh = std::clamp((e.value_sum + 1.0f * q_root) / (static_cast<float>(e.visits) + 1.0f), 0.0f, 1.0f);
+                    alt_sum += std::min(q_best, q_sh);
+                    ++n_alt;
+                }
+            }
+            st.q_top50 = (n_alt > 0) ? (alt_sum / static_cast<float>(n_alt)) : std::min(q_best, fpu_fb);
+
+            uint8_t cush = 0;
+            int n_cush_pool = 0;
+            for (int i = 0; i < rn.num_edges; ++i) {
+                const Edge& e = edges_[rn.first_edge + i];
+                if (e.visits >= min_vis_best) {
+                    float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                    ++n_cush_pool;
+                    if (q_best - q <= 0.04f) ++cush;
+                }
+            }
+            if (n_cush_pool == 0) {
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.visits >= 1u) {
+                        float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                        if (q_best - q <= 0.04f) ++cush;
+                    }
+                }
+            }
+            st.n_cushion = cush;
+            float h_pi = 0.0f;
+            if (total_v > 0) {
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.visits > 0) {
+                        float p = static_cast<float>(e.visits) * inv_v;
+                        h_pi -= p * std::log(p);
+                    }
+                }
+            }
+            st.h_pi = std::max(0.0f, h_pi);
+            uint8_t cas_a = team_heuristic(root_det, canon);
+            st.q_cas = -1.0f;
+            st.cas_fpu_fallback = false;
+            if (res.team_mask.test(cas_a)) {
+                st.q_cas = std::clamp(rn.v_prior - cfg.fpu_red, 0.0f, 1.0f);
+                bool cas_visited = false;
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.action == cas_a) {
+                        if (e.visits > 0) {
+                            st.q_cas = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                            cas_visited = true;
+                        }
+                        break;
+                    }
+                }
+                st.cas_fpu_fallback = !cas_visited;
+            }
+            res.step_trace = st;
+        }
         return res;
     }
 
@@ -1638,7 +1911,27 @@ public:
         GremState root_det = det_from_grem(obs, det_rng);
         get_grem_actions(root_det, res.grem_acts);
         if (res.grem_acts.empty()) { res.action = 0; return res; }
-        if (res.grem_acts.sz == 1) { res.action = res.grem_acts.d[0]; res.pi[0] = 1.0f; return res; }
+        if (res.grem_acts.sz == 1) {
+            res.action = res.grem_acts.d[0];
+            res.pi[0] = 1.0f;
+            float v = 0.5f;
+            if (model) {
+                ObsFeat ff;
+                fill_grem_feat(obs, ff);
+                v = model->grem.eval_value(ff);
+            } else if (cfg.legacy_gaz1 && cfg.legacy_gaz1->loaded) {
+                ObsFeat ff;
+                fill_grem_feat(obs, ff);
+                v = cfg.legacy_gaz1->eval_val(cfg.legacy_gaz1->grem_v, ff);
+            } else {
+                v = 1.0f - team_progress(root_det);
+            }
+            res.root_q = std::clamp(v, 0.0f, 1.0f);
+            if (cfg.collect_trace) {
+                res.step_trace = {true, res.root_q, res.root_q, res.root_q, res.root_q, 1, 0.0f, 0};
+            }
+            return res;
+        }
 
         if (cfg.use_tactical) {
             int8_t fw = find_grem_immediate_win(root_det);
@@ -1646,6 +1939,7 @@ public:
                 res.action = static_cast<uint8_t>(fw);
                 res.root_q = 1.0f;
                 for (uint8_t i = 0; i < res.grem_acts.sz; ++i) if (res.grem_acts.d[i] == res.action) res.pi[i] = 1.0f;
+                res.used_tactical = true;
                 return res;
             }
         }
@@ -1690,7 +1984,121 @@ public:
             }
         }
         res.action = best_a;
-        res.root_q = (rn.visits > 0) ? (rn.value_sum / static_cast<float>(rn.visits)) : rn.v_prior;
+        res.root_q = std::clamp((rn.visits > 0) ? (rn.value_sum / static_cast<float>(rn.visits)) : rn.v_prior, 0.0f, 1.0f);
+        if (cfg.collect_trace) {
+            GremStepTrace st{};
+            st.valid = true;
+            st.n_legal = res.grem_acts.sz;
+            float q_root = std::clamp(res.root_q, 0.0f, 1.0f);
+            float fpu_fb = std::clamp(rn.v_prior - cfg.fpu_red, 0.0f, 1.0f);
+            uint32_t min_vis_best = std::max<uint32_t>(2u, static_cast<uint32_t>(std::ceil(0.02 * static_cast<double>(total_v))));
+            int best_i = -1;
+            float q_best = -1.0f;
+            for (int i = 0; i < rn.num_edges; ++i) {
+                const Edge& e = edges_[rn.first_edge + i];
+                if (e.visits >= min_vis_best) {
+                    float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                    if (best_i < 0 || q > q_best) { best_i = i; q_best = q; }
+                }
+            }
+            if (best_i < 0) {
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.visits >= 1u) {
+                        float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                        if (best_i < 0 || q > q_best) { best_i = i; q_best = q; }
+                    }
+                }
+            }
+            if (best_i < 0) q_best = std::clamp(rn.v_prior, 0.0f, 1.0f);
+            st.q_best = q_best;
+
+            bool has_q2 = false;
+            float q_2nd = -1.0f;
+            for (int i = 0; i < rn.num_edges; ++i) {
+                if (i == best_i) continue;
+                const Edge& e = edges_[rn.first_edge + i];
+                if (e.visits >= 2u) {
+                    float q = std::min(q_best, std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f));
+                    if (!has_q2 || q > q_2nd) { has_q2 = true; q_2nd = q; }
+                }
+            }
+            if (!has_q2) {
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    if (i == best_i) continue;
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.visits >= 1u) {
+                        float q = std::min(q_best, std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f));
+                        if (!has_q2 || q > q_2nd) { has_q2 = true; q_2nd = q; }
+                    }
+                }
+            }
+            st.q_2nd = has_q2 ? q_2nd : std::min(q_best, fpu_fb);
+
+            float alt_sum = 0.0f;
+            int n_alt = 0;
+            for (int i = 0; i < rn.num_edges; ++i) {
+                if (i == best_i) continue;
+                const Edge& e = edges_[rn.first_edge + i];
+                if (e.visits >= 1u) {
+                    float q_sh = std::clamp((e.value_sum + 1.0f * q_root) / (static_cast<float>(e.visits) + 1.0f), 0.0f, 1.0f);
+                    alt_sum += std::min(q_best, q_sh);
+                    ++n_alt;
+                }
+            }
+            st.q_top50 = (n_alt > 0) ? (alt_sum / static_cast<float>(n_alt)) : std::min(q_best, fpu_fb);
+
+            uint8_t cush = 0;
+            int n_cush_pool = 0;
+            for (int i = 0; i < rn.num_edges; ++i) {
+                const Edge& e = edges_[rn.first_edge + i];
+                if (e.visits >= min_vis_best) {
+                    float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                    ++n_cush_pool;
+                    if (q_best - q <= 0.04f) ++cush;
+                }
+            }
+            if (n_cush_pool == 0) {
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.visits >= 1u) {
+                        float q = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                        if (q_best - q <= 0.04f) ++cush;
+                    }
+                }
+            }
+            st.n_cushion = cush;
+            float h_pi = 0.0f;
+            if (total_v > 0) {
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.visits > 0) {
+                        float p = static_cast<float>(e.visits) * inv_v;
+                        h_pi -= p * std::log(p);
+                    }
+                }
+            }
+            st.h_pi = std::max(0.0f, h_pi);
+            uint8_t cas_a = grem_heuristic(root_det);
+            st.q_cas = -1.0f;
+            st.cas_fpu_fallback = false;
+            if (res.grem_acts.contains(cas_a)) {
+                st.q_cas = std::clamp(rn.v_prior - cfg.fpu_red, 0.0f, 1.0f);
+                bool cas_visited = false;
+                for (int i = 0; i < rn.num_edges; ++i) {
+                    const Edge& e = edges_[rn.first_edge + i];
+                    if (e.action == cas_a) {
+                        if (e.visits > 0) {
+                            st.q_cas = std::clamp(e.value_sum / static_cast<float>(e.visits), 0.0f, 1.0f);
+                            cas_visited = true;
+                        }
+                        break;
+                    }
+                }
+                st.cas_fpu_fallback = !cas_visited;
+            }
+            res.step_trace = st;
+        }
         return res;
     }
 
@@ -1953,48 +2361,270 @@ private:
 struct TeamSample { ObsFeat f; Mask73 legal; float pi[TEAM_ACTS]{}; float z = 0.0f; GazAux aux{}; bool has_pol = false; };
 struct GremSample { ObsFeat f; Vec<uint8_t, 3> hand; Vec<uint8_t, 27> acts; float pi[27]{}; float z = 0.0f; GazAux aux{}; bool has_pol = false; };
 
-static void train(
-    const std::string& out_path, int gens, int gpg, int gen0_games, int threads,
-    const GremConfig& base_cfg, uint8_t min_m, uint8_t max_m,
-    uint8_t min_c, uint8_t max_c, int fast_sims, int full_sims, uint64_t seed) {
+struct GremTrainConfig {
+    std::string out_path = "gaz.bin";
+    std::string init_model_path;
+    int gens = 8;
+    int gpg = 600;
+    int gen0_games = 1000;
+    int threads = 4;
+    GremConfig base_cfg{};
+    uint8_t min_m = 6;
+    uint8_t max_m = 9;
+    uint8_t min_c = 6;
+    uint8_t max_c = 6;
+    int fast_sims = 48;
+    int full_sims = 160;
+    uint64_t seed = 2026ULL;
+
+    bool skip_gen0 = false;
+    float lr_scale = 1.0f;
+    float l2sp = 0.0f;
+    bool early_stop = false;
+    bool freeze_team = false;
+    bool freeze_grem = false;
+    int val_pairs = 24;
+    int val_sims = 48;
+    int steps_override = 0;
+};
+
+struct GremValGateStats {
+    double dup_score = 0.5;
+    double brier_t = 0.0;
+    double brier_g = 0.0;
+    double val_brier = 0.0;
+};
+
+static GremValGateStats eval_gremlin_dup_gate(
+    uint8_t tc_n,
+    const GremConfig& cfg,
+    const GremAZModel& cand,
+    const GremAZModel& anchor,
+    int pairs,
+    int sims,
+    int threads,
+    uint32_t seed_start) {
+    GremValGateStats out{};
+    if (pairs <= 0) return out;
+    int nt = std::max(1, std::min(threads, pairs));
+    std::vector<int> ct_win(static_cast<size_t>(pairs), 0);
+    std::vector<int> cg_win(static_cast<size_t>(pairs), 0);
+    std::vector<double> bt_sum(static_cast<size_t>(pairs), 0.0);
+    std::vector<size_t> bt_cnt(static_cast<size_t>(pairs), 0);
+    std::vector<double> bg_sum(static_cast<size_t>(pairs), 0.0);
+    std::vector<size_t> bg_cnt(static_cast<size_t>(pairs), 0);
+
+    std::vector<std::thread> ws;
+    for (int t = 0; t < nt; ++t) {
+        ws.emplace_back([&, t]() {
+            GremISMCTS mcts;
+            SearchCfg sc{};
+            sc.simulations = sims;
+            sc.use_tactical = true;
+            sc.dirichlet = false;
+            sc.temperature = 0.0f;
+            for (int gi = t; gi < pairs; gi += nt) {
+                uint32_t sd = seed_start + static_cast<uint32_t>(gi);
+                int8_t gh = static_cast<int8_t>(gi % 4);
+                // Match A: cand Team vs anchor Gremlin
+                {
+                    FastRng rng(90901ULL + static_cast<uint64_t>(sd) * 37ULL);
+                    GremState s = create_initial(tc_n, sd, gh, cfg);
+                    TeamCanon tc;
+                    std::vector<float> vr;
+                    uint8_t last_r = 0;
+                    for (int st = 0; st < 200 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
+                        if (s.phase == GPhase::GREMLIN_TURN) {
+                            apply_grem_action(s, mcts.search_grem(to_grem_obs(s), &anchor, sc, rng).action);
+                        } else {
+                            bool need_v = (s.round_num > last_r);
+                            SearchOut so = mcts.search_team(to_team_obs(s), tc, &cand, sc, rng);
+                            if (need_v) { vr.push_back(std::clamp(so.root_q, 0.0f, 1.0f)); last_r = s.round_num; }
+                            apply_team_action(s, tc, so.action);
+                        }
+                    }
+                    int won = (s.phase == GPhase::TEAM_WIN) ? 1 : 0;
+                    ct_win[static_cast<size_t>(gi)] = won;
+                    double y = static_cast<double>(won);
+                    double bs = 0.0;
+                    for (float v : vr) { double d = static_cast<double>(v) - y; bs += d * d; }
+                    bt_sum[static_cast<size_t>(gi)] = bs;
+                    bt_cnt[static_cast<size_t>(gi)] = vr.size();
+                }
+                // Match B: anchor Team vs cand Gremlin (identical RNG seed so cand==anchor yields exact 0.5000)
+                {
+                    FastRng rng(90901ULL + static_cast<uint64_t>(sd) * 37ULL);
+                    GremState s = create_initial(tc_n, sd, gh, cfg);
+                    TeamCanon tc;
+                    std::vector<float> vrg;
+                    uint8_t last_r = 0;
+                    for (int st = 0; st < 200 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
+                        if (s.phase == GPhase::GREMLIN_TURN) {
+                            bool need_v = (s.round_num > last_r);
+                            SearchOut so = mcts.search_grem(to_grem_obs(s), &cand, sc, rng);
+                            if (need_v) { vrg.push_back(std::clamp(so.root_q, 0.0f, 1.0f)); last_r = s.round_num; }
+                            apply_grem_action(s, so.action);
+                        } else {
+                            apply_team_action(s, tc, mcts.search_team(to_team_obs(s), tc, &anchor, sc, rng).action);
+                        }
+                    }
+                    int won = (s.phase == GPhase::GREMLIN_WIN) ? 1 : 0;
+                    cg_win[static_cast<size_t>(gi)] = won;
+                    double y = static_cast<double>(won);
+                    double bs = 0.0;
+                    for (float v : vrg) { double d = static_cast<double>(v) - y; bs += d * d; }
+                    bg_sum[static_cast<size_t>(gi)] = bs;
+                    bg_cnt[static_cast<size_t>(gi)] = vrg.size();
+                }
+            }
+        });
+    }
+    for (auto& w : ws) w.join();
+
+    int tw = 0, gw = 0;
+    double t_bs = 0.0, g_bs = 0.0;
+    size_t t_cn = 0, g_cn = 0;
+    for (int i = 0; i < pairs; ++i) {
+        tw += ct_win[static_cast<size_t>(i)];
+        gw += cg_win[static_cast<size_t>(i)];
+        t_bs += bt_sum[static_cast<size_t>(i)];
+        t_cn += bt_cnt[static_cast<size_t>(i)];
+        g_bs += bg_sum[static_cast<size_t>(i)];
+        g_cn += bg_cnt[static_cast<size_t>(i)];
+    }
+    out.dup_score = static_cast<double>(tw + gw) / static_cast<double>(2 * pairs);
+    out.brier_t = (t_cn > 0) ? (t_bs / static_cast<double>(t_cn)) : 0.0;
+    out.brier_g = (g_cn > 0) ? (g_bs / static_cast<double>(g_cn)) : 0.0;
+    out.val_brier = 0.5 * (out.brier_t + out.brier_g);
+    return out;
+}
+
+static void train(const GremTrainConfig& tcfg) {
+    const bool is_finetune = !tcfg.init_model_path.empty();
+    if (tcfg.skip_gen0 && !is_finetune) {
+        throw std::runtime_error("--skip-gen0 requires --init-model");
+    }
+    if (tcfg.l2sp > 0.0f && !is_finetune) {
+        throw std::runtime_error("--l2sp > 0 requires --init-model");
+    }
+
     GremAZModel model;
-    model.init(seed);
+    std::vector<float> theta_base_t, theta_base_g;
+    std::string init_sha;
+    std::vector<GremAZModel> hist_pool;
+    bool hist_pool_seeded = false;
+
+    if (is_finetune) {
+        if (!model.load(tcfg.init_model_path)) {
+            throw std::runtime_error("Failed to load --init-model: " + tcfg.init_model_path);
+        }
+        init_sha = shabbat::sha256_file_hex(tcfg.init_model_path);
+        theta_base_t = model.team.params;
+        theta_base_g = model.grem.params;
+        hist_pool.push_back(model);
+        hist_pool_seeded = true;
+    } else {
+        model.init(tcfg.seed);
+    }
+
+    const GremAZModel anchor = model;
     AdamW opt_t, opt_g;
     opt_t.init(Gaz2TeamNet::PARAM_COUNT);
     opt_g.init(Gaz2GremNet::PARAM_COUNT);
 
-    std::vector<GremAZModel> hist_pool;
-    std::vector<TeamSample> tbuf; std::vector<GremSample> gbuf;
-    tbuf.reserve(120000); gbuf.reserve(60000);
+    std::vector<TeamSample> tbuf;
+    std::vector<GremSample> gbuf;
+    tbuf.reserve(120000);
+    gbuf.reserve(60000);
     std::vector<std::string> gen_logs;
-    int mspan = std::max(1, int(max_m) - int(min_m) + 1);
-    int cspan = std::max(1, int(max_c) - int(min_c) + 1);
+    int mspan = std::max(1, int(tcfg.max_m) - int(tcfg.min_m) + 1);
+    int cspan = std::max(1, int(tcfg.max_c) - int(tcfg.min_c) + 1);
+    const uint8_t val_m = static_cast<uint8_t>((int(tcfg.min_m) + int(tcfg.max_m)) / 2);
+
+    bool has_baseline = false;
+    double baseline_val_brier = 0.0;
+    double best_score = -1e9;
+    double prev_brier = 0.0;
+    double prev_dup = 0.5;
+    int plateau_streak = 0;
+    bool early_stopped = false;
+
+    auto write_train_json = [&]() {
+        std::ofstream log(tcfg.out_path + ".train.json");
+        std::string g_sha = shabbat::sha256_file_hex(tcfg.out_path);
+        GremFullConfig base_fc{tcfg.min_m, tcfg.base_cfg};
+        log << "{\"config\":\"" << cfg_label(tcfg.base_cfg)
+            << "\",\"min_m\":" << int(tcfg.min_m) << ",\"max_m\":" << int(tcfg.max_m)
+            << ",\"min_c\":" << int(tcfg.min_c) << ",\"max_c\":" << int(tcfg.max_c)
+            << ",\"is_finetune\":" << (is_finetune ? "true" : "false")
+            << ",\"skip_gen0\":" << (tcfg.skip_gen0 ? "true" : "false")
+            << ",\"init_model_sha256\":" << (init_sha.empty() ? "null" : ("\"" + init_sha + "\""))
+            << ",\"lr_scale\":" << tcfg.lr_scale
+            << ",\"l2sp\":" << tcfg.l2sp
+            << ",\"freeze_team\":" << (tcfg.freeze_team ? "true" : "false")
+            << ",\"freeze_grem\":" << (tcfg.freeze_grem ? "true" : "false")
+            << ",\"hist_pool_seeded\":" << (hist_pool_seeded ? "true" : "false")
+            << ",\"early_stop_enabled\":" << (tcfg.early_stop ? "true" : "false")
+            << ",\"early_stopped\":" << (early_stopped ? "true" : "false")
+            << ",\"baseline_val_brier\":";
+        if (has_baseline) log << baseline_val_brier; else log << "null";
+        log << ",\"support_manifest\":{\"model_sha256\":" << (g_sha.empty() ? "null" : ("\"" + g_sha + "\""))
+            << ",\"feature_schema_version\":\"gaz2_v1_32x96\""
+            << ",\"base_config\":" << grem_config_to_json(base_fc)
+            << ",\"varied_ranges\":{\"total_chores\":[" << int(tcfg.min_m) << "," << int(tcfg.max_m)
+            << "],\"clock_len\":[" << int(tcfg.min_c) << "," << int(tcfg.max_c) << "]}"
+            << ",\"collision_groups\":[],\"unencoded_fields\":[\"box_aviel\",\"allow_lure\"]}"
+            << ",\"generations\":[";
+        for (size_t i = 0; i < gen_logs.size(); ++i) log << (i ? "," : "") << gen_logs[i];
+        log << "]}\n";
+    };
+
+    if (is_finetune && tcfg.gens > 0) {
+        // Save initial baseline checkpoint immediately so degraded updates cannot overwrite it
+        if (!model.save(tcfg.out_path)) {
+            throw std::runtime_error("Failed to write initial baseline checkpoint: " + tcfg.out_path);
+        }
+        GremValGateStats base_vs = eval_gremlin_dup_gate(
+            val_m, tcfg.base_cfg, anchor, anchor, tcfg.val_pairs, tcfg.val_sims, tcfg.threads, 500000u);
+        has_baseline = true;
+        baseline_val_brier = base_vs.val_brier;
+        best_score = base_vs.dup_score - 1.0 * base_vs.val_brier;
+        prev_brier = base_vs.val_brier;
+        prev_dup = base_vs.dup_score;
+    }
 
     std::cout << "=== GAZ2 Grid-ResNet Training (Team=" << Gaz2TeamNet::PARAM_COUNT
               << " + Grem=" << Gaz2GremNet::PARAM_COUNT << " = "
-              << (Gaz2TeamNet::PARAM_COUNT + Gaz2GremNet::PARAM_COUNT) << " params) ===\n" << std::flush;
+              << (Gaz2TeamNet::PARAM_COUNT + Gaz2GremNet::PARAM_COUNT)
+              << " params, finetune=" << (is_finetune ? 1 : 0)
+              << ", skip_gen0=" << (tcfg.skip_gen0 ? 1 : 0)
+              << ", l2sp=" << tcfg.l2sp
+              << ", freeze_t=" << (tcfg.freeze_team ? 1 : 0)
+              << ", freeze_g=" << (tcfg.freeze_grem ? 1 : 0) << ") ===\n" << std::flush;
 
-    for (int gen = 0; gen < gens; ++gen) {
+    const int start_gen = tcfg.skip_gen0 ? 1 : 0;
+    const int end_gen = tcfg.skip_gen0 ? tcfg.gens : (tcfg.gens - 1);
+
+    for (int gen = start_gen; gen <= end_gen; ++gen) {
         auto t0 = std::chrono::steady_clock::now();
-        int ng = (gen == 0) ? gen0_games : gpg;
-        const GremAZModel* cur_mp = (gen == 0) ? nullptr : &model;
+        int ng = (gen == 0) ? tcfg.gen0_games : tcfg.gpg;
+        const GremAZModel* cur_mp = (gen == 0 && !is_finetune) ? nullptr : &model;
         const int pool_sz = static_cast<int>(hist_pool.size());
-        std::vector<std::vector<TeamSample>> tt(static_cast<size_t>(threads));
-        std::vector<std::vector<GremSample>> tg(static_cast<size_t>(threads));
-        std::atomic<int> idx{0}, tw{0}, bal{0}, clk{0};
+        std::vector<std::vector<TeamSample>> per_game_t(static_cast<size_t>(std::max(0, ng)));
+        std::vector<std::vector<GremSample>> per_game_g(static_cast<size_t>(std::max(0, ng)));
+        std::atomic<int> tw{0}, bal{0}, clk{0}, pool_games{0};
         std::atomic<long long> tot_r{0};
 
+        int nt_sp = std::max(1, std::min(tcfg.threads, std::max(1, ng)));
         std::vector<std::thread> ws;
-        for (int t = 0; t < threads; ++t) {
+        for (int t = 0; t < nt_sp; ++t) {
             ws.emplace_back([&, t]() {
                 GremISMCTS mcts;
-                FastRng rng(seed + static_cast<uint64_t>(gen + 1) * 10007ULL + static_cast<uint64_t>(t) * 97ULL);
-                while (true) {
-                    int gi = idx.fetch_add(1);
-                    if (gi >= ng) break;
-                    GremConfig cfg = base_cfg;
-                    cfg.clock_len = static_cast<uint8_t>(min_c + ((gi / 4) % cspan));
-                    uint8_t tc_n = static_cast<uint8_t>(min_m + ((gi / (4 * cspan)) % mspan));
+                for (int gi = t; gi < ng; gi += nt_sp) {
+                    FastRng rng(tcfg.seed + static_cast<uint64_t>(gen + 1) * 1000003ULL + static_cast<uint64_t>(gi) * 7919ULL);
+                    GremConfig cfg = tcfg.base_cfg;
+                    cfg.clock_len = static_cast<uint8_t>(tcfg.min_c + ((gi / 4) % cspan));
+                    uint8_t tc_n = static_cast<uint8_t>(tcfg.min_m + ((gi / (4 * cspan)) % mspan));
                     GremState s = create_initial(tc_n, 4000000u + static_cast<uint32_t>(gen) * 50000u + static_cast<uint32_t>(gi), static_cast<int8_t>(gi % 4), cfg);
                     TeamCanon tc;
 
@@ -2002,14 +2632,16 @@ static void train(
                     const GremAZModel* team_mp = cur_mp;
                     const GremAZModel* grem_mp = cur_mp;
                     bool rec_team = true, rec_grem = true;
-                    if (gen >= 2 && pool_sz > 0) {
+                    if (gaz_should_use_hist_pool(gen, is_finetune, pool_sz)) {
                         int r100 = gi % 20;
                         if (r100 >= 14 && r100 < 17) {
                             grem_mp = &hist_pool[rng.next_below(static_cast<uint32_t>(pool_sz))];
                             rec_grem = false;
+                            pool_games.fetch_add(1);
                         } else if (r100 >= 17) {
                             team_mp = &hist_pool[rng.next_below(static_cast<uint32_t>(pool_sz))];
                             rec_team = false;
+                            pool_games.fetch_add(1);
                         }
                     }
 
@@ -2017,7 +2649,7 @@ static void train(
                     for (int st = 0; st < 180 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
                         bool full = (rng.next_float() < (gen == 0 ? 0.35f : 0.30f));
                         SearchCfg sc{};
-                        sc.simulations = full ? (gen == 0 ? 64 : full_sims) : (gen == 0 ? 24 : fast_sims);
+                        sc.simulations = full ? (gen == 0 ? 64 : tcfg.full_sims) : (gen == 0 ? 24 : tcfg.fast_sims);
                         sc.dirichlet = full;
                         sc.temperature = (s.round_num <= 2) ? 0.55f : 0.12f;
                         sc.use_tactical = true;
@@ -2064,176 +2696,524 @@ static void train(
 
                     for (auto& x : ep_t) { x.z = zt; x.aux = aux; }
                     for (auto& x : ep_g) { x.z = 1.0f - zt; x.aux = aux; }
-                    tt[static_cast<size_t>(t)].insert(tt[static_cast<size_t>(t)].end(), ep_t.begin(), ep_t.end());
-                    tg[static_cast<size_t>(t)].insert(tg[static_cast<size_t>(t)].end(), ep_g.begin(), ep_g.end());
+                    per_game_t[static_cast<size_t>(gi)] = std::move(ep_t);
+                    per_game_g[static_cast<size_t>(gi)] = std::move(ep_g);
                 }
             });
         }
         for (auto& w : ws) w.join();
-        if (gen == 1) { tbuf.clear(); gbuf.clear(); opt_t.init(Gaz2TeamNet::PARAM_COUNT); opt_g.init(Gaz2GremNet::PARAM_COUNT); }
-        for (auto& x : tt) tbuf.insert(tbuf.end(), x.begin(), x.end());
-        for (auto& x : tg) gbuf.insert(gbuf.end(), x.begin(), x.end());
+        if (gen == 1 && !tcfg.skip_gen0) {
+            tbuf.clear();
+            gbuf.clear();
+            opt_t.init(Gaz2TeamNet::PARAM_COUNT);
+            opt_g.init(Gaz2GremNet::PARAM_COUNT);
+        }
+        for (int gi = 0; gi < ng; ++gi) {
+            auto& xt = per_game_t[static_cast<size_t>(gi)];
+            auto& xg = per_game_g[static_cast<size_t>(gi)];
+            tbuf.insert(tbuf.end(), xt.begin(), xt.end());
+            gbuf.insert(gbuf.end(), xg.begin(), xg.end());
+        }
         if (tbuf.size() > 120000) tbuf.erase(tbuf.begin(), tbuf.begin() + static_cast<ptrdiff_t>(tbuf.size() - 120000));
         if (gbuf.size() > 60000) gbuf.erase(gbuf.begin(), gbuf.begin() + static_cast<ptrdiff_t>(gbuf.size() - 60000));
 
-        // Parallel Mini-Batch AdamW Updates (Cosine LR)
-        FastRng sr(seed + 77777ULL + static_cast<uint64_t>(gen));
-        float progress = static_cast<float>(gen) / static_cast<float>(std::max(1, gens - 1));
-        float lr = (gen == 0) ? 1.5e-3f : (1.5e-4f + 0.5f * (1.0e-3f - 1.5e-4f) * (1.0f + std::cos(3.14159265f * progress)));
-        int steps = (gen == 0) ? 320 : 280;
+        // Parallel Mini-Batch AdamW Updates (Cosine LR + Differential Trunk LR + L2-SP + Freeze)
+        FastRng sr(tcfg.seed + 77777ULL + static_cast<uint64_t>(gen));
+        const float lr = gaz_gen_lr(gen, tcfg.gens, tcfg.skip_gen0, is_finetune, tcfg.lr_scale);
+        const float trunk_lr_scale = (is_finetune && gen == 1) ? 0.25f : 1.0f;
+        const size_t trunk_end = (is_finetune && gen == 1) ? GazTrunkLayout::OFF_W_TRUNK : 0u;
+        const std::vector<float>* l2sp_t = (is_finetune && tcfg.l2sp > 0.0f) ? &theta_base_t : nullptr;
+        const std::vector<float>* l2sp_g = (is_finetune && tcfg.l2sp > 0.0f) ? &theta_base_g : nullptr;
+        const int steps = (tcfg.steps_override > 0)
+            ? tcfg.steps_override
+            : ((gen == 0) ? 320 : (is_finetune ? 160 : 280));
         constexpr int BS = 128;
 
-        std::vector<std::vector<float>> t_gt(static_cast<size_t>(threads), std::vector<float>(Gaz2TeamNet::PARAM_COUNT));
-        std::vector<std::vector<float>> t_gg(static_cast<size_t>(threads), std::vector<float>(Gaz2GremNet::PARAM_COUNT));
+        const bool train_team = !tcfg.freeze_team && !tbuf.empty();
+        const bool train_grem = !tcfg.freeze_grem && !gbuf.empty();
+
+        std::vector<std::vector<float>> t_gt(static_cast<size_t>(tcfg.threads), std::vector<float>(Gaz2TeamNet::PARAM_COUNT));
+        std::vector<std::vector<float>> t_gg(static_cast<size_t>(tcfg.threads), std::vector<float>(Gaz2GremNet::PARAM_COUNT));
         std::vector<float> sum_gt(Gaz2TeamNet::PARAM_COUNT), sum_gg(Gaz2GremNet::PARAM_COUNT);
         double ltv = 0, ltp = 0, lgv = 0, lgp = 0;
         size_t tp_n = 0, gp_n = 0;
 
         for (int step = 0; step < steps; ++step) {
-            uint32_t t_idx[BS], g_idx[BS];
+            uint32_t t_idx[BS]{}, g_idx[BS]{};
             for (int b = 0; b < BS; ++b) {
-                t_idx[b] = sr.next_below(static_cast<uint32_t>(tbuf.size()));
-                g_idx[b] = sr.next_below(static_cast<uint32_t>(gbuf.size()));
+                if (train_team) t_idx[b] = sr.next_below(static_cast<uint32_t>(tbuf.size()));
+                if (train_grem) g_idx[b] = sr.next_below(static_cast<uint32_t>(gbuf.size()));
             }
-            std::vector<double> tvl(threads, 0), tpl(threads, 0), gvl(threads, 0), gpl(threads, 0);
-            std::vector<size_t> tpc(threads, 0), gpc(threads, 0);
+            std::vector<double> tvl(static_cast<size_t>(tcfg.threads), 0), tpl(static_cast<size_t>(tcfg.threads), 0);
+            std::vector<double> gvl(static_cast<size_t>(tcfg.threads), 0), gpl(static_cast<size_t>(tcfg.threads), 0);
+            std::vector<size_t> tpc(static_cast<size_t>(tcfg.threads), 0), gpc(static_cast<size_t>(tcfg.threads), 0);
             std::vector<std::thread> bws;
-            for (int tid = 0; tid < threads; ++tid) {
+            for (int tid = 0; tid < tcfg.threads; ++tid) {
                 bws.emplace_back([&, tid]() {
-                    auto& gt = t_gt[tid]; auto& gg = t_gg[tid];
-                    std::fill(gt.begin(), gt.end(), 0.0f); std::fill(gg.begin(), gg.end(), 0.0f);
-                    for (int b = tid; b < BS; b += threads) {
-                        const auto& s1 = tbuf[t_idx[b]];
-                        float vl = 0, pl = 0;
-                        model.team.forward_backward(s1.f, s1.z, s1.aux, s1.has_pol, s1.legal, s1.pi, gt.data(), 0.25f, &vl, &pl);
-                        tvl[tid] += vl; if (s1.has_pol) { tpl[tid] += pl; ++tpc[tid]; }
-
-                        const auto& s2 = gbuf[g_idx[b]];
-                        float vl2 = 0, pl2 = 0;
-                        model.grem.forward_backward(s2.f, s2.z, s2.aux, s2.has_pol, s2.hand, s2.acts, s2.pi, gg.data(), 0.25f, &vl2, &pl2);
-                        gvl[tid] += vl2; if (s2.has_pol) { gpl[tid] += pl2; ++gpc[tid]; }
+                    auto& gt = t_gt[static_cast<size_t>(tid)];
+                    auto& gg = t_gg[static_cast<size_t>(tid)];
+                    if (train_team) std::fill(gt.begin(), gt.end(), 0.0f);
+                    if (train_grem) std::fill(gg.begin(), gg.end(), 0.0f);
+                    for (int b = tid; b < BS; b += tcfg.threads) {
+                        if (train_team) {
+                            const auto& s1 = tbuf[t_idx[b]];
+                            float vl = 0, pl = 0;
+                            model.team.forward_backward(s1.f, s1.z, s1.aux, s1.has_pol, s1.legal, s1.pi, gt.data(), 0.25f, &vl, &pl);
+                            tvl[static_cast<size_t>(tid)] += vl;
+                            if (s1.has_pol) { tpl[static_cast<size_t>(tid)] += pl; ++tpc[static_cast<size_t>(tid)]; }
+                        }
+                        if (train_grem) {
+                            const auto& s2 = gbuf[g_idx[b]];
+                            float vl2 = 0, pl2 = 0;
+                            model.grem.forward_backward(s2.f, s2.z, s2.aux, s2.has_pol, s2.hand, s2.acts, s2.pi, gg.data(), 0.25f, &vl2, &pl2);
+                            gvl[static_cast<size_t>(tid)] += vl2;
+                            if (s2.has_pol) { gpl[static_cast<size_t>(tid)] += pl2; ++gpc[static_cast<size_t>(tid)]; }
+                        }
                     }
                 });
             }
             for (auto& w : bws) w.join();
-            std::fill(sum_gt.begin(), sum_gt.end(), 0.0f);
-            std::fill(sum_gg.begin(), sum_gg.end(), 0.0f);
-            for (int tid = 0; tid < threads; ++tid) {
-                ltv += tvl[tid]; ltp += tpl[tid]; tp_n += tpc[tid];
-                lgv += gvl[tid]; lgp += gpl[tid]; gp_n += gpc[tid];
-                for (size_t k = 0; k < Gaz2TeamNet::PARAM_COUNT; ++k) sum_gt[k] += t_gt[tid][k];
-                for (size_t k = 0; k < Gaz2GremNet::PARAM_COUNT; ++k) sum_gg[k] += t_gg[tid][k];
-            }
             float inv_bs = 1.0f / static_cast<float>(BS);
-            for (float& x : sum_gt) x *= inv_bs;
-            for (float& x : sum_gg) x *= inv_bs;
-            opt_t.update(model.team.params, sum_gt, lr);
-            opt_g.update(model.grem.params, sum_gg, lr);
+            if (train_team) {
+                std::fill(sum_gt.begin(), sum_gt.end(), 0.0f);
+                for (int tid = 0; tid < tcfg.threads; ++tid) {
+                    ltv += tvl[static_cast<size_t>(tid)];
+                    ltp += tpl[static_cast<size_t>(tid)];
+                    tp_n += tpc[static_cast<size_t>(tid)];
+                    for (size_t k = 0; k < Gaz2TeamNet::PARAM_COUNT; ++k) sum_gt[k] += t_gt[static_cast<size_t>(tid)][k];
+                }
+                for (float& x : sum_gt) x *= inv_bs;
+                opt_t.update(model.team.params, sum_gt, lr, 1e-4f, 2.0f, trunk_end, trunk_lr_scale, l2sp_t, tcfg.l2sp);
+            }
+            if (train_grem) {
+                std::fill(sum_gg.begin(), sum_gg.end(), 0.0f);
+                for (int tid = 0; tid < tcfg.threads; ++tid) {
+                    lgv += gvl[static_cast<size_t>(tid)];
+                    lgp += gpl[static_cast<size_t>(tid)];
+                    gp_n += gpc[static_cast<size_t>(tid)];
+                    for (size_t k = 0; k < Gaz2GremNet::PARAM_COUNT; ++k) sum_gg[k] += t_gg[static_cast<size_t>(tid)][k];
+                }
+                for (float& x : sum_gg) x *= inv_bs;
+                opt_g.update(model.grem.params, sum_gg, lr, 1e-4f, 2.0f, trunk_end, trunk_lr_scale, l2sp_g, tcfg.l2sp);
+            }
         }
 
-        // Save per-generation checkpoint & update historical opponent pool (keep up to 8 recent checkpoints)
-        model.save(out_path);
-        model.save(out_path + ".gen" + std::to_string(gen) + ".bin");
+        // Save per-generation snapshot
+        model.save(tcfg.out_path + ".gen" + std::to_string(gen) + ".bin");
+
+        bool saved_best = false;
+        double val_dup_score = 0.5;
+        double val_brier = 0.0;
+        bool trigger_early_stop = false;
+
+        if (is_finetune) {
+            GremValGateStats vs = eval_gremlin_dup_gate(
+                val_m, tcfg.base_cfg, model, anchor, tcfg.val_pairs, tcfg.val_sims, tcfg.threads, 500000u);
+            val_dup_score = vs.dup_score;
+            val_brier = vs.val_brier;
+            double score = val_dup_score - 1.0 * val_brier;
+            double min_dup = std::max(
+                0.35,
+                0.50 - 1.25 * 0.5 / std::sqrt(static_cast<double>(2 * std::max(1, tcfg.val_pairs))));
+            if (score > best_score + 1e-9 && val_dup_score >= min_dup) {
+                best_score = score;
+                model.save(tcfg.out_path);
+                saved_best = true;
+            }
+            if (tcfg.early_stop && gen >= 1) {
+                double brier_improv = prev_brier - val_brier;
+                double dup_delta = std::fabs(val_dup_score - prev_dup);
+                if (brier_improv < 0.005 && dup_delta < 0.02) {
+                    ++plateau_streak;
+                } else {
+                    plateau_streak = 0;
+                }
+                prev_brier = val_brier;
+                prev_dup = val_dup_score;
+                if (plateau_streak >= 2) {
+                    early_stopped = true;
+                    trigger_early_stop = true;
+                }
+            }
+        } else {
+            model.save(tcfg.out_path);
+            saved_best = true;
+        }
+
         if (gen >= 1) {
             hist_pool.push_back(model);
             if (hist_pool.size() > 8) hist_pool.erase(hist_pool.begin());
         }
 
         double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        double twr = static_cast<double>(tw.load()) / ng;
-        double ar = static_cast<double>(tot_r.load()) / ng;
-        double denom = static_cast<double>(steps) * BS;
+        double twr = static_cast<double>(tw.load()) / std::max(1, ng);
+        double ar = static_cast<double>(tot_r.load()) / std::max(1, ng);
+        double denom = static_cast<double>(std::max(1, steps)) * BS;
         double t_pl = tp_n ? (ltp / tp_n) : 0.0;
         double g_pl = gp_n ? (lgp / gp_n) : 0.0;
-        std::cout << "[GAZ2 " << cfg_label(base_cfg) << " Gen " << gen << "] team_wr=" << std::fixed << std::setprecision(3) << twr
+        std::cout << "[GAZ2 " << cfg_label(tcfg.base_cfg) << " Gen " << gen << "] team_wr=" << std::fixed << std::setprecision(3) << twr
                   << " clk=" << clk.load() << " bal=" << bal.load()
                   << " avgR=" << std::setprecision(2) << ar
                   << " tloss=(" << std::setprecision(3) << (ltv / denom) << "," << t_pl << ")"
                   << " gloss=(" << (lgv / denom) << "," << g_pl << ")"
-                  << " pool=" << hist_pool.size()
+                  << " val=(" << val_dup_score << "," << val_brier << ")"
+                  << " pool=" << hist_pool.size() << "(g=" << pool_games.load() << ")"
                   << " buf=(" << tbuf.size() << "," << gbuf.size() << ")"
+                  << " best=" << (saved_best ? "YES" : "no")
                   << " sec=" << std::setprecision(1) << el << "\n" << std::flush;
         std::ostringstream oss;
         oss << "{\"gen\":" << gen << ",\"team_wr\":" << twr << ",\"clk\":" << clk.load()
             << ",\"bal\":" << bal.load() << ",\"avg_r\":" << ar << ",\"tv_loss\":" << (ltv / denom)
             << ",\"tp_loss\":" << t_pl << ",\"gv_loss\":" << (lgv / denom)
-            << ",\"gp_loss\":" << g_pl << ",\"sec\":" << el << "}";
+            << ",\"gp_loss\":" << g_pl
+            << ",\"lr\":" << lr
+            << ",\"trunk_lr_scale\":" << trunk_lr_scale
+            << ",\"pool_size_before\":" << pool_sz
+            << ",\"hist_pool_games\":" << pool_games.load()
+            << ",\"val_dup_score\":" << val_dup_score
+            << ",\"val_brier\":" << val_brier
+            << ",\"saved_best\":" << (saved_best ? "true" : "false")
+            << ",\"sec\":" << el << "}";
         gen_logs.push_back(oss.str());
-        std::ofstream log(out_path + ".train.json");
-        log << "{\"config\":\"" << cfg_label(base_cfg) << "\",\"min_m\":" << int(min_m) << ",\"max_m\":" << int(max_m)
-            << ",\"min_c\":" << int(min_c) << ",\"max_c\":" << int(max_c) << ",\"generations\":[";
-        for (size_t i = 0; i < gen_logs.size(); ++i) log << (i ? "," : "") << gen_logs[i];
-        log << "]}\n";
+        write_train_json();
+        if (trigger_early_stop) {
+            std::cout << "=== GAZ2 adaptive early stop triggered after gen " << gen << " ===\n" << std::flush;
+            break;
+        }
+    }
+    if (is_finetune && gen_logs.empty() && tcfg.gens == 0) {
+        write_train_json();
     }
 }
 
 // ---------------------------------------------------------------------------
 // Evaluation + 200-Pair Head-to-Head Duplicate Benchmark (GAZ2 vs Wave 9 GAZ1)
 // ---------------------------------------------------------------------------
+static double compute_gremlin_layout_score(const GremState& init) noexcept {
+    uint8_t z_cnt[4]{};
+    uint8_t z_slots[4][9]{};
+    for (uint8_t sl = 0; sl < 9; ++sl) {
+        uint8_t z = init.room_zones[sl];
+        z_slots[z][z_cnt[z]++] = sl;
+    }
+    auto mdist = [](uint8_t a, uint8_t b) noexcept -> int {
+        int ra = a / 3, ca = a % 3, rb = b / 3, cb = b % 3;
+        return std::abs(ra - rb) + std::abs(ca - cb);
+    };
+    double spread = 0.0;
+    for (uint8_t z = 0; z < 4; ++z) {
+        uint8_t ns = z_cnt[z];
+        if (ns >= 2) {
+            int d_sum = 0;
+            for (uint8_t i = 0; i < ns; ++i) {
+                for (uint8_t j = i + 1; j < ns; ++j) {
+                    d_sum += mdist(z_slots[z][i], z_slots[z][j]);
+                }
+            }
+            spread += static_cast<double>(d_sum) / (static_cast<double>(ns * (ns - 1)) * 0.5);
+        }
+    }
+    int corner_dist = 0;
+    for (uint8_t h = 0; h < 4; ++h) {
+        uint8_t z = h;
+        int best = 99;
+        for (uint8_t i = 0; i < z_cnt[z]; ++i) {
+            int d = mdist(init.helper_pos[h], z_slots[z][i]);
+            if (d < best) best = d;
+        }
+        if (best < 99) corner_dist += best;
+    }
+    return spread + 0.25 * static_cast<double>(corner_dist);
+}
+
+static const char* gloss_name(GLoss l) noexcept;
+
 static void eval(
     uint8_t tc_n, const GremAZModel* m_team, const GremAZModel* m_grem,
     int team_sims, int grem_sims, uint32_t seed_start, int count, int threads,
     const std::string& out_path, const GremConfig& cfg,
     const std::string& tpol, const std::string& gpol,
-    const Gaz1Model* g1_team = nullptr, const Gaz1Model* g1_grem = nullptr) {
+    bool summary_only = false, bool trace_metrics = false,
+    const Gaz1Model* g1_team = nullptr, const Gaz1Model* g1_grem = nullptr,
+    const std::string& model_path = "",
+    const std::string& model_team_sha = "",
+    const std::string& model_grem_sha = "") {
+    if (tpol != "az" && tpol != "gaz1" && tpol != "mixed" &&
+        tpol != "heur" && tpol != "heuristic" && tpol != "random") {
+        throw std::runtime_error("Unknown team policy: " + tpol);
+    }
+    if (gpol != "az" && gpol != "gaz1" &&
+        gpol != "heur" && gpol != "heuristic" && gpol != "random") {
+        throw std::runtime_error("Unknown gremlin policy: " + gpol);
+    }
     auto t0 = std::chrono::steady_clock::now();
-    struct Row { bool tw; uint8_t grem, rounds, done, blk; GLoss loss; uint16_t handoffs, guards; };
+    struct Row {
+        uint32_t seed = 0;
+        bool tw = false;
+        uint8_t grem = 0, rounds = 0, done = 0, m_left = 0, blk = 0;
+        uint8_t clock_rem = 0, shields = 0;
+        GLoss loss = GLoss::NONE;
+        uint16_t handoffs = 0, guards = 0;
+        uint16_t abba_solo = 0, nael_lt = 0, mommy_free = 0, mommy_clut = 0, mekimi_tc = 0;
+        uint16_t ic = 0, snack = 0, aviel = 0;
+        double layout_score = 0.0;
+        std::vector<float> v_r;
+        std::vector<float> v_r_grem;
+        uint16_t n_team_tac = 0, n_grem_tac = 0;
+        uint16_t n_team_cas_fpu = 0, n_grem_cas_fpu = 0, n_qcas_gt_qbest = 0;
+        std::vector<GremStepTrace> team_traces;
+        std::vector<GremStepTrace> grem_traces;
+    };
     std::vector<Row> rows(static_cast<size_t>(count));
+    int nt = std::max(1, std::min(threads, std::max(1, count)));
     std::vector<std::thread> ws;
-    for (int t = 0; t < threads; ++t) {
+    for (int t = 0; t < nt; ++t) {
         ws.emplace_back([&, t]() {
             GremISMCTS mcts;
-            SearchCfg tcfg{}; tcfg.simulations = team_sims; tcfg.use_tactical = true; tcfg.legacy_gaz1 = g1_team;
-            SearchCfg gcfg{}; gcfg.simulations = grem_sims; gcfg.use_tactical = true; gcfg.legacy_gaz1 = g1_grem;
-            for (int gi = t; gi < count; gi += threads) {
+            SearchCfg tcfg{};
+            tcfg.simulations = team_sims;
+            tcfg.use_tactical = true;
+            tcfg.collect_trace = trace_metrics;
+            tcfg.legacy_gaz1 = g1_team;
+            SearchCfg gcfg{};
+            gcfg.simulations = grem_sims;
+            gcfg.use_tactical = true;
+            gcfg.collect_trace = trace_metrics;
+            gcfg.legacy_gaz1 = g1_grem;
+            for (int gi = t; gi < count; gi += nt) {
                 uint32_t sd = seed_start + static_cast<uint32_t>(gi);
                 FastRng rng(80809ULL + sd * 31ULL);
                 GremState s = create_initial(tc_n, sd, static_cast<int8_t>(gi % 4), cfg);
+                double lscore = compute_gremlin_layout_score(s);
                 TeamCanon tc;
+                Row row{};
+                row.seed = sd;
+                row.layout_score = lscore;
+                uint8_t last_tr = 0, last_gr = 0;
                 for (int st = 0; st < 200 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
                     if (s.phase == GPhase::GREMLIN_TURN) {
+                        bool need_gv = trace_metrics && (s.round_num > last_gr);
                         uint8_t ga = 0;
-                        if (gpol == "az" || gpol == "gaz1") ga = mcts.search_grem(to_grem_obs(s), m_grem, gcfg, rng).action;
-                        else ga = grem_heuristic(s);
+                        if (gpol == "az" || gpol == "gaz1") {
+                            GremObs go = to_grem_obs(s);
+                            SearchOut out = mcts.search_grem(go, m_grem, gcfg, rng);
+                            ga = out.action;
+                            if (need_gv) { row.v_r_grem.push_back(std::clamp(out.root_q, 0.0f, 1.0f)); last_gr = s.round_num; }
+                            if (trace_metrics) {
+                                if (out.used_tactical) ++row.n_grem_tac;
+                                else if (out.step_trace.valid) {
+                                    if (out.step_trace.n_legal >= 2) {
+                                        if (out.step_trace.cas_fpu_fallback) ++row.n_grem_cas_fpu;
+                                        if (out.step_trace.q_cas > out.step_trace.q_best + 1e-4f) ++row.n_qcas_gt_qbest;
+                                    }
+                                    row.grem_traces.push_back(out.step_trace);
+                                }
+                            }
+                        } else {
+                            if (need_gv) {
+                                float gv = 1.0f - team_progress(s);
+                                if (m_grem) { ObsFeat ff; fill_grem_feat(to_grem_obs(s), ff); gv = m_grem->grem.eval_value(ff); }
+                                row.v_r_grem.push_back(std::clamp(gv, 0.0f, 1.0f));
+                                last_gr = s.round_num;
+                            }
+                            if (gpol == "random") {
+                                Vec<uint8_t, 27> la;
+                                get_grem_actions(s, la);
+                                ga = la.empty() ? 0 : la.d[rng.next_below(la.sz)];
+                            } else {
+                                ga = grem_heuristic(s);
+                            }
+                        }
                         apply_grem_action(s, ga);
                     } else {
+                        bool need_tv = trace_metrics && (s.round_num > last_tr);
+                        bool kid_turn = (tpol == "mixed") &&
+                            (s.active_helper == HELPER_NAEL || s.active_helper == HELPER_MEKIMI);
                         uint8_t ta = TA_END;
-                        if (tpol == "az" || tpol == "gaz1") ta = mcts.search_team(to_team_obs(s), tc, m_team, tcfg, rng).action;
-                        else ta = team_heuristic(s, tc);
+                        if ((tpol == "az" || tpol == "gaz1" || (tpol == "mixed" && !kid_turn))) {
+                            TeamObs to = to_team_obs(s);
+                            SearchOut out = mcts.search_team(to, tc, m_team, tcfg, rng);
+                            ta = out.action;
+                            if (need_tv) { row.v_r.push_back(std::clamp(out.root_q, 0.0f, 1.0f)); last_tr = s.round_num; }
+                            if (trace_metrics) {
+                                if (out.used_tactical) ++row.n_team_tac;
+                                else if (out.step_trace.valid) {
+                                    if (out.step_trace.n_legal >= 2) {
+                                        if (out.step_trace.cas_fpu_fallback) ++row.n_team_cas_fpu;
+                                        if (out.step_trace.q_cas > out.step_trace.q_best + 1e-4f) ++row.n_qcas_gt_qbest;
+                                    }
+                                    row.team_traces.push_back(out.step_trace);
+                                }
+                            }
+                        } else {
+                            if (need_tv) {
+                                float tv = team_progress(s);
+                                if (m_team) { ObsFeat ff; fill_team_feat(to_team_obs(s), ff); tv = m_team->team.eval_value(ff); }
+                                row.v_r.push_back(std::clamp(tv, 0.0f, 1.0f));
+                                last_tr = s.round_num;
+                            }
+                            if (tpol == "random") {
+                                Vec<uint8_t, 40> la;
+                                get_team_actions(s, tc, la);
+                                ta = la.empty() ? TA_END : la.d[rng.next_below(la.sz)];
+                            } else {
+                                ta = team_heuristic(s, tc);
+                            }
+                        }
                         apply_team_action(s, tc, ta);
                     }
                 }
-                rows[static_cast<size_t>(gi)] = {s.phase == GPhase::TEAM_WIN, s.gremlin_helper, s.round_num,
-                                                 s.done_chores.sz, count_blocked_rooms(s.rooms_mask), s.loss,
-                                                 s.handoffs_used, s.abba_guards};
+                row.tw = (s.phase == GPhase::TEAM_WIN);
+                row.grem = s.gremlin_helper;
+                row.rounds = s.round_num;
+                row.done = s.done_chores.sz;
+                row.m_left = static_cast<uint8_t>(std::max(0, int(s.total_chores) - int(s.done_chores.sz)));
+                row.blk = count_blocked_rooms(s.rooms_mask);
+                row.clock_rem = s.clock_rem();
+                row.shields = s.clock_shields.sz;
+                row.loss = s.loss;
+                row.handoffs = s.handoffs_used;
+                row.guards = s.abba_guards;
+                row.abba_solo = s.abba_solo_cleanups;
+                row.nael_lt = s.nael_learning_towers;
+                row.mommy_free = s.mommy_free_errands;
+                row.mommy_clut = s.mommy_cluttered_errands;
+                row.mekimi_tc = s.mekimi_turbo_crawls;
+                row.ic = s.ice_coffee_uses;
+                row.snack = s.snack_summons_uses;
+                row.aviel = s.aviel_uses;
+                rows[static_cast<size_t>(gi)] = std::move(row);
             }
         });
     }
     for (auto& w : ws) w.join();
-    int tw = 0, l_clk = 0, l_bal = 0, bw[4]{}, bn[4]{};
+    int tw = 0, l_clk = 0, l_bal = 0, bw[4]{}, bn[4]{}, nb = 0, ew = 0;
     double sr = 0, sd_sum = 0, sho = 0, sgd = 0, sblk = 0;
+    double s_abba_s = 0, s_nael = 0, s_mom_f = 0, s_mom_c = 0, s_mek = 0;
+    double s_ic = 0, s_sn = 0, s_av = 0;
+    double s_spare_win = 0, s_mleft_loss = 0;
     for (const auto& r : rows) {
         ++bn[r.grem];
-        if (r.tw) { ++tw; ++bw[r.grem]; }
-        else if (r.loss == GLoss::SHABBAT_CLOCK) ++l_clk;
-        else if (r.loss == GLoss::TOTAL_BALAGAN) ++l_bal;
+        if (r.tw) {
+            ++tw; ++bw[r.grem];
+            int spare = std::max(0, int(r.clock_rem) - 1 + int(r.shields));
+            s_spare_win += spare;
+            if (r.clock_rem <= 1 && r.shields == 0) ++nb;
+        } else {
+            if (r.loss == GLoss::SHABBAT_CLOCK) ++l_clk;
+            else if (r.loss == GLoss::TOTAL_BALAGAN) ++l_bal;
+            s_mleft_loss += r.m_left;
+            if (r.m_left <= 2) ++nb;
+            if (r.rounds <= 3) ++ew;
+        }
         sr += r.rounds; sd_sum += r.done; sho += r.handoffs; sgd += r.guards; sblk += r.blk;
+        s_abba_s += r.abba_solo; s_nael += r.nael_lt; s_mom_f += r.mommy_free;
+        s_mom_c += r.mommy_clut; s_mek += r.mekimi_tc;
+        s_ic += r.ic; s_sn += r.snack; s_av += r.aviel;
     }
     double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     double inv = 1.0 / std::max(1, count);
+    double inv_w = tw > 0 ? 1.0 / tw : 0.0;
+    double inv_l = (count - tw) > 0 ? 1.0 / (count - tw) : 0.0;
     std::string lbl = cfg_label(cfg);
+    GremFullConfig fc{tc_n, cfg};
+    std::string m_sha_single = (!model_team_sha.empty() && model_team_sha == model_grem_sha)
+        ? model_team_sha
+        : (model_team_sha.empty() ? model_grem_sha : model_team_sha);
     if (!out_path.empty()) {
         std::ofstream ofs(out_path);
         ofs << std::fixed << std::setprecision(4)
             << "{\"engine\":\"gremlin_az2\",\"config\":\"" << lbl
-            << "\",\"team_policy\":\"" << tpol << "\",\"grem_policy\":\"" << gpol
+            << "\",\"config_json\":" << grem_config_to_json(fc)
+            << ",\"team_policy\":\"" << tpol << "\",\"grem_policy\":\"" << gpol
             << "\",\"team_sims\":" << team_sims << ",\"grem_sims\":" << grem_sims
+            << ",\"trace_metrics\":" << (trace_metrics ? "true" : "false")
+            << ",\"model_path\":" << (model_path.empty() ? "null" : shabbat::json_escape(model_path))
+            << ",\"model_sha256\":" << (m_sha_single.empty() ? "null" : shabbat::json_escape(m_sha_single))
+            << ",\"model_team_sha256\":" << (model_team_sha.empty() ? "null" : shabbat::json_escape(model_team_sha))
+            << ",\"model_grem_sha256\":" << (model_grem_sha.empty() ? "null" : shabbat::json_escape(model_grem_sha))
             << ",\"seed_start\":" << seed_start << ",\"total_chores\":" << int(tc_n)
             << ",\"games\":" << count << ",\"team_wins\":" << tw << ",\"gremlin_wins\":" << (count - tw)
             << ",\"team_win_rate\":" << (tw * inv) << ",\"gremlin_win_rate\":" << ((count - tw) * inv)
             << ",\"loss_shabbat_clock\":" << l_clk << ",\"loss_total_balagan\":" << l_bal
             << ",\"avg_rounds\":" << (sr * inv) << ",\"avg_missions_done\":" << (sd_sum * inv)
-            << ",\"avg_blocked_end\":" << (sblk * inv) << ",\"elapsed_sec\":" << el << "}\n";
+            << ",\"avg_blocked_end\":" << (sblk * inv)
+            << ",\"nail_biter_rate\":" << (nb * inv)
+            << ",\"early_wipe_rate\":" << (ew * inv)
+            << ",\"avg_spare_rounds_on_win\":" << (s_spare_win * inv_w)
+            << ",\"avg_missions_left_on_loss\":" << (s_mleft_loss * inv_l)
+            << ",\"seed_wins\":[";
+        for (int i = 0; i < count; ++i) ofs << (i ? "," : "") << (rows[static_cast<size_t>(i)].tw ? 1 : 0);
+        ofs << "],\"subset_wins\":[" << bw[0] << "," << bw[1] << "," << bw[2] << "," << bw[3]
+            << "],\"subset_counts\":[" << bn[0] << "," << bn[1] << "," << bn[2] << "," << bn[3]
+            << "],\"subset_wrs\":[";
+        for (int k = 0; k < 4; ++k) ofs << (k ? "," : "") << (bn[k] > 0 ? double(bw[k]) / bn[k] : 0.0);
+        ofs << "],\"helper_equity\":{"
+            << "\"abba_solo_cleanups_per_game\":" << (s_abba_s * inv)
+            << ",\"abba_clutter_guards_per_game\":" << (sgd * inv)
+            << ",\"nael_learning_towers_per_game\":" << (s_nael * inv)
+            << ",\"mommy_free_errands_per_game\":" << (s_mom_f * inv)
+            << ",\"mommy_cluttered_errands_per_game\":" << (s_mom_c * inv)
+            << ",\"mekimi_turbo_crawls_per_game\":" << (s_mek * inv)
+            << "},\"tool_usage\":{"
+            << "\"ice_coffee_per_game\":" << (s_ic * inv)
+            << ",\"snack_summons_per_game\":" << (s_sn * inv)
+            << ",\"aviel_per_game\":" << (s_av * inv)
+            << "},\"elapsed_sec\":" << el;
+        if (!summary_only) {
+            auto wr_traces = [&](const char* key, const std::vector<GremStepTrace>& trs) {
+                ofs << ",\"" << key << "\":[";
+                for (size_t i = 0; i < trs.size(); ++i) {
+                    const auto& t = trs[i];
+                    if (i > 0) ofs << ",";
+                    ofs << "[" << t.q_best << "," << t.q_2nd << "," << t.q_top50 << ","
+                        << t.q_cas << "," << int(t.n_legal) << "," << t.h_pi << "," << int(t.n_cushion) << "]";
+                }
+                ofs << "]";
+            };
+            ofs << ",\"rows\":[";
+            for (int i = 0; i < count; ++i) {
+                const auto& r = rows[static_cast<size_t>(i)];
+                if (i > 0) ofs << ",";
+                ofs << std::setprecision(6)
+                    << "{\"seed\":" << r.seed
+                    << ",\"won\":" << (r.tw ? "true" : "false")
+                    << ",\"gremlin_helper\":" << int(r.grem)
+                    << ",\"rounds_played\":" << int(r.rounds)
+                    << ",\"missions_done\":" << int(r.done)
+                    << ",\"missions_left\":" << int(r.m_left)
+                    << ",\"blocked_end\":" << int(r.blk)
+                    << ",\"clock_remaining\":" << int(r.clock_rem)
+                    << ",\"clock_shields_left\":" << int(r.shields)
+                    << ",\"loss_category\":\"" << gloss_name(r.loss) << "\""
+                    << ",\"layout_score\":" << r.layout_score
+                    << ",\"abba_solo_cleanups\":" << r.abba_solo
+                    << ",\"abba_clutter_guards\":" << r.guards
+                    << ",\"nael_learning_towers\":" << r.nael_lt
+                    << ",\"mommy_free_errands\":" << r.mommy_free
+                    << ",\"mommy_cluttered_errands\":" << r.mommy_clut
+                    << ",\"mekimi_turbo_crawls\":" << r.mekimi_tc
+                    << ",\"ice_coffee_uses\":" << r.ic
+                    << ",\"snack_summons_uses\":" << r.snack
+                    << ",\"aviel_uses\":" << r.aviel;
+                if (trace_metrics) {
+                    ofs << ",\"v_r\":[";
+                    for (size_t j = 0; j < r.v_r.size(); ++j) ofs << (j ? "," : "") << r.v_r[j];
+                    ofs << "],\"v_r_grem\":[";
+                    for (size_t j = 0; j < r.v_r_grem.size(); ++j) ofs << (j ? "," : "") << r.v_r_grem[j];
+                    ofs << "],\"n_team_tactical_steps\":" << r.n_team_tac
+                        << ",\"n_grem_tactical_steps\":" << r.n_grem_tac
+                        << ",\"n_team_cas_fpu\":" << r.n_team_cas_fpu
+                        << ",\"n_grem_cas_fpu\":" << r.n_grem_cas_fpu
+                        << ",\"n_qcas_gt_qbest\":" << r.n_qcas_gt_qbest;
+                    wr_traces("team_traces", r.team_traces);
+                    wr_traces("grem_traces", r.grem_traces);
+                }
+                ofs << "}";
+            }
+            ofs << "]";
+        }
+        ofs << "}\n";
     }
     std::cout << "[GAZ2-EVAL " << lbl << " " << int(tc_n) << "M " << tpol << "(" << team_sims << ")/" << gpol << "(" << grem_sims << ")] "
               << "Team=" << tw << "/" << count << " (" << std::fixed << std::setprecision(1) << (100.0 * tw * inv) << "%) "
@@ -2687,17 +3667,49 @@ static void run_tests() {
     std::cout << "[PASS] GAZ2 save/load/export-int8 verified; 200-sim multi-ply IS-MCTS speed: " << std::fixed << std::setprecision(2) << ms << " ms/step (1 core)\n";
 }
 
+static int parse_int_strict_grem(const std::string& s, const std::string& flag) {
+    size_t pos = 0;
+    int val = 0;
+    try {
+        val = std::stoi(s, &pos);
+    } catch (const std::exception&) {
+        throw std::runtime_error("Invalid integer for " + flag + ": " + s);
+    }
+    if (pos != s.size()) {
+        throw std::runtime_error("Invalid integer for " + flag + ": " + s);
+    }
+    return val;
+}
+
+static uint8_t parse_u8_flag(const std::string& s, const std::string& flag) {
+    int val = parse_int_strict_grem(s, flag);
+    if (val < 0 || val > 255) {
+        throw std::runtime_error("Out of range " + flag + ": " + std::to_string(val));
+    }
+    return static_cast<uint8_t>(val);
+}
+
+static bool is_cfg_flag(const std::string& a) {
+    return a == "--rhythm" || a == "--balagan" || a == "--clocks" || a == "--start-tools" ||
+           a == "--box-aviel" || a == "--allow-lure" || a == "--tool-on-tc" || a == "--grem-plays";
+}
+
 static void parse_cfg_flags(int argc, char** argv, GremConfig& cfg) {
-    for (int i = 2; i + 1 < argc; ++i) {
+    for (int i = 2; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--rhythm") { cfg.rhythm = parse_rhythm(argv[++i]); if (cfg.rhythm == 3) cfg.grem_plays = 3; }
-        else if (a == "--balagan") cfg.balagan_limit = static_cast<uint8_t>(std::stoi(argv[++i]));
-        else if (a == "--clocks") cfg.clock_len = static_cast<uint8_t>(std::stoi(argv[++i]));
-        else if (a == "--start-tools") cfg.start_tools = static_cast<uint8_t>(std::stoi(argv[++i]));
-        else if (a == "--box-aviel") cfg.box_aviel = (std::stoi(argv[++i]) != 0);
-        else if (a == "--allow-lure") cfg.allow_lure = (std::stoi(argv[++i]) != 0);
-        else if (a == "--tool-on-tc") cfg.tool_on_team_chore = (std::stoi(argv[++i]) != 0);
-        else if (a == "--grem-plays") cfg.grem_plays = static_cast<uint8_t>(std::stoi(argv[++i]));
+        if (!is_cfg_flag(a)) continue;
+        if (i + 1 >= argc) {
+            throw std::runtime_error("Missing value for " + a);
+        }
+        std::string v = argv[++i];
+        if (a == "--rhythm") { cfg.rhythm = parse_rhythm(v); if (cfg.rhythm == 3) cfg.grem_plays = 3; }
+        else if (a == "--balagan") cfg.balagan_limit = parse_u8_flag(v, a);
+        else if (a == "--clocks") cfg.clock_len = parse_u8_flag(v, a);
+        else if (a == "--start-tools") cfg.start_tools = parse_u8_flag(v, a);
+        else if (a == "--box-aviel") cfg.box_aviel = (parse_int_strict_grem(v, a) != 0);
+        else if (a == "--allow-lure") cfg.allow_lure = (parse_int_strict_grem(v, a) != 0);
+        else if (a == "--tool-on-tc") cfg.tool_on_team_chore = (parse_int_strict_grem(v, a) != 0);
+        else if (a == "--grem-plays") cfg.grem_plays = parse_u8_flag(v, a);
     }
 }
 
@@ -2800,12 +3812,1023 @@ static void verify_ts_parity(const std::string& path) {
     std::cout << "[PASS] Gremlin TS<->C++ bit-for-bit parity verified: " << setups_ok << " setups, " << steps_ok << " trace steps!\n";
 }
 
+static void run_fuzz_configs(int n) {
+    if (n <= 0) throw std::runtime_error("--fuzz-configs requires N > 0");
+    FastRng rng(20261226ULL);
+    GremAZModel model;
+    model.init(4242ULL);
+    GremISMCTS mcts;
+    static constexpr uint8_t kRhythms[4] = {0, 1, 2, 3};
+    int invar_team = 0, invar_grem = 0;
+
+    for (int i = 0; i < n; ++i) {
+        GremFullConfig fc{};
+        fc.total_chores = static_cast<uint8_t>(4 + rng.next_below(15)); // [4, 18]
+        uint8_t rh = (i < 4) ? kRhythms[i] : static_cast<uint8_t>(rng.next_below(4));
+        fc.cfg.rhythm = rh;
+        fc.cfg.grem_plays = canonical_grem_plays_for(rh);
+        fc.cfg.balagan_limit = static_cast<uint8_t>(3 + rng.next_below(5)); // [3, 7]
+        fc.cfg.clock_len = static_cast<uint8_t>(4 + rng.next_below(5));     // [4, 8]
+        fc.cfg.start_tools = static_cast<uint8_t>(1 + rng.next_below(3));   // [1, 3]
+        fc.cfg.tool_on_team_chore = (rng.next_below(2) != 0);
+        fc.cfg.box_aviel = (rng.next_below(2) != 0);
+        fc.cfg.allow_lure = (rng.next_below(2) != 0);
+        validate_grem_config(fc);
+
+        std::string j1 = grem_config_to_json(fc);
+        GremFullConfig fc2 = parse_grem_config_json(shabbat::parse_json(j1));
+        std::string j2 = grem_config_to_json(fc2);
+        if (j1 != j2) {
+            std::cerr << "FAIL gremlin fuzz JSON roundtrip: " << j1 << " vs " << j2 << "\n";
+            std::exit(1);
+        }
+
+        GremState s = create_initial(fc.total_chores, static_cast<uint32_t>(30000 + i), static_cast<int8_t>(i % 4), fc.cfg);
+        TeamCanon tc{};
+        std::string err;
+        bool checked_t = false, checked_g = false;
+        for (int st = 0; st < 200 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
+            if (!verify_72(s, &err)) {
+                std::cerr << "FAIL gremlin fuzz 72-card cfg=" << j1 << " err=" << err << "\n";
+                std::exit(1);
+            }
+            if (s.phase == GPhase::TEAM_TURN && !checked_t && s.round_num >= 2) {
+                TeamObs o = to_team_obs(s);
+                GremState p = s;
+                if (p.gremlin_hand.sz > 1) rng.shuffle(p.gremlin_hand.d, p.gremlin_hand.sz);
+                if (p.gremlin_deck.sz > 1) rng.shuffle(p.gremlin_deck.d, p.gremlin_deck.sz);
+                if (p.chore_deck.sz > 1) rng.shuffle(p.chore_deck.d, p.chore_deck.sz);
+                if (p.tool_deck.sz > 1) rng.shuffle(p.tool_deck.d, p.tool_deck.sz);
+                p.seed ^= 0x13579BDFu;
+                TeamObs po = to_team_obs(p);
+                if (!(po == o)) {
+                    std::cerr << "FAIL gremlin fuzz TeamObs leak cfg=" << j1 << "\n";
+                    std::exit(1);
+                }
+                SearchCfg sc{}; sc.simulations = 16;
+                FastRng r1(1100ULL + i), r2(1100ULL + i);
+                if (mcts.search_team(o, tc, &model, sc, r1).action != mcts.search_team(po, tc, &model, sc, r2).action) {
+                    std::cerr << "FAIL gremlin fuzz Team IS-MCTS invariance cfg=" << j1 << "\n";
+                    std::exit(1);
+                }
+                checked_t = true;
+                ++invar_team;
+            }
+            if (s.phase == GPhase::GREMLIN_TURN && !checked_g && s.round_num >= 2) {
+                GremObs o = to_grem_obs(s);
+                GremState p = s;
+                if (p.gremlin_deck.sz > 1) rng.shuffle(p.gremlin_deck.d, p.gremlin_deck.sz);
+                if (p.chore_deck.sz > 1) rng.shuffle(p.chore_deck.d, p.chore_deck.sz);
+                if (p.tool_deck.sz > 1) rng.shuffle(p.tool_deck.d, p.tool_deck.sz);
+                p.seed ^= 0x2468ACE0u;
+                GremObs po = to_grem_obs(p);
+                if (!(po == o)) {
+                    std::cerr << "FAIL gremlin fuzz GremObs leak cfg=" << j1 << "\n";
+                    std::exit(1);
+                }
+                SearchCfg sc{}; sc.simulations = 16;
+                FastRng r1(2200ULL + i), r2(2200ULL + i);
+                if (mcts.search_grem(o, &model, sc, r1).action != mcts.search_grem(po, &model, sc, r2).action) {
+                    std::cerr << "FAIL gremlin fuzz Grem IS-MCTS invariance cfg=" << j1 << "\n";
+                    std::exit(1);
+                }
+                checked_g = true;
+                ++invar_grem;
+            }
+            if (s.phase == GPhase::GREMLIN_TURN) apply_grem_action(s, grem_heuristic(s));
+            else apply_team_action(s, tc, team_heuristic(s, tc));
+        }
+    }
+
+    // Verify single-legal-action root_q evaluates the value net (not hardcoded 0.5f)
+    {
+        GremState st = create_initial(10, 40001u, 0, GremConfig{});
+        st.phase = GPhase::TEAM_TURN;
+        st.actions_rem = 0;
+        st.mommy_free_used = true;
+        while (!st.ready_tools.empty()) { st.tool_discard.push(st.ready_tools.d[--st.ready_tools.sz]); }
+        for (int h = 0; h < 4; ++h) {
+            while (!st.carried[h].empty()) { st.done_chores.push(st.carried[h].d[--st.carried[h].sz]); }
+        }
+        TeamCanon tc{};
+        Vec<uint8_t, 40> ta;
+        get_team_actions(st, tc, ta);
+        if (ta.sz != 1) {
+            std::cerr << "FAIL expected 1 team action in single-action check, got " << int(ta.sz) << "\n";
+            std::exit(1);
+        }
+        TeamObs to = to_team_obs(st);
+        ObsFeat ff;
+        fill_team_feat(to, ff);
+        float exp_v = std::clamp(model.team.eval_value(ff), 0.0f, 1.0f);
+        SearchCfg sc{}; sc.simulations = 8; sc.collect_trace = true;
+        FastRng r(77ULL);
+        SearchOut out = mcts.search_team(to, tc, &model, sc, r);
+        if (std::fabs(out.root_q - exp_v) > 1e-5f || out.step_trace.n_legal != 1) {
+            std::cerr << "FAIL team single-action root_q mismatch: got=" << out.root_q << " exp=" << exp_v << "\n";
+            std::exit(1);
+        }
+    }
+    {
+        GremState sg = create_initial(10, 40002u, 0, GremConfig{});
+        sg.phase = GPhase::GREMLIN_TURN;
+        // Keep only 1 card in hand and block every room so canonical no-op emits exactly 1 play
+        while (sg.gremlin_hand.sz > 1) { sg.gremlin_deck.push(sg.gremlin_hand.d[--sg.gremlin_hand.sz]); }
+        for (uint8_t sl = 0; sl < 9; ++sl) sg.rooms_mask = shabbat::set_room_state(sg.rooms_mask, sl, shabbat::ROOM_BLOCKED);
+        Vec<uint8_t, 27> ga;
+        get_grem_actions(sg, ga);
+        if (ga.sz != 1) {
+            std::cerr << "FAIL expected 1 grem action in single-action check, got " << int(ga.sz) << "\n";
+            std::exit(1);
+        }
+        GremObs go = to_grem_obs(sg);
+        ObsFeat ff;
+        fill_grem_feat(go, ff);
+        float exp_v = std::clamp(model.grem.eval_value(ff), 0.0f, 1.0f);
+        SearchCfg sc{}; sc.simulations = 8; sc.collect_trace = true;
+        FastRng r(88ULL);
+        SearchOut out = mcts.search_grem(go, &model, sc, r);
+        if (std::fabs(out.root_q - exp_v) > 1e-5f || out.step_trace.n_legal != 1) {
+            std::cerr << "FAIL grem single-action root_q mismatch: got=" << out.root_q << " exp=" << exp_v << "\n";
+            std::exit(1);
+        }
+    }
+
+    std::cout << "[PASS] Gremlin fuzz-configs verified: " << n << " configs, "
+              << invar_team << " team + " << invar_grem << " grem invariance checks, single-action root_q exact\n";
+}
+
+static const char* zch(uint8_t z) noexcept { static const char* Z[4] = {"K", "D", "T", "U"}; return z < 4 ? Z[z] : "?"; }
+static const char* rsch(uint8_t st) noexcept { return st == ROOM_BLOCKED ? "B" : (st == ROOM_CLUTTERED ? "c" : "."); }
+
+static void render_tp_team(const TeamObs& o, const Vec<uint8_t, 40>& acts, const std::vector<std::string>& log) {
+    if (!log.empty()) {
+        std::cout << "Log: " << log.back() << "\n";
+    }
+    std::cout << "TEAM R" << int(o.round_num) << " S" << int(o.step_in_round)
+              << " Act=" << SEAT_ORDER[o.active_helper] << "@" << int(o.helper_pos[o.active_helper])
+              << " AP=" << int(o.actions_rem) << "/2"
+              << " Grem=" << SEAT_ORDER[o.gremlin_helper]
+              << " Blk=" << int(count_blocked_rooms(o.rooms_mask)) << "/" << int(o.cfg.balagan_limit)
+              << " Clk=" << int(o.clock_rem) << "/" << int(o.cfg.clock_len)
+              << " Done=" << int(o.done_sz) << "/" << int(o.total_chores) << "\n";
+    std::cout << "Rooms:";
+    for (uint8_t sl = 0; sl < 9; ++sl) std::cout << " " << int(sl) << ":" << zch(o.room_zones[sl]) << rsch(get_room_state(o.rooms_mask, sl));
+    std::cout << " | Pos:";
+    for (uint8_t h = 0; h < 4; ++h) std::cout << " " << SEAT_ORDER[h] << "@" << int(o.helper_pos[h]);
+    std::cout << "\nChores:";
+    for (uint8_t i = 0; i < o.chore_row.sz; ++i) {
+        uint8_t cid = o.chore_row.d[i];
+        std::cout << " " << CHORE_IDS[cid] << (CHORE_IS_ERRAND[cid] ? ":E(" : ":T(")
+                  << zch(CHORE_START_ZONE[cid]);
+        if (CHORE_IS_ERRAND[cid]) std::cout << "->" << zch(static_cast<uint8_t>(CHORE_END_ZONE[cid]));
+        std::cout << ")";
+    }
+    int ic = 0, sn = 0, av = 0;
+    for (uint8_t i = 0; i < o.ready_tools.sz; ++i) {
+        uint8_t k = TOOL_KIND_BY_IDX[o.ready_tools.d[i]];
+        if (k == 0) ++ic; else if (k == 1) ++sn; else ++av;
+    }
+    std::cout << "\nTools: IC=" << ic << " SN=" << sn << " AV=" << av << " | Shd=" << int(o.clock_shields_sz) << "\n";
+    bool anyc = false;
+    for (uint8_t h = 0; h < 4; ++h) if (h != o.gremlin_helper && !o.carried[h].empty()) {
+        if (!anyc) { std::cout << "Carry:"; anyc = true; }
+        std::cout << " " << SEAT_ORDER[h] << "=[";
+        for (uint8_t i = 0; i < o.carried[h].sz; ++i) std::cout << (i ? "," : "") << CHORE_IDS[o.carried[h].d[i]];
+        std::cout << "]";
+    }
+    if (anyc) std::cout << "\n";
+    std::cout << "Moves:\n";
+    for (uint8_t i = 0; i < acts.sz; ++i) std::cout << int(i) << ": " << tact_cmd(acts.d[i]) << "\n";
+}
+
+static void render_tp_grem(const GremObs& o, const Vec<uint8_t, 27>& acts, const std::vector<std::string>& log) {
+    if (!log.empty()) {
+        std::cout << "Log: " << log.back() << "\n";
+    }
+    int pn = (o.cfg.rhythm == 0) ? ((o.step_in_round + 1) / 2) : ((o.cfg.rhythm == 1) ? (o.step_in_round == 1 ? 1 : 2) : (o.step_in_round - 2));
+    std::cout << "GREM(" << SEAT_ORDER[o.gremlin_helper] << ") R" << int(o.round_num)
+              << " P" << pn << "/" << int(o.cfg.grem_plays)
+              << " Blk=" << int(count_blocked_rooms(o.rooms_mask)) << "/" << int(o.cfg.balagan_limit)
+              << " Clk=" << int(o.clock_rem) << "/" << int(o.cfg.clock_len)
+              << " Done=" << int(o.done_sz) << "/" << int(o.total_chores) << "\n";
+    std::cout << "Rooms:";
+    for (uint8_t sl = 0; sl < 9; ++sl) std::cout << " " << int(sl) << ":" << zch(o.room_zones[sl]) << rsch(get_room_state(o.rooms_mask, sl));
+    std::cout << " | Pos:";
+    for (uint8_t h = 0; h < 4; ++h) std::cout << " " << SEAT_ORDER[h] << "@" << int(o.helper_pos[h]);
+    std::cout << "\nTools: IC=" << int(o.ready_tool_counts[0]) << " SN=" << int(o.ready_tool_counts[1])
+              << " AV=" << int(o.ready_tool_counts[2]) << " | Shd=" << int(o.clock_shields_sz) << "\n";
+    std::cout << "Your Hand (" << int(o.gremlin_hand.sz) << "):\n";
+    for (uint8_t ci = 0; ci < o.gremlin_hand.sz; ++ci) std::cout << "  card " << int(ci) << ": " << slab(o.gremlin_hand.d[ci]) << "\n";
+    std::cout << "Moves:\n";
+    for (uint8_t i = 0; i < acts.sz; ++i) {
+        uint8_t ga = acts.d[i];
+        uint8_t ci = ga / 9, sl = ga % 9;
+        std::cout << int(i) << ": play " << int(ci) << " " << int(sl)
+                  << " (" << zch(o.room_zones[sl]) << rsch(get_room_state(o.rooms_mask, sl)) << ")\n";
+    }
+}
+
+static void tp_auto_advance_ai(PlaySession& ps, const GremAZModel* model, GremISMCTS& mcts) {
+    FastRng rng(0x9E3779B97F4A7C15ULL ^ (uint64_t(ps.s.seed) * 1315423911ULL) ^ (uint64_t(ps.rng_step) * 2654435761ULL));
+    while (ps.s.phase != GPhase::TEAM_WIN && ps.s.phase != GPhase::GREMLIN_WIN) {
+        bool human_turn = (ps.side == 0) ? (ps.s.phase != GPhase::GREMLIN_TURN) : (ps.s.phase == GPhase::GREMLIN_TURN);
+        if (human_turn) break;
+        ++ps.rng_step;
+        if (ps.s.phase == GPhase::GREMLIN_TURN) {
+            uint8_t ga = 0;
+            if (model) {
+                SearchCfg sc{}; sc.simulations = ps.grem_sims; sc.temperature = 0.0f;
+                ga = mcts.search_grem(to_grem_obs(ps.s), model, sc, rng).action;
+            } else {
+                ga = grem_heuristic(ps.s);
+            }
+            uint8_t ci = ga / 9, sl = ga % 9;
+            std::string card = (ci < ps.s.gremlin_hand.sz) ? slab(ps.s.gremlin_hand.d[ci]) : "?";
+            apply_grem_action(ps.s, ga);
+            ps.last_grem_log.push_back("GREM " + card + " @slot" + std::to_string(sl));
+        } else {
+            uint8_t act = 0;
+            uint8_t ah = ps.s.active_helper;
+            if (model) {
+                SearchCfg sc{}; sc.simulations = ps.team_sims; sc.temperature = 0.0f;
+                act = mcts.search_team(to_team_obs(ps.s), ps.canon, model, sc, rng).action;
+            } else {
+                act = team_heuristic(ps.s, ps.canon);
+            }
+            apply_team_action(ps.s, ps.canon, act);
+            ps.last_team_log.push_back("TEAM " + std::string(SEAT_ORDER[ah]) + " " + tact_cmd(act));
+        }
+    }
+}
+
+static void tp_render_state(const PlaySession& ps) {
+    if (ps.s.phase == GPhase::TEAM_WIN || ps.s.phase == GPhase::GREMLIN_WIN) {
+        std::cout << "GAME_OVER: " << (ps.s.phase == GPhase::TEAM_WIN ? "TEAM_WIN" : "GREMLIN_WIN")
+                  << " | Loss=" << gloss_name(ps.s.loss)
+                  << " | R=" << int(ps.s.round_num)
+                  << " | Done=" << int(ps.s.done_chores.sz) << "/" << int(ps.s.total_chores)
+                  << " | Blk=" << int(count_blocked_rooms(ps.s.rooms_mask)) << "/" << int(ps.s.cfg.balagan_limit) << "\n";
+        return;
+    }
+    if (ps.side == 0) {
+        TeamObs to = to_team_obs(ps.s);
+        FastRng dummy(999ULL);
+        GremState det = det_from_team(to, dummy);
+        Vec<uint8_t, 40> acts;
+        get_team_actions(det, ps.canon, acts);
+        render_tp_team(to, acts, ps.last_grem_log);
+    } else {
+        GremObs go = to_grem_obs(ps.s);
+        Vec<uint8_t, 27> acts;
+        get_grem_actions(ps.s, acts);
+        render_tp_grem(go, acts, ps.last_team_log);
+    }
+}
+
+static int run_text_play(int argc, char** argv) {
+    std::string cfg_json, model_path, sess_path, side_s = "team";
+    uint32_t seed = 1001;
+    int ai_sims = 40, move_id = -1;
+    bool has_move = false;
+    for (int i = 2; i < argc; ++i) {
+        std::string a = argv[i];
+        if (is_cfg_flag(a)) {
+            if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a);
+            ++i;
+            continue;
+        }
+        if (a == "--config-json") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); cfg_json = argv[++i]; }
+        else if (a == "--seed") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); seed = static_cast<uint32_t>(std::stoul(argv[++i])); }
+        else if (a == "--side") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); side_s = argv[++i]; }
+        else if (a == "--model") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); model_path = argv[++i]; }
+        else if (a == "--ai-sims") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); ai_sims = parse_int_strict_grem(argv[++i], a); }
+        else if (a == "--session") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); sess_path = argv[++i]; }
+        else if (a == "--move") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); move_id = parse_int_strict_grem(argv[++i], a); has_move = true; }
+        else throw std::runtime_error("Unknown flag for --text-play: " + a);
+    }
+
+    PlaySession ps{};
+    if (has_move) {
+        if (sess_path.empty()) { std::cerr << "ERROR: --session required with --move\n"; return 1; }
+        if (!load_sess(sess_path, ps)) { std::cerr << "ERROR: Cannot load session: " << sess_path << "\n"; return 1; }
+        if (!model_path.empty()) ps.model_path = model_path;
+        ps.team_sims = ai_sims > 0 ? ai_sims : ps.team_sims;
+        ps.grem_sims = ai_sims > 0 ? ai_sims : ps.grem_sims;
+    } else {
+        if (side_s != "team" && side_s != "gremlin") {
+            std::cerr << "ERROR: --side must be team or gremlin\n"; return 1;
+        }
+        GremFullConfig fc{};
+        if (!cfg_json.empty()) fc = load_grem_config_json_file(cfg_json);
+        parse_cfg_flags(argc, argv, fc.cfg);
+        validate_grem_config(fc);
+        ps.side = (side_s == "team") ? 0 : 1;
+        ps.team_sims = ai_sims;
+        ps.grem_sims = ai_sims;
+        ps.model_path = model_path;
+        ps.s = create_initial(fc.total_chores, seed, -1, fc.cfg);
+    }
+
+    GremAZModel model;
+    const GremAZModel* mp = nullptr;
+    if (!ps.model_path.empty()) {
+        if (!model.load(ps.model_path)) { std::cerr << "ERROR: Failed load model: " << ps.model_path << "\n"; return 1; }
+        mp = &model;
+    }
+    GremISMCTS mcts;
+
+    auto apply_human_move = [&](int mid) -> bool {
+        if (ps.s.phase == GPhase::TEAM_WIN || ps.s.phase == GPhase::GREMLIN_WIN) return false;
+        if (ps.side == 0) {
+            if (ps.s.phase == GPhase::GREMLIN_TURN) return false;
+            Vec<uint8_t, 40> acts; get_team_actions(ps.s, ps.canon, acts);
+            if (mid < 0 || mid >= int(acts.sz)) return false;
+            uint8_t ah = ps.s.active_helper, act = acts.d[mid];
+            if (!apply_team_action(ps.s, ps.canon, act)) return false;
+            ps.last_team_log.push_back("YOU " + std::string(SEAT_ORDER[ah]) + " " + tact_cmd(act));
+            if (ps.s.phase == GPhase::GREMLIN_TURN) ps.last_grem_log.clear();
+        } else {
+            if (ps.s.phase != GPhase::GREMLIN_TURN) return false;
+            Vec<uint8_t, 27> acts; get_grem_actions(ps.s, acts);
+            if (mid < 0 || mid >= int(acts.sz)) return false;
+            uint8_t ga = acts.d[mid];
+            uint8_t ci = ga / 9, sl = ga % 9;
+            std::string card = (ci < ps.s.gremlin_hand.sz) ? slab(ps.s.gremlin_hand.d[ci]) : "?";
+            if (!apply_grem_action(ps.s, ga)) return false;
+            ps.last_grem_log.push_back("YOU " + card + " @slot" + std::to_string(sl));
+            if (ps.s.phase != GPhase::GREMLIN_TURN) ps.last_team_log.clear();
+        }
+        return true;
+    };
+
+    if (has_move) {
+        if (!apply_human_move(move_id)) {
+            std::cerr << "ERROR: Invalid move index: " << move_id << "\n";
+            return 1;
+        }
+        tp_auto_advance_ai(ps, mp, mcts);
+        if (!save_sess(sess_path, ps)) { std::cerr << "ERROR: Failed save session\n"; return 1; }
+        tp_render_state(ps);
+        return 0;
+    }
+
+    tp_auto_advance_ai(ps, mp, mcts);
+    if (!sess_path.empty()) {
+        if (!save_sess(sess_path, ps)) { std::cerr << "ERROR: Failed save session\n"; return 1; }
+        tp_render_state(ps);
+        return 0;
+    }
+
+    tp_render_state(ps);
+    std::string line;
+    while (ps.s.phase != GPhase::TEAM_WIN && ps.s.phase != GPhase::GREMLIN_WIN && std::getline(std::cin, line)) {
+        size_t b = line.find_first_not_of(" \t\r\n");
+        if (b == std::string::npos) continue;
+        line = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
+        if (line == "quit" || line == "exit" || line == "q") break;
+        int mid = -1;
+        try {
+            size_t pos = 0;
+            mid = std::stoi(line, &pos);
+            if (pos != line.size()) throw std::runtime_error("trailing");
+        } catch (...) {
+            std::cerr << "ERROR: Invalid move index: " << line << "\n";
+            continue;
+        }
+        if (!apply_human_move(mid)) {
+            std::cerr << "ERROR: Illegal move index: " << mid << "\n";
+            continue;
+        }
+        tp_auto_advance_ai(ps, mp, mcts);
+        tp_render_state(ps);
+    }
+    return 0;
+}
+
+static void run_gremlin_phase1b_tests() {
+    auto req = [](bool cond, const std::string& msg) {
+        if (!cond) throw std::runtime_error("GAZ2 Phase 1B test failed: " + msg);
+    };
+
+    // 1. Step-0 identity (< 1e-6) across 50 states (25 Team + 25 Gremlin across all 4 gh exclusions)
+    {
+        GremAZModel m1, m2;
+        std::string mpath = "sim/runs/wave10/gaz2_gen22_gremlin.bin";
+        if (!m1.load(mpath)) {
+            mpath = "../sim/runs/wave10/gaz2_gen22_gremlin.bin";
+            req(m1.load(mpath), "Failed to load Wave 10 GAZ2 checkpoint");
+        }
+        req(m2.load(mpath), "Failed to load second GAZ2 copy");
+
+        AdamW ot, og;
+        ot.init(Gaz2TeamNet::PARAM_COUNT);
+        og.init(Gaz2GremNet::PARAM_COUNT);
+        std::vector<float> gt(Gaz2TeamNet::PARAM_COUNT, 0.5f), gg(Gaz2GremNet::PARAM_COUNT, 0.5f);
+        std::vector<float> bt = m2.team.params, bg = m2.grem.params;
+        ot.update(m2.team.params, gt, 0.0f, 1e-4f, 2.0f, GazTrunkLayout::OFF_W_TRUNK, 0.25f, &bt, 0.0f);
+        og.update(m2.grem.params, gg, 0.0f, 1e-4f, 2.0f, GazTrunkLayout::OFF_W_TRUNK, 0.25f, &bg, 0.0f);
+
+        GremConfig cfg{};
+        int t_checked = 0, g_checked = 0;
+        float max_diff = 0.0f;
+        for (int game = 0; game < 30 && (t_checked < 25 || g_checked < 25); ++game) {
+            GremState s = create_initial(10, static_cast<uint32_t>(8100 + game), static_cast<int8_t>(game % 4), cfg);
+            TeamCanon tc;
+            int t_cap = 0, g_cap = 0;
+            for (int st = 0; st < 100 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
+                if (s.phase == GPhase::GREMLIN_TURN) {
+                    if (g_checked < 25 && g_cap < 2) {
+                        GremObs go = to_grem_obs(s);
+                        ObsFeat gf;
+                        fill_grem_feat(go, gf);
+                        Vec<uint8_t, 27> ga;
+                        get_grem_actions(s, ga);
+                        if (!ga.empty()) {
+                            float v1 = 0.0f, v2 = 0.0f, p1[27]{}, p2[27]{};
+                            m1.grem.eval_logits(gf, go.gremlin_hand, ga, v1, p1);
+                            m2.grem.eval_logits(gf, go.gremlin_hand, ga, v2, p2);
+                            max_diff = std::max(max_diff, std::fabs(v1 - v2));
+                            for (uint8_t k = 0; k < ga.sz; ++k) max_diff = std::max(max_diff, std::fabs(p1[k] - p2[k]));
+                            ++g_checked;
+                            ++g_cap;
+                        }
+                    }
+                    apply_grem_action(s, grem_heuristic(s));
+                } else {
+                    if (t_checked < 25 && t_cap < 2 && (st % 2 == 0)) {
+                        TeamObs to = to_team_obs(s);
+                        ObsFeat tf;
+                        fill_team_feat(to, tf);
+                        float v1 = 0.0f, v2 = 0.0f, p1[TEAM_ACTS]{}, p2[TEAM_ACTS]{};
+                        m1.team.eval_logits(tf, v1, p1);
+                        m2.team.eval_logits(tf, v2, p2);
+                        max_diff = std::max(max_diff, std::fabs(v1 - v2));
+                        for (int a = 0; a < TEAM_ACTS; ++a) max_diff = std::max(max_diff, std::fabs(p1[a] - p2[a]));
+                        ++t_checked;
+                        ++t_cap;
+                    }
+                    apply_team_action(s, tc, team_heuristic(s, tc));
+                }
+            }
+        }
+        req(t_checked == 25 && g_checked == 25, "Expected 25 Team + 25 Gremlin states");
+        req(max_diff < 1e-6f, "Step-0 identity exceeded 1e-6: " + std::to_string(max_diff));
+        std::cout << "[PASS] gaz_phase1b_step0_identity_50 (team=" << t_checked
+                  << ", grem=" << g_checked << ", max_diff=" << max_diff << ")\n";
+    }
+
+    // 2. Differential trunk LR [OFF_W_SLOT, OFF_W_TRUNK) = 0.25x vs heads = 1.0x on both Team and Grem nets
+    {
+        auto check_diff_lr = [&](size_t n_params, const char* label) {
+            std::vector<float> p(n_params, 0.1f);
+            std::vector<float> p0 = p;
+            std::vector<float> grads(n_params, 1.0f);
+            AdamW opt;
+            opt.init(n_params);
+            const float lr = 1.0e-3f;
+            opt.update(p, grads, lr, 0.0f, 2.0f, GazTrunkLayout::OFF_W_TRUNK, 0.25f, nullptr, 0.0f);
+            const float hd = p0[GazTrunkLayout::OFF_W_TRUNK] - p[GazTrunkLayout::OFF_W_TRUNK];
+            const float bd = p0[GazTrunkLayout::OFF_W_TRUNK - 1] - p[GazTrunkLayout::OFF_W_TRUNK - 1];
+            req(hd > 0.9e-3f && hd < 1.1e-3f, std::string(label) + " unexpected head step");
+            req(std::fabs(bd / hd - 0.25f) < 1e-4f, std::string(label) + " boundary OFF_W_TRUNK-1 ratio mismatch");
+            float max_err = 0.0f;
+            for (size_t i = 0; i < n_params; ++i) {
+                float d = p0[i] - p[i];
+                float exp_r = (i < GazTrunkLayout::OFF_W_TRUNK) ? 0.25f : 1.0f;
+                max_err = std::max(max_err, std::fabs(d / hd - exp_r));
+            }
+            req(max_err < 1e-4f, std::string(label) + " differential LR error=" + std::to_string(max_err));
+        };
+        check_diff_lr(Gaz2TeamNet::PARAM_COUNT, "Gaz2TeamNet");
+        check_diff_lr(Gaz2GremNet::PARAM_COUNT, "Gaz2GremNet");
+        std::cout << "[PASS] gaz_phase1b_diff_trunk_lr (trunk_end=" << GazTrunkLayout::OFF_W_TRUNK << ")\n";
+    }
+
+    // 3. Zero-grad L2-SP anchor preserving RMSNorm gammas at 1.0 and pulling perturbed params toward theta_base
+    {
+        GremAZModel m;
+        m.init(999ULL);
+        const std::vector<float> base_t = m.team.params;
+        std::vector<float> p_wd = base_t;
+        std::vector<float> p_l2sp = base_t;
+
+        const size_t idx_p = GazTrunkLayout::OFF_W_TRUNK + 5;
+        const size_t idx_n = GazTrunkLayout::OFF_W_VAL + 2;
+        p_l2sp[idx_p] = base_t[idx_p] + 0.30f;
+        p_l2sp[idx_n] = base_t[idx_n] - 0.50f;
+
+        std::vector<float> zg(Gaz2TeamNet::PARAM_COUNT, 0.0f);
+        AdamW owd, ol2;
+        owd.init(Gaz2TeamNet::PARAM_COUNT);
+        ol2.init(Gaz2TeamNet::PARAM_COUNT);
+        const float lr = 0.1f, lam = 0.05f;
+        owd.update(p_wd, zg, lr, lam, 2.0f);
+        ol2.update(p_l2sp, zg, lr, 0.0f, 2.0f, 0u, 1.0f, &base_t, lam);
+
+        const size_t first_gs = GazTrunkLayout::OFF_BLOCKS + GazTrunkLayout::BLK_OFF_GS;
+        req(p_wd[first_gs] < 0.996f, "Expected standard WD to decay GAZ2 RMSNorm gamma toward 0");
+        float max_g_drift = 0.0f;
+        for (int b = 0; b < GAZ2_BLOCKS; ++b) {
+            size_t bo = GazTrunkLayout::OFF_BLOCKS + static_cast<size_t>(b) * GazTrunkLayout::BLOCK_SZ;
+            for (int d = 0; d < GAZ2_D; ++d) {
+                max_g_drift = std::max(max_g_drift, std::fabs(p_l2sp[bo + GazTrunkLayout::BLK_OFF_GS + d] - 1.0f));
+                max_g_drift = std::max(max_g_drift, std::fabs(p_l2sp[bo + GazTrunkLayout::BLK_OFF_GG + d] - 1.0f));
+            }
+        }
+        req(max_g_drift < 1e-6f, "L2-SP drifted GAZ2 RMSNorm gammas away from 1.0");
+        req(std::fabs(p_l2sp[idx_p] - (base_t[idx_p] + 0.30f * (1.0f - lr * lam))) < 1e-6f, "L2-SP +delta mismatch");
+        req(std::fabs(p_l2sp[idx_n] - (base_t[idx_n] - 0.50f * (1.0f - lr * lam))) < 1e-6f, "L2-SP -delta mismatch");
+        std::cout << "[PASS] gaz_phase1b_l2sp_anchor (max_gamma_drift=" << max_g_drift << ")\n";
+    }
+
+    // 4. Fine-tune cosine LR (2.5e-4 -> 5e-5, safe for gens==1) and Gen-1 hist_pool guard
+    {
+        float lr1 = gaz_gen_lr(1, 1, true, true, 1.0f);
+        req(std::isfinite(lr1) && std::fabs(lr1 - 2.5e-4f) < 1e-7f, "Single-gen GAZ2 fine-tune LR mismatch");
+        float g1 = gaz_gen_lr(1, 4, true, true, 1.0f);
+        float g2 = gaz_gen_lr(2, 4, true, true, 1.0f);
+        float g3 = gaz_gen_lr(3, 4, true, true, 1.0f);
+        float g4 = gaz_gen_lr(4, 4, true, true, 1.0f);
+        req(std::fabs(g1 - 2.5e-4f) < 1e-7f && std::fabs(g4 - 5.0e-5f) < 1e-7f, "GAZ2 cosine endpoints mismatch");
+        req(g1 > g2 && g2 > g3 && g3 > g4, "GAZ2 fine-tune cosine LR not strictly decreasing");
+        req(gaz_gen_lr(1, 4, true, true, 0.0f) == 0.0f, "GAZ2 lr_scale=0 must yield 0.0");
+
+        req(gaz_should_use_hist_pool(1, true, 1), "hist_pool must be active on Gen 1 during fine-tuning");
+        req(!gaz_should_use_hist_pool(1, false, 1), "scratch Gen 1 should keep hist_pool inactive");
+        req(!gaz_should_use_hist_pool(1, true, 0), "empty hist_pool must not activate");
+        req(gaz_should_use_hist_pool(2, false, 1), "scratch Gen 2 with non-empty pool should activate");
+        std::cout << "[PASS] gaz_phase1b_finetune_lr_and_pool_guard\n";
+    }
+}
+
+static void run_gremlin_phase5_tests() {
+    auto req = [](bool cond, const std::string& msg) {
+        if (!cond) throw std::runtime_error("GAZ2 Phase 5 test failed: " + msg);
+    };
+
+    GremAZModel base;
+    std::string mpath = "sim/runs/wave10/gaz2_gen22_gremlin.bin";
+    if (!base.load(mpath)) {
+        mpath = "../sim/runs/wave10/gaz2_gen22_gremlin.bin";
+        req(base.load(mpath), "Failed to load Wave 10 GAZ2 checkpoint");
+    }
+
+    constexpr int WS = 36, WG = 112, WA = 63;
+    const auto tl = GremAZModel::make_trunk_layout(WS, WG);
+    std::vector<float> wt, wg;
+    req(GremAZModel::load_partial_team_params(base.team.params, 32, 96, 55, wt, WS, WG, WA),
+        "load_partial_team_params failed");
+    req(GremAZModel::load_partial_grem_params(base.grem.params, 32, 96, wg, WS, WG),
+        "load_partial_grem_params failed");
+    req(wt.size() == GremAZModel::team_param_count_for_dims(WS, WG, WA), "Wide team size mismatch");
+    req(wg.size() == GremAZModel::grem_param_count_for_dims(WS, WG), "Wide grem size mismatch");
+
+    constexpr size_t t_slot_head =
+        Gaz2TeamNet::W_PS1_SZ + Gaz2TeamNet::B_PS1_SZ +
+        Gaz2TeamNet::W_PS2_SZ + Gaz2TeamNet::B_PS2_SZ;
+    const size_t t_off_pg = tl.off_pol_head + t_slot_head;
+    const size_t t_off_bg = t_off_pg + size_t(WA) * GAZ2_TRUNK_HID;
+
+    for (int r = 0; r < GAZ2_D; ++r) {
+        for (int c = 32; c < WS; ++c) {
+            req(wt[size_t(r) * WS + c] == 0.0f, "Team W_SLOT spare col not zero");
+            req(wg[size_t(r) * WS + c] == 0.0f, "Grem W_SLOT spare col not zero");
+        }
+        for (int c = 96; c < WG; ++c) {
+            req(wt[tl.off_w_glob + size_t(r) * WG + c] == 0.0f, "Team W_GLOB spare col not zero");
+            req(wg[tl.off_w_glob + size_t(r) * WG + c] == 0.0f, "Grem W_GLOB spare col not zero");
+        }
+    }
+    for (int a = 55; a < WA; ++a) {
+        req(wt[t_off_bg + a] == 0.0f, "Team B_PG spare bias not zero");
+        for (int i = 0; i < GAZ2_TRUNK_HID; ++i) req(wt[t_off_pg + size_t(a) * GAZ2_TRUNK_HID + i] == 0.0f, "Team W_PG spare row not zero");
+    }
+
+    auto trunk_wide = [&](const std::vector<float>& p, const ObsFeat& f, float slot_sp[9][4], float glob_sp[16],
+                          float out_HL[9][GAZ2_D], float out_th[GAZ2_TRUNK_HID]) {
+        using L = GazTrunkLayout;
+        constexpr int D = GAZ2_D;
+        constexpr float inv9 = 1.0f / 9.0f;
+        int zc[4]{};
+        for (int sl = 0; sl < 9; ++sl) ++zc[f.room_zones[sl] & 3u];
+        float H[2][9][D]{}, g[2][D]{};
+        for (int sl = 0; sl < 9; ++sl) {
+            for (int o = 0; o < D; ++o) {
+                float s = p[tl.off_b_slot + o];
+                const float* row = p.data() + size_t(o) * WS;
+                for (int i = 0; i < 32; ++i) s += row[i] * f.slot[sl][i];
+                for (int i = 0; i < 4; ++i) s += row[32 + i] * slot_sp[sl][i];
+                H[0][sl][o] = s > 0.0f ? s : 0.0f;
+            }
+        }
+        for (int o = 0; o < D; ++o) {
+            float s = p[tl.off_b_glob + o];
+            const float* row = p.data() + tl.off_w_glob + size_t(o) * WG;
+            for (int i = 0; i < 96; ++i) s += row[i] * f.glob[i];
+            for (int i = 0; i < 16; ++i) s += row[96 + i] * glob_sp[i];
+            g[0][o] = s > 0.0f ? s : 0.0f;
+        }
+        static constexpr uint8_t ON[9][4] = {{1,3,0,0},{0,2,4,0},{1,5,0,0},{0,4,6,0},{1,3,5,7},{2,4,8,0},{3,7,0,0},{4,6,8,0},{5,7,0,0}};
+        static constexpr uint8_t OC[9] = {2,3,2,3,4,3,2,3,2};
+        const size_t off_blks = tl.off_b_glob + L::B_GLOB_SZ;
+        for (int b = 0; b < GAZ2_BLOCKS; ++b) {
+            const float(*Hin)[D] = H[b & 1];
+            const float* gin = g[b & 1];
+            float(*Hout)[D] = H[(b + 1) & 1];
+            float* gout = g[(b + 1) & 1];
+            const float* bp = p.data() + off_blks + size_t(b) * L::BLOCK_SZ;
+            const float* w1 = bp + L::BLK_OFF_W1;
+            const float* wgm = bp + L::BLK_OFF_WG;
+            const float* b1 = bp + L::BLK_OFF_B1;
+            const float* w2 = bp + L::BLK_OFF_W2;
+            const float* b2 = bp + L::BLK_OFF_B2;
+            const float* gs = bp + L::BLK_OFF_GS;
+            const float* wgu = bp + L::BLK_OFF_WGU;
+            const float* bgu = bp + L::BLK_OFF_BGU;
+            const float* gg = bp + L::BLK_OFF_GG;
+            float zsum[4][D]{};
+            for (int sl = 0; sl < 9; ++sl) {
+                uint8_t z = f.room_zones[sl] & 3u;
+                for (int i = 0; i < D; ++i) zsum[z][i] += Hin[sl][i];
+            }
+            float gb[D]{};
+            for (int o = 0; o < D; ++o) {
+                float s = b1[o];
+                for (int i = 0; i < D; ++i) s += wgm[size_t(o) * D + i] * gin[i];
+                gb[o] = s;
+            }
+            for (int sl = 0; sl < 9; ++sl) {
+                float x[3 * D];
+                uint8_t z = f.room_zones[sl] & 3u;
+                float iz = zc[z] > 0 ? (1.0f / float(zc[z])) : 0.0f;
+                float io = 1.0f / float(OC[sl]);
+                for (int i = 0; i < D; ++i) {
+                    x[i] = Hin[sl][i];
+                    float ns = 0.0f;
+                    for (uint8_t k = 0; k < OC[sl]; ++k) ns += Hin[ON[sl][k]][i];
+                    x[D + i] = ns * io;
+                    x[2 * D + i] = zsum[z][i] * iz;
+                }
+                float z1[D];
+                for (int o = 0; o < D; ++o) {
+                    float s = gb[o];
+                    for (int i = 0; i < 3 * D; ++i) s += w1[size_t(o) * (3 * D) + i] * x[i];
+                    z1[o] = s > 0.0f ? s : 0.0f;
+                }
+                float res[D];
+                for (int o = 0; o < D; ++o) {
+                    float s = b2[o];
+                    for (int i = 0; i < D; ++i) s += w2[size_t(o) * D + i] * z1[i];
+                    res[o] = Hin[sl][o] + s;
+                }
+                detail::rms_fwd(res, gs, Hout[sl], D);
+            }
+            float gp[3 * D];
+            for (int i = 0; i < D; ++i) {
+                gp[i] = gin[i];
+                float sm = 0.0f, mx = Hout[0][i];
+                for (int sl = 0; sl < 9; ++sl) { sm += Hout[sl][i]; if (Hout[sl][i] > mx) mx = Hout[sl][i]; }
+                gp[D + i] = sm * inv9;
+                gp[2 * D + i] = mx;
+            }
+            float rg[D];
+            for (int o = 0; o < D; ++o) {
+                float s = bgu[o];
+                for (int i = 0; i < 3 * D; ++i) s += wgu[size_t(o) * (3 * D) + i] * gp[i];
+                rg[o] = gin[o] + (s > 0.0f ? s : 0.0f);
+            }
+            detail::rms_fwd(rg, gg, gout, D);
+        }
+        std::memcpy(out_HL, H[GAZ2_BLOCKS & 1], sizeof(float) * 9 * D);
+        const float* gL = g[GAZ2_BLOCKS & 1];
+        float tin[GAZ2_TRUNK_IN];
+        for (int i = 0; i < D; ++i) {
+            float sm = 0.0f, mx = out_HL[0][i];
+            for (int sl = 0; sl < 9; ++sl) { sm += out_HL[sl][i]; if (out_HL[sl][i] > mx) mx = out_HL[sl][i]; }
+            tin[i] = sm * inv9;
+            tin[D + i] = mx;
+            tin[2 * D + i] = gL[i];
+            tin[3 * D + i] = out_HL[f.active_slot][i];
+        }
+        const size_t off_wt = off_blks + size_t(GAZ2_BLOCKS) * L::BLOCK_SZ;
+        const size_t off_bt = off_wt + L::W_TRUNK_SZ;
+        for (int o = 0; o < GAZ2_TRUNK_HID; ++o) {
+            float s = p[off_bt + o];
+            for (int i = 0; i < GAZ2_TRUNK_IN; ++i) s += p[off_wt + size_t(o) * GAZ2_TRUNK_IN + i] * tin[i];
+            out_th[o] = s > 0.0f ? s : 0.0f;
+        }
+    };
+
+    const size_t off_val_w = tl.off_b_glob + GazTrunkLayout::B_GLOB_SZ +
+                             size_t(GAZ2_BLOCKS) * GazTrunkLayout::BLOCK_SZ +
+                             GazTrunkLayout::W_TRUNK_SZ + GazTrunkLayout::B_TRUNK_SZ;
+    const size_t off_val_b = off_val_w + GazTrunkLayout::W_VAL_SZ;
+
+    auto eval_team_wide = [&](const ObsFeat& f, float slot_sp[9][4], float glob_sp[16],
+                              float& out_v, float out_logits[73], float out_spare[8]) {
+        float HL[9][GAZ2_D], th[GAZ2_TRUNK_HID];
+        trunk_wide(wt, f, slot_sp, glob_sp, HL, th);
+        float vz = wt[off_val_b];
+        for (int i = 0; i < GAZ2_TRUNK_HID; ++i) vz += wt[off_val_w + i] * th[i];
+        out_v = detail::sigm(vz);
+        const float* ps1 = wt.data() + tl.off_pol_head;
+        const float* bs1 = ps1 + Gaz2TeamNet::W_PS1_SZ;
+        const float* ps2 = bs1 + Gaz2TeamNet::B_PS1_SZ;
+        const float* bs2 = ps2 + Gaz2TeamNet::W_PS2_SZ;
+        float hp[GAZ2_T_POL_SHID];
+        for (int k = 0; k < GAZ2_T_POL_SHID; ++k) {
+            float s = bs1[k];
+            const float* w1h = ps1 + size_t(k) * GAZ2_T_SLOT_IN + GAZ2_D;
+            for (int i = 0; i < GAZ2_TRUNK_HID; ++i) s += w1h[i] * th[i];
+            hp[k] = s;
+        }
+        for (int sl = 0; sl < 9; ++sl) {
+            float s0 = bs2[0], s1 = bs2[1];
+            for (int k = 0; k < GAZ2_T_POL_SHID; ++k) {
+                float pre = hp[k];
+                const float* w1e = ps1 + size_t(k) * GAZ2_T_SLOT_IN;
+                for (int i = 0; i < GAZ2_D; ++i) pre += w1e[i] * HL[sl][i];
+                float a = pre > 0.0f ? pre : 0.0f;
+                s0 += ps2[k] * a;
+                s1 += ps2[GAZ2_T_POL_SHID + k] * a;
+            }
+            out_logits[sl] = s0;
+            out_logits[9 + sl] = s1;
+        }
+        for (int a = 0; a < 55; ++a) {
+            float s = wt[t_off_bg + a];
+            const float* row = wt.data() + t_off_pg + size_t(a) * GAZ2_TRUNK_HID;
+            for (int i = 0; i < GAZ2_TRUNK_HID; ++i) s += row[i] * th[i];
+            out_logits[18 + a] = s;
+        }
+        for (int k = 0; k < 8; ++k) {
+            int a = 55 + k;
+            float s = wt[t_off_bg + a];
+            const float* row = wt.data() + t_off_pg + size_t(a) * GAZ2_TRUNK_HID;
+            for (int i = 0; i < GAZ2_TRUNK_HID; ++i) s += row[i] * th[i];
+            out_spare[k] = s;
+        }
+    };
+
+    auto eval_grem_wide = [&](const ObsFeat& f, const Vec<uint8_t, 3>& hand, const Vec<uint8_t, 27>& acts,
+                              float slot_sp[9][4], float glob_sp[16], float& out_v, float out_logits[27]) {
+        float HL[9][GAZ2_D], th[GAZ2_TRUNK_HID];
+        trunk_wide(wg, f, slot_sp, glob_sp, HL, th);
+        float vz = wg[off_val_b];
+        for (int i = 0; i < GAZ2_TRUNK_HID; ++i) vz += wg[off_val_w + i] * th[i];
+        out_v = detail::sigm(vz);
+        float cf[3][GAZ2_CFEAT_DIM];
+        for (uint8_t ci = 0; ci < hand.sz; ++ci) fill_card_feat16(hand.d[ci], cf[ci]);
+        const float* p1 = wg.data() + tl.off_pol_head;
+        const float* bp1 = p1 + Gaz2GremNet::W_P1_SZ;
+        const float* p2 = bp1 + Gaz2GremNet::B_P1_SZ;
+        float bp2 = p2[Gaz2GremNet::W_P2_SZ];
+        float hp[GAZ2_G_POL_HID];
+        for (int j = 0; j < GAZ2_G_POL_HID; ++j) {
+            float s = bp1[j];
+            const float* w1h = p1 + size_t(j) * GAZ2_G_POL_IN + GAZ2_D;
+            for (int i = 0; i < GAZ2_TRUNK_HID; ++i) s += w1h[i] * th[i];
+            hp[j] = s;
+        }
+        for (uint8_t k = 0; k < acts.sz; ++k) {
+            uint8_t a = acts.d[k], ci = a / 9, sl = a % 9;
+            float l = bp2;
+            for (int j = 0; j < GAZ2_G_POL_HID; ++j) {
+                const float* w1 = p1 + size_t(j) * GAZ2_G_POL_IN;
+                float z = hp[j];
+                for (int i = 0; i < GAZ2_D; ++i) z += w1[i] * HL[sl][i];
+                for (int i = 0; i < GAZ2_CFEAT_DIM; ++i) z += w1[GAZ2_D + GAZ2_TRUNK_HID + i] * cf[ci][i];
+                if (z > 0.0f) l += z * p2[j];
+            }
+            out_logits[k] = l;
+        }
+    };
+
+    float slot_sp[9][4], glob_sp[16];
+    for (int sl = 0; sl < 9; ++sl) for (int i = 0; i < 4; ++i) slot_sp[sl][i] = 0.67f * float(i + 1) - 0.11f * float(sl);
+    for (int i = 0; i < 16; ++i) glob_sp[i] = -0.37f + 0.05f * float(i);
+    GremConfig cfg{};
+    int t_chk = 0, g_chk = 0;
+    float max_diff = 0.0f;
+    ObsFeat saved_tf{};
+    for (int game = 0; game < 30 && (t_chk < 25 || g_chk < 25); ++game) {
+        GremState s = create_initial(10, static_cast<uint32_t>(9200 + game), static_cast<int8_t>(game % 4), cfg);
+        TeamCanon tc;
+        int t_cap = 0, g_cap = 0;
+        for (int st = 0; st < 100 && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++st) {
+            if (s.phase == GPhase::GREMLIN_TURN) {
+                if (g_chk < 25 && g_cap < 2) {
+                    GremObs go = to_grem_obs(s); ObsFeat gf; fill_grem_feat(go, gf);
+                    Vec<uint8_t, 27> ga; get_grem_actions(s, ga);
+                    if (!ga.empty()) {
+                        float vb = 0.0f, lb[27]{}, vw = 0.0f, lw[27]{};
+                        base.grem.eval_logits(gf, go.gremlin_hand, ga, vb, lb);
+                        eval_grem_wide(gf, go.gremlin_hand, ga, slot_sp, glob_sp, vw, lw);
+                        max_diff = std::max(max_diff, std::fabs(vb - vw));
+                        for (uint8_t k = 0; k < ga.sz; ++k) max_diff = std::max(max_diff, std::fabs(lb[k] - lw[k]));
+                        ++g_chk; ++g_cap;
+                    }
+                }
+                apply_grem_action(s, grem_heuristic(s));
+            } else {
+                if (t_chk < 25 && t_cap < 2 && (st % 2 == 0)) {
+                    TeamObs to = to_team_obs(s); ObsFeat tf; fill_team_feat(to, tf);
+                    float vb = 0.0f, lb[73]{}, vw = 0.0f, lw[73]{}, spw[8]{};
+                    base.team.eval_logits(tf, vb, lb);
+                    eval_team_wide(tf, slot_sp, glob_sp, vw, lw, spw);
+                    max_diff = std::max(max_diff, std::fabs(vb - vw));
+                    for (int a = 0; a < 73; ++a) max_diff = std::max(max_diff, std::fabs(lb[a] - lw[a]));
+                    for (int k = 0; k < 8; ++k) req(spw[k] == 0.0f, "Team spare logit not exact 0.0");
+                    if (t_chk == 0) saved_tf = tf;
+                    ++t_chk; ++t_cap;
+                }
+                apply_team_action(s, tc, team_heuristic(s, tc));
+            }
+        }
+    }
+    req(t_chk == 25 && g_chk == 25, "Expected 25 Team + 25 Gremlin states");
+    req(max_diff < 1e-6f, "GAZ2 wide Step-0 identity exceeded 1e-6: " + std::to_string(max_diff));
+    std::cout << "[PASS] gaz_phase5_load_partial_step0_50 (max_diff=" << max_diff << ")\n";
+
+    // 2. Step-1 non-zero gradients on spare Team weights
+    {
+        float eps = 1e-3f;
+        float g_slot = 0.0f, g_glob = 0.0f;
+        for (int o = 0; o < GAZ2_D; ++o) {
+            float sv = wt[size_t(o) * WS + 32];
+            float vp = 0.0f, lp[73]{}, spp[8]{}, vm = 0.0f, lm[73]{}, spm[8]{};
+            wt[size_t(o) * WS + 32] = sv + eps;
+            eval_team_wide(saved_tf, slot_sp, glob_sp, vp, lp, spp);
+            wt[size_t(o) * WS + 32] = sv - eps;
+            eval_team_wide(saved_tf, slot_sp, glob_sp, vm, lm, spm);
+            wt[size_t(o) * WS + 32] = sv;
+            g_slot = std::max(g_slot, std::fabs(vp - vm) / (2.0f * eps));
+
+            float sg = wt[tl.off_w_glob + size_t(o) * WG + 96];
+            wt[tl.off_w_glob + size_t(o) * WG + 96] = sg + eps;
+            eval_team_wide(saved_tf, slot_sp, glob_sp, vp, lp, spp);
+            wt[tl.off_w_glob + size_t(o) * WG + 96] = sg - eps;
+            eval_team_wide(saved_tf, slot_sp, glob_sp, vm, lm, spm);
+            wt[tl.off_w_glob + size_t(o) * WG + 96] = sg;
+            g_glob = std::max(g_glob, std::fabs(vp - vm) / (2.0f * eps));
+        }
+        auto loss_pg = [&](int col, float dw, float db) {
+            size_t wi = t_off_pg + 55 * GAZ2_TRUNK_HID + size_t(col);
+            float svw = wt[wi], svb = wt[t_off_bg + 55];
+            wt[wi] += dw; wt[t_off_bg + 55] += db;
+            float vw = 0.0f, lw[73]{}, spw[8]{};
+            eval_team_wide(saved_tf, slot_sp, glob_sp, vw, lw, spw);
+            wt[wi] = svw; wt[t_off_bg + 55] = svb;
+            return (spw[0] - 1.0f) * (spw[0] - 1.0f);
+        };
+        float g_wpg = 0.0f;
+        for (int i = 0; i < GAZ2_TRUNK_HID; ++i) {
+            g_wpg = std::max(g_wpg, std::fabs(loss_pg(i, eps, 0.0f) - loss_pg(i, -eps, 0.0f)) / (2.0f * eps));
+            if (g_wpg > 1e-4f) break;
+        }
+        float g_bpg = std::fabs(loss_pg(0, 0.0f, eps) - loss_pg(0, 0.0f, -eps)) / (2.0f * eps);
+        req(g_slot > 1e-6f && g_glob > 1e-6f && g_wpg > 1e-6f && g_bpg > 1e-6f,
+            "GAZ2 spare grad check failed: slot=" + std::to_string(g_slot) +
+            " glob=" + std::to_string(g_glob) + " wpg=" + std::to_string(g_wpg) + " bpg=" + std::to_string(g_bpg));
+        std::cout << "[PASS] gaz_phase5_spare_grad_nonzero\n";
+    }
+
+    // 3. GAZ3 round-trip & shrink rejection
+    {
+        std::string tmp_w = "/tmp/shabbat_p5_gaz3_wide.bin";
+        std::string tmp_b = "/tmp/shabbat_p5_gaz3_base.bin";
+        req(GremAZModel::save_gaz3_file(tmp_w, wt, wg, WS, WG, WA), "save_gaz3_file wide failed");
+        req(GremAZModel::save_gaz3_file(tmp_b, base.team.params, base.grem.params, 32, 96, 55), "save_gaz3_file base failed");
+        GremAZModel rl, narrow;
+        req(rl.load_partial(tmp_b), "Failed to load base-dims GAZ3");
+        req(rl.team.params == base.team.params && rl.grem.params == base.grem.params, "Base-dims GAZ3 mismatch");
+        req(!narrow.load_partial(tmp_w), "Narrow GAZ2 must reject wider GAZ3");
+        std::vector<float> sh;
+        req(!GremAZModel::load_partial_team_params(wt, WS, WG, WA, sh, 32, 96, 55), "Team shrink must fail");
+        req(!GremAZModel::load_partial_grem_params(wg, WS, WG, sh, 32, 96), "Grem shrink must fail");
+        std::remove(tmp_w.c_str());
+        std::remove(tmp_b.c_str());
+        std::cout << "[PASS] gaz_phase5_gaz3_roundtrip_and_reject\n";
+    }
+}
+
 }  // namespace shabbat::gaz
 
 int main(int argc, char** argv) {
+    try {
     using namespace shabbat::gaz;
     if (argc >= 2 && std::string(argv[1]) == "--test") { run_tests(); return 0; }
+    if (argc >= 2 && std::string(argv[1]) == "--test-phase1b") { run_gremlin_phase1b_tests(); return 0; }
+    if (argc >= 2 && std::string(argv[1]) == "--test-phase5") { run_gremlin_phase5_tests(); return 0; }
+    if (argc >= 3 && std::string(argv[1]) == "--fuzz-configs") {
+        run_fuzz_configs(std::stoi(argv[2]));
+        return 0;
+    }
+    if (argc >= 2 && std::string(argv[1]) == "--dump-config") {
+        std::string cfg_json;
+        bool has_missions = false;
+        uint8_t missions_cli = 6;
+        for (int i = 2; i < argc; ++i) {
+            std::string a = argv[i];
+            if (is_cfg_flag(a)) {
+                if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a);
+                ++i;
+                continue;
+            }
+            if (a == "--config-json") {
+                if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a);
+                cfg_json = argv[++i];
+            } else if (a == "--missions") {
+                if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a);
+                missions_cli = parse_u8_flag(argv[++i], a);
+                has_missions = true;
+            } else {
+                throw std::runtime_error("Unknown flag for --dump-config: " + a);
+            }
+        }
+        GremFullConfig fc{};
+        if (!cfg_json.empty()) fc = load_grem_config_json_file(cfg_json);
+        else parse_cfg_flags(argc, argv, fc.cfg);
+        if (has_missions) fc.total_chores = missions_cli;
+        validate_grem_config(fc);
+        std::cout << grem_config_to_json(fc) << "\n";
+        return 0;
+    }
+    if (argc >= 2 && std::string(argv[1]) == "--text-play") {
+        return run_text_play(argc, argv);
+    }
     if (argc >= 3 && std::string(argv[1]) == "--verify-ts-parity") { verify_ts_parity(argv[2]); return 0; }
+    if (argc >= 3 && std::string(argv[1]) == "--verify-feat-parity") {
+        std::ifstream ifs(argv[2]);
+        if (!ifs) { std::cerr << "FAIL: cannot open " << argv[2] << "\n"; return 1; }
+        std::ostringstream oss; oss << ifs.rdbuf();
+        shabbat::JsonValue root = shabbat::parse_json(oss.str());
+        GremConfig cfg{};
+        double max_diff = 0.0;
+        int t_cnt = 0, g_cnt = 0;
+        auto chk_feat = [&](const ObsFeat& f, const shabbat::JsonValue& e, const std::string& lab) {
+            const auto& sl = e.at("slot").as_array();
+            const auto& gl = e.at("glob").as_array();
+            const auto& zn = e.at("zones").as_array();
+            if (sl.size() != 9 * GAZ2_SLOT_DIM || gl.size() != GAZ2_GLOB_DIM || zn.size() != 9) {
+                std::cerr << "FAIL GREM FEAT PARITY size mismatch: " << lab << "\n"; std::exit(1);
+            }
+            if (int(f.active_slot) != e.at("active_slot").as_int()) {
+                std::cerr << "FAIL GREM FEAT PARITY active_slot: " << lab << "\n"; std::exit(1);
+            }
+            for (int i = 0; i < 9; ++i) {
+                if (int(f.room_zones[i]) != zn[i].as_int()) {
+                    std::cerr << "FAIL GREM FEAT PARITY zone[" << i << "]: " << lab << "\n"; std::exit(1);
+                }
+            }
+            for (int s_i = 0; s_i < 9; ++s_i) {
+                for (int k = 0; k < GAZ2_SLOT_DIM; ++k) {
+                    double d = std::fabs(double(f.slot[s_i][k]) - sl[size_t(s_i * GAZ2_SLOT_DIM + k)].as_double());
+                    if (d > max_diff) max_diff = d;
+                    if (d >= 1e-5) {
+                        std::cerr << "FAIL GREM FEAT PARITY slot[" << s_i << "][" << k << "] " << lab << " diff=" << d << "\n";
+                        std::exit(1);
+                    }
+                }
+            }
+            for (int k = 0; k < GAZ2_GLOB_DIM; ++k) {
+                double d = std::fabs(double(f.glob[k]) - gl[size_t(k)].as_double());
+                if (d > max_diff) max_diff = d;
+                if (d >= 1e-5) {
+                    std::cerr << "FAIL GREM FEAT PARITY glob[" << k << "] " << lab << " diff=" << d << "\n";
+                    std::exit(1);
+                }
+            }
+        };
+        for (const auto& e : root.at("team_states").as_array()) {
+            uint32_t sd = static_cast<uint32_t>(e.at("seed").as_int());
+            int8_t gh = static_cast<int8_t>(e.at("gh").as_int());
+            GremState s = create_initial(10, sd, gh, cfg);
+            ObsFeat tf; fill_team_feat(to_team_obs(s), tf);
+            chk_feat(tf, e, "team_gh" + std::to_string(int(gh)) + "_s" + std::to_string(sd));
+            ++t_cnt;
+        }
+        for (const auto& e : root.at("grem_states").as_array()) {
+            uint32_t sd = static_cast<uint32_t>(e.at("seed").as_int());
+            int8_t gh = static_cast<int8_t>(e.at("gh").as_int());
+            int end_turns = e.at("end_turns").as_int();
+            GremState s = create_initial(10, sd, gh, cfg);
+            TeamCanon tc;
+            for (int t = 0; t < end_turns; ++t) apply_team_action(s, tc, TA_END);
+            if (s.phase != GPhase::GREMLIN_TURN) {
+                std::cerr << "FAIL GREM FEAT PARITY not GREMLIN_TURN gh=" << int(gh) << "\n";
+                return 1;
+            }
+            ObsFeat gf; fill_grem_feat(to_grem_obs(s), gf);
+            chk_feat(gf, e, "grem_gh" + std::to_string(int(gh)) + "_s" + std::to_string(sd));
+            ++g_cnt;
+        }
+        if (t_cnt < 4 || g_cnt < 4) { std::cerr << "FAIL GREM FEAT PARITY expected >=4 team & >=4 grem states\n"; return 1; }
+        std::cout << "[PASS] Live TS<->C++ Gremlin feature extraction parity: "
+                  << t_cnt << " Team + " << g_cnt << " Gremlin states (maxDiff=" << max_diff << ")\n";
+        return 0;
+    }
     if (argc >= 2 && (std::string(argv[1]) == "--export-int8" || std::string(argv[1]) == "--export-json")) {
         std::string mp, out;
         for (int i = 2; i + 1 < argc; ++i) {
@@ -2819,50 +4842,133 @@ int main(int argc, char** argv) {
     }
     if (argc >= 2 && std::string(argv[1]) == "--ref-vec") {
         std::string mp, out;
-        for (int i = 2; i + 1 < argc; ++i) {
+        bool multi = false;
+        for (int i = 2; i < argc; ++i) {
             std::string a = argv[i];
-            if (a == "--model") mp = argv[++i];
-            else if (a == "--out") out = argv[++i];
+            if (a == "--model" && i + 1 < argc) mp = argv[++i];
+            else if (a == "--out" && i + 1 < argc) out = argv[++i];
+            else if (a == "--multi" && i + 1 < argc) multi = (parse_int_strict_grem(argv[++i], a) != 0);
+            else throw std::runtime_error("Unknown or incomplete flag for --ref-vec: " + a);
         }
         GremAZModel m;
-        if (!m.load(mp)) { std::cerr << "Load failed\n"; return 1; }
+        if (!m.load(mp)) { std::cerr << "ERROR: Load failed\n"; return 1; }
         sim_quant_inplace(m.team.params, Gaz2TeamNet::mats());
         sim_quant_inplace(m.grem.params, Gaz2GremNet::mats());
 
-        GremState s = create_initial(10, 202u, 0, GremConfig{});
-        TeamObs to = to_team_obs(s); ObsFeat tf; fill_team_feat(to, tf);
-        float tv = 0.0f, tp[73]{};
-        m.team.eval_logits(tf, tv, tp);
-
-        TeamCanon tc; apply_team_action(s, tc, TA_END); apply_team_action(s, tc, TA_END); apply_team_action(s, tc, TA_END);
-        GremObs go = to_grem_obs(s); ObsFeat gf; fill_grem_feat(go, gf);
-        Vec<uint8_t, 27> ga; get_grem_actions(s, ga);
-        float gv = 0.0f, gp[27]{};
-        m.grem.eval_logits(gf, go.gremlin_hand, ga, gv, gp);
-
         std::ofstream ofs(out);
         ofs << std::setprecision(7);
-        auto wr_f = [&](const char* k, const float* v, int n, bool comma) {
-            ofs << "  \"" << k << "\": [";
+        auto wr_f = [&](const char* k, const float* v, int n, bool comma, const char* ind) {
+            ofs << ind << "\"" << k << "\": [";
             for (int i = 0; i < n; ++i) ofs << (i ? "," : "") << v[i];
             ofs << "]" << (comma ? "," : "") << "\n";
         };
-        ofs << "{\n";
-        wr_f("team_slot", &tf.slot[0][0], 9 * GAZ2_SLOT_DIM, true);
-        wr_f("team_glob", tf.glob, GAZ2_GLOB_DIM, true);
-        ofs << "  \"team_zones\": ["; for (int i = 0; i < 9; ++i) ofs << (i ? "," : "") << int(tf.room_zones[i]); ofs << "],\n";
-        ofs << "  \"team_active_slot\": " << int(tf.active_slot) << ",\n";
-        ofs << "  \"team_v\": " << tv << ",\n";
-        wr_f("team_p_logits", tp, 73, true);
-        wr_f("grem_slot", &gf.slot[0][0], 9 * GAZ2_SLOT_DIM, true);
-        wr_f("grem_glob", gf.glob, GAZ2_GLOB_DIM, true);
-        ofs << "  \"grem_zones\": ["; for (int i = 0; i < 9; ++i) ofs << (i ? "," : "") << int(gf.room_zones[i]); ofs << "],\n";
-        ofs << "  \"grem_active_slot\": " << int(gf.active_slot) << ",\n";
-        ofs << "  \"grem_hand_ids\": ["; for (uint8_t i = 0; i < go.gremlin_hand.sz; ++i) ofs << (i ? "," : "") << "\"" << shabbat::SLOW_IDS[go.gremlin_hand.d[i] - 10] << "\""; ofs << "],\n";
-        ofs << "  \"grem_v\": " << gv << ",\n";
-        ofs << "  \"grem_p_acts\": ["; for (uint8_t i = 0; i < ga.sz; ++i) ofs << (i ? "," : "") << int(ga.d[i]); ofs << "],\n";
-        wr_f("grem_p_logits", gp, ga.sz, false);
-        ofs << "}\n";
+        if (!multi) {
+            GremState s = create_initial(10, 202u, 0, GremConfig{});
+            TeamObs to = to_team_obs(s); ObsFeat tf; fill_team_feat(to, tf);
+            float tv = 0.0f, tp[73]{};
+            m.team.eval_logits(tf, tv, tp);
+
+            TeamCanon tc; apply_team_action(s, tc, TA_END); apply_team_action(s, tc, TA_END); apply_team_action(s, tc, TA_END);
+            GremObs go = to_grem_obs(s); ObsFeat gf; fill_grem_feat(go, gf);
+            Vec<uint8_t, 27> ga; get_grem_actions(s, ga);
+            float gv = 0.0f, gp[27]{};
+            m.grem.eval_logits(gf, go.gremlin_hand, ga, gv, gp);
+
+            ofs << "{\n";
+            wr_f("team_slot", &tf.slot[0][0], 9 * GAZ2_SLOT_DIM, true, "  ");
+            wr_f("team_glob", tf.glob, GAZ2_GLOB_DIM, true, "  ");
+            ofs << "  \"team_zones\": ["; for (int i = 0; i < 9; ++i) ofs << (i ? "," : "") << int(tf.room_zones[i]); ofs << "],\n";
+            ofs << "  \"team_active_slot\": " << int(tf.active_slot) << ",\n";
+            ofs << "  \"team_v\": " << tv << ",\n";
+            wr_f("team_p_logits", tp, 73, true, "  ");
+            wr_f("grem_slot", &gf.slot[0][0], 9 * GAZ2_SLOT_DIM, true, "  ");
+            wr_f("grem_glob", gf.glob, GAZ2_GLOB_DIM, true, "  ");
+            ofs << "  \"grem_zones\": ["; for (int i = 0; i < 9; ++i) ofs << (i ? "," : "") << int(gf.room_zones[i]); ofs << "],\n";
+            ofs << "  \"grem_active_slot\": " << int(gf.active_slot) << ",\n";
+            ofs << "  \"grem_hand_ids\": ["; for (uint8_t i = 0; i < go.gremlin_hand.sz; ++i) ofs << (i ? "," : "") << "\"" << shabbat::SLOW_IDS[go.gremlin_hand.d[i] - 10] << "\""; ofs << "],\n";
+            ofs << "  \"grem_v\": " << gv << ",\n";
+            ofs << "  \"grem_p_acts\": ["; for (uint8_t i = 0; i < ga.sz; ++i) ofs << (i ? "," : "") << int(ga.d[i]); ofs << "],\n";
+            wr_f("grem_p_logits", gp, ga.sz, false, "  ");
+            ofs << "}\n";
+            return 0;
+        }
+
+        // Multi-state: 4 team states + 4 gremlin states covering all 4 gremlin_helper values (0..3)
+        GremConfig cfg{};
+        auto step_to_grem = [&](GremState& s, TeamCanon& tc, int team_steps_before) {
+            for (int k = 0; k < team_steps_before && s.phase == GPhase::TEAM_TURN; ++k) {
+                uint8_t ta = team_heuristic(s, tc);
+                apply_team_action(s, tc, ta);
+            }
+            for (int k = 0; k < 40 && s.phase != GPhase::GREMLIN_TURN && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++k) {
+                uint8_t ta = team_heuristic(s, tc);
+                apply_team_action(s, tc, ta);
+            }
+        };
+        auto step_to_mid_team = [&](GremState& s, TeamCanon& tc, int rounds_adv) {
+            for (int r = 0; r < rounds_adv; ++r) {
+                for (int k = 0; k < 60 && s.phase != GPhase::GREMLIN_TURN && s.phase != GPhase::TEAM_WIN && s.phase != GPhase::GREMLIN_WIN; ++k) {
+                    apply_team_action(s, tc, team_heuristic(s, tc));
+                }
+                for (int k = 0; k < 10 && s.phase == GPhase::GREMLIN_TURN; ++k) {
+                    apply_grem_action(s, grem_heuristic(s));
+                }
+            }
+        };
+
+        ofs << "{\n  \"team_states\": [\n";
+        for (int gh = 0; gh < 4; ++gh) {
+            uint32_t sd = 202u + static_cast<uint32_t>(gh * 7);
+            GremState s = create_initial(10, sd, static_cast<int8_t>(gh), cfg);
+            TeamCanon tc;
+            if (gh >= 2) step_to_mid_team(s, tc, gh - 1);
+            if (s.phase == GPhase::GREMLIN_TURN) {
+                while (s.phase == GPhase::GREMLIN_TURN) apply_grem_action(s, grem_heuristic(s));
+            }
+            TeamObs to = to_team_obs(s); ObsFeat tf; fill_team_feat(to, tf);
+            float tv = 0.0f, tp[73]{};
+            m.team.eval_logits(tf, tv, tp);
+            std::string tag = "team_gh" + std::to_string(gh) + "_r" + std::to_string(int(s.round_num));
+            ofs << "    {\n      \"tag\": " << shabbat::json_escape(tag) << ",\n";
+            wr_f("slot", &tf.slot[0][0], 9 * GAZ2_SLOT_DIM, true, "      ");
+            wr_f("glob", tf.glob, GAZ2_GLOB_DIM, true, "      ");
+            ofs << "      \"zones\": ["; for (int i = 0; i < 9; ++i) ofs << (i ? "," : "") << int(tf.room_zones[i]); ofs << "],\n";
+            ofs << "      \"active_slot\": " << int(tf.active_slot) << ",\n";
+            ofs << "      \"v\": " << tv << ",\n";
+            if constexpr (GAZ2_SPARE_T_ACTS > 0) {
+                float sp[GAZ2_SPARE_T_ACTS]{};
+                m.team.eval_spare_logits(tf, sp);
+                wr_f("p_logits", tp, 73, true, "      ");
+                wr_f("spare_p_logits", sp, GAZ2_SPARE_T_ACTS, false, "      ");
+            } else {
+                wr_f("p_logits", tp, 73, false, "      ");
+            }
+            ofs << "    }" << (gh < 3 ? "," : "") << "\n";
+        }
+        ofs << "  ],\n  \"grem_states\": [\n";
+        for (int gh = 0; gh < 4; ++gh) {
+            uint32_t sd = 302u + static_cast<uint32_t>(gh * 11);
+            GremState s = create_initial(10, sd, static_cast<int8_t>(gh), cfg);
+            TeamCanon tc;
+            if (gh >= 2) step_to_mid_team(s, tc, 1);
+            step_to_grem(s, tc, 0);
+            GremObs go = to_grem_obs(s); ObsFeat gf; fill_grem_feat(go, gf);
+            Vec<uint8_t, 27> ga; get_grem_actions(s, ga);
+            float gv = 0.0f, gp[27]{};
+            m.grem.eval_logits(gf, go.gremlin_hand, ga, gv, gp);
+            std::string tag = "grem_gh" + std::to_string(gh) + "_r" + std::to_string(int(s.round_num));
+            ofs << "    {\n      \"tag\": " << shabbat::json_escape(tag) << ",\n";
+            wr_f("slot", &gf.slot[0][0], 9 * GAZ2_SLOT_DIM, true, "      ");
+            wr_f("glob", gf.glob, GAZ2_GLOB_DIM, true, "      ");
+            ofs << "      \"zones\": ["; for (int i = 0; i < 9; ++i) ofs << (i ? "," : "") << int(gf.room_zones[i]); ofs << "],\n";
+            ofs << "      \"active_slot\": " << int(gf.active_slot) << ",\n";
+            ofs << "      \"hand_ids\": ["; for (uint8_t i = 0; i < go.gremlin_hand.sz; ++i) ofs << (i ? "," : "") << "\"" << shabbat::SLOW_IDS[go.gremlin_hand.d[i] - 10] << "\""; ofs << "],\n";
+            ofs << "      \"v\": " << gv << ",\n";
+            ofs << "      \"p_acts\": ["; for (uint8_t i = 0; i < ga.sz; ++i) ofs << (i ? "," : "") << int(ga.d[i]); ofs << "],\n";
+            wr_f("p_logits", gp, ga.sz, false, "      ");
+            ofs << "    }" << (gh < 3 ? "," : "") << "\n";
+        }
+        ofs << "  ]\n}\n";
         return 0;
     }
     if (argc >= 2 && std::string(argv[1]) == "--bench-vs-gaz1") {
@@ -2891,52 +4997,151 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc >= 2 && std::string(argv[1]) == "--train") {
-        GremConfig cfg{}; parse_cfg_flags(argc, argv, cfg);
-        std::string out = "gaz.bin";
-        int gens = 8, gpg = 600, g0 = 1000, threads = 4, fsims = 48, usims = 160;
-        int min_m = 6, max_m = 9, min_c = cfg.clock_len, max_c = cfg.clock_len;
-        uint64_t seed = 2026ULL;
-        for (int i = 2; i + 1 < argc; ++i) {
+        std::string cfg_json;
+        for (int i = 2; i < argc; ++i) {
             std::string a = argv[i];
-            if (a == "--out") out = argv[++i];
-            else if (a == "--gens") gens = std::stoi(argv[++i]);
-            else if (a == "--games") gpg = std::stoi(argv[++i]);
-            else if (a == "--gen0-games") g0 = std::stoi(argv[++i]);
-            else if (a == "--threads") threads = std::stoi(argv[++i]);
-            else if (a == "--min-m") min_m = std::stoi(argv[++i]);
-            else if (a == "--max-m") max_m = std::stoi(argv[++i]);
-            else if (a == "--min-c") min_c = std::stoi(argv[++i]);
-            else if (a == "--max-c") max_c = std::stoi(argv[++i]);
-            else if (a == "--fast-sims") fsims = std::stoi(argv[++i]);
-            else if (a == "--full-sims") usims = std::stoi(argv[++i]);
-            else if (a == "--seed") seed = std::stoull(argv[++i]);
+            if (a == "--config-json") {
+                if (i + 1 >= argc) throw std::runtime_error("Missing value for --config-json");
+                cfg_json = argv[++i];
+            }
         }
-        train(out, gens, gpg, g0, threads, cfg, uint8_t(min_m), uint8_t(max_m), uint8_t(min_c), uint8_t(max_c), fsims, usims, seed);
+        GremTrainConfig tcfg{};
+        bool has_min_m = false, has_max_m = false, has_min_c = false, has_max_c = false;
+        if (!cfg_json.empty()) {
+            GremFullConfig fc = load_grem_config_json_file(cfg_json);
+            tcfg.base_cfg = fc.cfg;
+            tcfg.min_m = fc.total_chores;
+            tcfg.max_m = fc.total_chores;
+            tcfg.min_c = fc.cfg.clock_len;
+            tcfg.max_c = fc.cfg.clock_len;
+        }
+        parse_cfg_flags(argc, argv, tcfg.base_cfg);
+        if (cfg_json.empty()) {
+            tcfg.min_c = tcfg.base_cfg.clock_len;
+            tcfg.max_c = tcfg.base_cfg.clock_len;
+        }
+        int min_m = tcfg.min_m, max_m = tcfg.max_m, min_c = tcfg.min_c, max_c = tcfg.max_c;
+        auto parse_double_strict = [](const std::string& s, const std::string& flag) -> double {
+            size_t pos = 0;
+            double v = 0.0;
+            try { v = std::stod(s, &pos); } catch (...) { throw std::runtime_error("Invalid float for " + flag + ": " + s); }
+            if (pos != s.size() || !std::isfinite(v)) throw std::runtime_error("Invalid float for " + flag + ": " + s);
+            return v;
+        };
+        for (int i = 2; i < argc; ++i) {
+            std::string a = argv[i];
+            if (is_cfg_flag(a)) {
+                if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a);
+                ++i;
+                continue;
+            }
+            if (a == "--config-json") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); ++i; }
+            else if (a == "--out") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.out_path = argv[++i]; }
+            else if (a == "--init-model") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.init_model_path = argv[++i]; }
+            else if (a == "--gens") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.gens = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--games") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.gpg = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--gen0-games") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.gen0_games = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--threads") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.threads = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--min-m") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); min_m = parse_int_strict_grem(argv[++i], a); has_min_m = true; }
+            else if (a == "--max-m") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); max_m = parse_int_strict_grem(argv[++i], a); has_max_m = true; }
+            else if (a == "--min-c") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); min_c = parse_int_strict_grem(argv[++i], a); has_min_c = true; }
+            else if (a == "--max-c") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); max_c = parse_int_strict_grem(argv[++i], a); has_max_c = true; }
+            else if (a == "--fast-sims") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.fast_sims = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--full-sims") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.full_sims = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--seed") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.seed = std::stoull(argv[++i]); }
+            else if (a == "--skip-gen0") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.skip_gen0 = (parse_int_strict_grem(argv[++i], a) != 0); }
+            else if (a == "--lr-scale") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); double v = parse_double_strict(argv[++i], a); if (v < 0.0) throw std::runtime_error("Negative --lr-scale"); tcfg.lr_scale = static_cast<float>(v); }
+            else if (a == "--l2sp") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); double v = parse_double_strict(argv[++i], a); if (v < 0.0) throw std::runtime_error("Negative --l2sp"); tcfg.l2sp = static_cast<float>(v); }
+            else if (a == "--early-stop") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.early_stop = (parse_int_strict_grem(argv[++i], a) != 0); }
+            else if (a == "--freeze-team") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.freeze_team = (parse_int_strict_grem(argv[++i], a) != 0); }
+            else if (a == "--freeze-grem") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.freeze_grem = (parse_int_strict_grem(argv[++i], a) != 0); }
+            else if (a == "--val-pairs") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.val_pairs = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--val-sims") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.val_sims = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--steps") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tcfg.steps_override = parse_int_strict_grem(argv[++i], a); }
+            else throw std::runtime_error("Unknown flag for --train: " + a);
+        }
+        (void)has_min_m; (void)has_max_m; (void)has_min_c; (void)has_max_c;
+        if (min_m < 4 || max_m > 18 || min_m > max_m) throw std::runtime_error("Invalid --min-m/--max-m range");
+        if (min_c < 4 || max_c > 8 || min_c > max_c) throw std::runtime_error("Invalid --min-c/--max-c range");
+        tcfg.min_m = static_cast<uint8_t>(min_m);
+        tcfg.max_m = static_cast<uint8_t>(max_m);
+        tcfg.min_c = static_cast<uint8_t>(min_c);
+        tcfg.max_c = static_cast<uint8_t>(max_c);
+        validate_grem_config({tcfg.min_m, tcfg.base_cfg});
+        validate_grem_config({tcfg.max_m, tcfg.base_cfg});
+        train(tcfg);
         return 0;
     }
     if (argc >= 2 && std::string(argv[1]) == "--eval") {
-        GremConfig cfg{}; parse_cfg_flags(argc, argv, cfg);
-        std::string mp, mtp, mgp, out, tpol = "az", gpol = "az";
+        std::string cfg_json, mp, mtp, mgp, out, tpol = "az", gpol = "az";
         int tc = 6, tsims = 300, gsims = 300, count = 200, threads = 4; uint32_t s0 = 1001;
+        bool summary_only = false, trace_metrics = false;
         for (int i = 2; i < argc; ++i) {
             std::string a = argv[i];
-            if (a == "--missions" && i + 1 < argc) tc = std::stoi(argv[++i]);
-            else if (a == "--model" && i + 1 < argc) mp = argv[++i];
-            else if (a == "--model-team" && i + 1 < argc) mtp = argv[++i];
-            else if (a == "--model-grem" && i + 1 < argc) mgp = argv[++i];
-            else if (a == "--team-sims" && i + 1 < argc) tsims = std::stoi(argv[++i]);
-            else if (a == "--grem-sims" && i + 1 < argc) gsims = std::stoi(argv[++i]);
-            else if (a == "--team-policy" && i + 1 < argc) tpol = argv[++i];
-            else if (a == "--grem-policy" && i + 1 < argc) gpol = argv[++i];
-            else if (a == "--seeds" && i + 2 < argc) { s0 = static_cast<uint32_t>(std::stoul(argv[++i])); count = std::stoi(argv[++i]); }
-            else if (a == "--out" && i + 1 < argc) out = argv[++i];
-            else if (a == "--threads" && i + 1 < argc) threads = std::stoi(argv[++i]);
+            if (a == "--config-json") {
+                if (i + 1 >= argc) throw std::runtime_error("Missing value for --config-json");
+                cfg_json = argv[++i];
+            }
         }
+        GremConfig cfg{};
+        if (!cfg_json.empty()) {
+            GremFullConfig fc = load_grem_config_json_file(cfg_json);
+            tc = fc.total_chores;
+            cfg = fc.cfg;
+        }
+        parse_cfg_flags(argc, argv, cfg);
+        for (int i = 2; i < argc; ++i) {
+            std::string a = argv[i];
+            if (is_cfg_flag(a)) {
+                if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a);
+                ++i;
+                continue;
+            }
+            if (a == "--seeds") {
+                if (i + 2 >= argc) throw std::runtime_error("Missing value for --seeds (requires start count)");
+                s0 = static_cast<uint32_t>(std::stoul(argv[++i]));
+                count = parse_int_strict_grem(argv[++i], a);
+            } else if (a == "--missions") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tc = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--model") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); mp = argv[++i]; }
+            else if (a == "--model-team") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); mtp = argv[++i]; }
+            else if (a == "--model-grem") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); mgp = argv[++i]; }
+            else if (a == "--team-sims") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tsims = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--grem-sims") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); gsims = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--team-policy") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); tpol = argv[++i]; }
+            else if (a == "--grem-policy") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); gpol = argv[++i]; }
+            else if (a == "--out") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); out = argv[++i]; }
+            else if (a == "--threads") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); threads = parse_int_strict_grem(argv[++i], a); }
+            else if (a == "--summary-only") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); summary_only = (parse_int_strict_grem(argv[++i], a) != 0); }
+            else if (a == "--trace-metrics") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); trace_metrics = (parse_int_strict_grem(argv[++i], a) != 0); }
+            else if (a == "--config-json") { if (i + 1 >= argc) throw std::runtime_error("Missing value for " + a); ++i; }
+            else throw std::runtime_error("Unknown flag for --eval: " + a);
+        }
+        if (tc < 0 || tc > 255) {
+            throw std::runtime_error("Out of range --missions: " + std::to_string(tc));
+        }
+        validate_grem_config({static_cast<uint8_t>(tc), cfg});
         GremAZModel mt, mg; const GremAZModel* pt = nullptr; const GremAZModel* pg = nullptr;
-        if (!mp.empty()) { if (!mt.load(mp)) { std::cerr << "Failed load: " << mp << "\n"; return 1; } pt = &mt; pg = &mt; }
-        if (!mtp.empty()) { if (!mt.load(mtp)) { std::cerr << "Failed load team: " << mtp << "\n"; return 1; } pt = &mt; }
-        if (!mgp.empty()) { if (!mg.load(mgp)) { std::cerr << "Failed load grem: " << mgp << "\n"; return 1; } pg = &mg; }
-        eval(uint8_t(tc), pt, pg, tsims, gsims, s0, count, threads, out, cfg, tpol, gpol);
+        std::string t_sha, g_sha, m_disp = mp;
+        if (!mp.empty()) {
+            if (!mt.load(mp)) { std::cerr << "Failed load: " << mp << "\n"; return 1; }
+            pt = &mt; pg = &mt;
+            std::string h = shabbat::sha256_file_hex(mp);
+            t_sha = h; g_sha = h;
+        }
+        if (!mtp.empty()) {
+            if (!mt.load(mtp)) { std::cerr << "Failed load team: " << mtp << "\n"; return 1; }
+            pt = &mt; t_sha = shabbat::sha256_file_hex(mtp);
+            if (m_disp.empty()) m_disp = mtp;
+        }
+        if (!mgp.empty()) {
+            if (!mg.load(mgp)) { std::cerr << "Failed load grem: " << mgp << "\n"; return 1; }
+            pg = &mg; g_sha = shabbat::sha256_file_hex(mgp);
+            if (m_disp.empty()) m_disp = mgp;
+        }
+        bool t_uses = (tpol == "az" || tpol == "mixed");
+        bool g_uses = (gpol == "az");
+        eval(uint8_t(tc), pt, pg, tsims, gsims, s0, count, threads, out, cfg, tpol, gpol, summary_only, trace_metrics,
+             nullptr, nullptr, (t_uses || g_uses) ? m_disp : "", t_uses ? t_sha : "", g_uses ? g_sha : "");
         return 0;
     }
     if (argc >= 2 && std::string(argv[1]) == "--pvp-new") {
@@ -3056,6 +5261,11 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
-    std::cerr << "Usage: shabbat_gremlin_az --test | --train | --eval | --export-json | --pvp-new/status/view/act\n";
+    std::cerr << "Usage: shabbat_gremlin_az --test | --fuzz-configs N | --dump-config | --text-play | --train | --eval | --export-json | --pvp-new/status/view/act\n";
     return 1;
+    } catch (const std::exception& ex) {
+        std::cerr << "ERROR: " << ex.what() << "\n";
+        return 1;
+    }
 }
+

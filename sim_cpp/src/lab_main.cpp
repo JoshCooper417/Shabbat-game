@@ -25,26 +25,56 @@
 #include "oracle.hpp"
 #include "prng.hpp"
 #include "ruleset.hpp"
+#include "sha256_min.hpp"
 #include "trainer.hpp"
 
 using namespace shabbat;
 
 namespace {
 
+int parse_int_strict(const std::string& s, const std::string& name) {
+    size_t pos = 0;
+    int val = 0;
+    try {
+        val = std::stoi(s, &pos);
+    } catch (const std::exception&) {
+        throw std::runtime_error("Invalid integer for --" + name + ": " + s);
+    }
+    if (pos != s.size()) {
+        throw std::runtime_error("Invalid integer for --" + name + ": " + s);
+    }
+    return val;
+}
+
 std::map<std::string, std::string> parse_flags(int argc, char** argv, int start_idx) {
     std::map<std::string, std::string> flags;
     for (int i = start_idx; i < argc; ++i) {
         std::string a = argv[i];
-        if (a.rfind("--", 0) == 0) {
-            std::string key = a.substr(2);
-            if (i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0) {
-                flags[key] = argv[++i];
-            } else {
-                flags[key] = "1";
-            }
+        if (a.rfind("--", 0) != 0) {
+            throw std::runtime_error("Unexpected positional argument: " + a);
+        }
+        std::string key = a.substr(2);
+        if (key.empty()) {
+            throw std::runtime_error("Empty flag name");
+        }
+        if (i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0) {
+            flags[key] = argv[++i];
+        } else {
+            flags[key] = "1";
         }
     }
     return flags;
+}
+
+void validate_allowed_flags(
+    const std::map<std::string, std::string>& f,
+    const std::vector<std::string>& allowed,
+    const std::string& cmd) {
+    for (const auto& [k, _] : f) {
+        if (std::find(allowed.begin(), allowed.end(), k) == allowed.end()) {
+            throw std::runtime_error("Unknown flag for " + cmd + ": --" + k);
+        }
+    }
 }
 
 std::string get_str(const std::map<std::string, std::string>& f, const std::string& k, const std::string& def) {
@@ -54,7 +84,7 @@ std::string get_str(const std::map<std::string, std::string>& f, const std::stri
 
 int get_int(const std::map<std::string, std::string>& f, const std::string& k, int def) {
     auto it = f.find(k);
-    return (it != f.end()) ? std::stoi(it->second) : def;
+    return (it != f.end()) ? parse_int_strict(it->second, k) : def;
 }
 
 double get_double(const std::map<std::string, std::string>& f, const std::string& k, double def) {
@@ -67,11 +97,25 @@ double round_to(double v, int dp) {
     return std::round(v * p) / p;
 }
 
+struct EvalProvenance {
+    int sims = 0;
+    bool expectimax = false;
+    bool spare_tiebreak = false;
+    bool trace_metrics = false;
+    bool use_int8 = false;
+    std::string model_path;
+    std::string model_sha256;
+};
+
 std::string write_scorecard_json(
     const RuleSet& rs,
     const std::string& policy_name,
     const std::vector<GameTelemetry>& rows,
-    double elapsed_sec) {
+    double elapsed_sec,
+    int seed_start,
+    int seed_end,
+    bool summary_only,
+    const EvalProvenance& prov) {
     const size_t n = rows.size();
     std::vector<const GameTelemetry*> wins, losses;
     int nail_biters = 0, early_wipes = 0, hopeless = 0, blowouts = 0;
@@ -143,8 +187,24 @@ std::string write_scorecard_json(
     std::ostringstream oss;
     oss << "{\n"
         << "  \"ruleset\":" << json_escape(rs.name) << ",\n"
+        << "  \"ruleset_config\":" << rs.to_json() << ",\n"
         << "  \"difficulty\":" << json_escape(difficulty_name(rs.difficulty)) << ",\n"
         << "  \"policy\":" << json_escape(policy_name) << ",\n"
+        << "  \"sims\":" << prov.sims << ",\n"
+        << "  \"expectimax\":" << (prov.expectimax ? "true" : "false") << ",\n"
+        << "  \"spare_tiebreak\":" << (prov.spare_tiebreak ? "true" : "false") << ",\n"
+        << "  \"trace_metrics\":" << (prov.trace_metrics ? "true" : "false") << ",\n"
+        << "  \"int8\":" << (prov.use_int8 ? "true" : "false") << ",\n"
+        << "  \"model_path\":" << (prov.model_path.empty() ? "null" : json_escape(prov.model_path)) << ",\n"
+        << "  \"model_sha256\":" << (prov.model_sha256.empty() ? "null" : json_escape(prov.model_sha256)) << ",\n"
+        << "  \"seed_start\":" << seed_start << ",\n"
+        << "  \"seed_end\":" << seed_end << ",\n"
+        << "  \"seed_wins\":[";
+    for (size_t i = 0; i < n; ++i) {
+        if (i > 0) oss << ",";
+        oss << (rows[i].won ? 1 : 0);
+    }
+    oss << "],\n"
         << "  \"elapsed_sec\":" << round_to(elapsed_sec, 3) << ",\n"
         << "  \"scorecard\":{\n"
         << "    \"games\":" << n << ",\n"
@@ -188,21 +248,46 @@ std::string write_scorecard_json(
         oss << round_to(qwrs[i], 4);
     }
     oss << "],\"quartile_wr_spread\":" << round_to(qspread, 4) << "}\n"
-        << "  },\n"
-        << "  \"rows\":[\n";
-    for (size_t i = 0; i < n; ++i) {
-        oss << "    " << rows[i].to_json();
-        if (i + 1 < n) oss << ",";
+        << "  }";
+    if (!summary_only) {
+        oss << ",\n  \"rows\":[\n";
+        for (size_t i = 0; i < n; ++i) {
+            oss << "    " << rows[i].to_json();
+            if (i + 1 < n) oss << ",";
+            oss << "\n";
+        }
+        oss << "  ]\n";
+    } else {
         oss << "\n";
     }
-    oss << "  ]\n}\n";
+    oss << "}\n";
     return oss.str();
 }
 
 int cmd_train(int argc, char** argv) {
     auto f = parse_flags(argc, argv, 2);
+    validate_allowed_flags(f, {
+        "ruleset", "ruleset-json", "init-model", "skip-gen0", "lr-scale",
+        "l2sp", "early-stop", "out", "gens", "games", "threads", "joint-hard",
+        "seed", "gen0-games", "fast-sims", "full-sims", "val-std", "val-hard",
+        "val-sims", "epochs", "max-replay"
+    }, "train");
     TrainConfig cfg;
     cfg.ruleset_name = get_str(f, "ruleset", "crunch_balagan_tax_printed");
+    cfg.ruleset_json_path = get_str(f, "ruleset-json", "");
+    cfg.init_model_path = get_str(f, "init-model", "");
+    cfg.skip_gen0 = get_int(f, "skip-gen0", 0) != 0;
+    double lr_scale_d = get_double(f, "lr-scale", 1.0);
+    if (!std::isfinite(lr_scale_d) || lr_scale_d < 0.0) {
+        throw std::runtime_error("Invalid --lr-scale (must be finite and >= 0): " + std::to_string(lr_scale_d));
+    }
+    cfg.lr_scale = static_cast<float>(lr_scale_d);
+    double l2sp_d = get_double(f, "l2sp", 0.0);
+    if (!std::isfinite(l2sp_d) || l2sp_d < 0.0) {
+        throw std::runtime_error("Invalid --l2sp (must be finite and >= 0): " + std::to_string(l2sp_d));
+    }
+    cfg.l2sp = static_cast<float>(l2sp_d);
+    cfg.early_stop = get_int(f, "early-stop", 0) != 0;
     cfg.out_model_path = get_str(f, "out", "model.bin");
     cfg.gens = get_int(f, "gens", 8);
     cfg.games_per_gen = get_int(f, "games", 1200);
@@ -218,21 +303,55 @@ int cmd_train(int argc, char** argv) {
     cfg.epochs_per_gen = get_int(f, "epochs", 4);
     cfg.max_replay_samples = static_cast<size_t>(get_int(f, "max-replay", 250000));
 
+    if (!cfg.ruleset_json_path.empty()) {
+        RuleSet check_rs = load_ruleset_json_file(cfg.ruleset_json_path);
+        check_rs.validate();
+    }
+    if (cfg.skip_gen0 && cfg.init_model_path.empty()) {
+        throw std::runtime_error("--skip-gen0 requires --init-model");
+    }
+    if (cfg.l2sp > 0.0f && cfg.init_model_path.empty()) {
+        throw std::runtime_error("--l2sp > 0 requires --init-model");
+    }
+
     MiniAlphaZeroModel model;
     train_mini_alphazero(cfg, model);
     return 0;
 }
 
 void apply_cli_ruleset_overrides(const std::map<std::string, std::string>& f, RuleSet& rs) {
-    if (f.count("missions")) rs.total_chores = static_cast<uint8_t>(std::clamp(std::stoi(f.at("missions")), 4, 18));
-    if (f.count("clocks")) rs.clock_length = static_cast<uint8_t>(std::clamp(std::stoi(f.at("clocks")), 2, 10));
-    if (f.count("tax")) rs.end_of_round_blocked_tax_threshold = static_cast<int8_t>(std::stoi(f.at("tax")));
-    if (f.count("crunch")) rs.event_draw_on_clock_remaining = static_cast<int8_t>(std::stoi(f.at("crunch")));
+    if (f.count("missions")) {
+        int m = parse_int_strict(f.at("missions"), "missions");
+        if (m < 4 || m > 18) throw std::runtime_error("Out of range --missions: " + std::to_string(m));
+        rs.total_chores = static_cast<uint8_t>(m);
+    }
+    if (f.count("clocks")) {
+        int c = parse_int_strict(f.at("clocks"), "clocks");
+        if (c < 2 || c > 10) throw std::runtime_error("Out of range --clocks: " + std::to_string(c));
+        rs.clock_length = static_cast<uint8_t>(c);
+    }
+    if (f.count("tax")) {
+        int t = parse_int_strict(f.at("tax"), "tax");
+        if (t < -1 || t > 127) throw std::runtime_error("Out of range --tax: " + std::to_string(t));
+        rs.end_of_round_blocked_tax_threshold = static_cast<int8_t>(t);
+    }
+    if (f.count("crunch")) {
+        int cr = parse_int_strict(f.at("crunch"), "crunch");
+        if (cr < -1 || cr > 127) throw std::runtime_error("Out of range --crunch: " + std::to_string(cr));
+        rs.event_draw_on_clock_remaining = static_cast<int8_t>(cr);
+    }
 }
 
 int cmd_eval(int argc, char** argv) {
     auto f = parse_flags(argc, argv, 2);
+    validate_allowed_flags(f, {
+        "ruleset", "ruleset-json", "difficulty", "policy", "model", "seed-start",
+        "seed-end", "sims", "expectimax", "temp", "threads", "summary-only",
+        "trace-metrics", "spare-tiebreak", "out", "int8", "missions", "clocks",
+        "tax", "crunch"
+    }, "eval");
     std::string rname = get_str(f, "ruleset", "crunch_balagan_tax_printed");
+    std::string rs_json = get_str(f, "ruleset-json", "");
     Difficulty diff = parse_difficulty(get_str(f, "difficulty", "STANDARD"));
     std::string policy = get_str(f, "policy", "master");
     std::string model_path = get_str(f, "model", "");
@@ -242,17 +361,26 @@ int cmd_eval(int argc, char** argv) {
     bool use_expectimax = get_int(f, "expectimax", (policy == "master") ? 1 : 0) != 0;
     float temp = static_cast<float>(get_double(f, "temp", 0.0));
     int threads = get_int(f, "threads", 4);
+    bool summary_only = get_int(f, "summary-only", 0) != 0;
+    bool trace_metrics = get_int(f, "trace-metrics", 0) != 0;
+    bool spare_tiebreak = get_int(f, "spare-tiebreak", 0) != 0;
     std::string out_path = get_str(f, "out", "");
 
-    RuleSet rs = get_ruleset(rname, diff);
+    RuleSet rs = rs_json.empty() ? get_ruleset(rname, diff) : load_ruleset_json_file(rs_json);
     apply_cli_ruleset_overrides(f, rs);
+    rs.validate();
+    rname = rs.name;
+    diff = rs.difficulty;
     MiniAlphaZeroModel model;
     bool need_model = (policy == "master" || policy == "calibrated" || policy == "mixed");
+    bool use_int8 = get_int(f, "int8", 0) != 0;
+    std::string model_sha;
     if (need_model) {
         if (model_path.empty() || !model.load(model_path)) {
             throw std::runtime_error("Failed to load model from: " + model_path);
         }
-        if (get_int(f, "int8", 0) != 0) {
+        model_sha = sha256_file_hex(model_path);
+        if (use_int8) {
             model.net.simulate_int8_quantization();
         }
     }
@@ -274,6 +402,8 @@ int cmd_eval(int argc, char** argv) {
             scfg.use_one_turn_win = true;
             scfg.use_expectimax = use_expectimax;
             scfg.temperature = temp;
+            scfg.spare_clock_tiebreak = spare_tiebreak;
+            scfg.collect_step_trace = trace_metrics;
 
             for (int i = tid; i < n_games; i += nt) {
                 uint32_t seed = static_cast<uint32_t>(seed_start + i);
@@ -286,7 +416,7 @@ int cmd_eval(int argc, char** argv) {
                 } else {
                     bool is_mixed = (policy == "mixed");
                     rows[static_cast<size_t>(i)] = simulate_game_with_ismcts(
-                        rs, seed, policy, &model, scfg, is_mixed, mcts, rng);
+                        rs, seed, policy, &model, scfg, is_mixed, mcts, rng, 400, trace_metrics);
                 }
             }
         });
@@ -294,7 +424,16 @@ int cmd_eval(int argc, char** argv) {
     for (auto& w : workers) w.join();
     double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 
-    std::string json_str = write_scorecard_json(rs, policy, rows, elapsed);
+    EvalProvenance prov{};
+    prov.sims = need_model ? sims : 0;
+    prov.expectimax = need_model && use_expectimax;
+    prov.spare_tiebreak = need_model && spare_tiebreak;
+    prov.trace_metrics = trace_metrics;
+    prov.use_int8 = need_model && use_int8;
+    prov.model_path = need_model ? model_path : "";
+    prov.model_sha256 = need_model ? model_sha : "";
+
+    std::string json_str = write_scorecard_json(rs, policy, rows, elapsed, seed_start, seed_end, summary_only, prov);
     if (!out_path.empty()) {
         std::ofstream ofs(out_path);
         ofs << json_str;
@@ -332,7 +471,12 @@ int cmd_eval(int argc, char** argv) {
 
 int cmd_oracle(int argc, char** argv) {
     auto f = parse_flags(argc, argv, 2);
+    validate_allowed_flags(f, {
+        "ruleset", "ruleset-json", "difficulty", "seed-start", "seed-end",
+        "beam1", "beam2", "threads", "out", "missions", "clocks", "tax", "crunch"
+    }, "oracle");
     std::string rname = get_str(f, "ruleset", "crunch_balagan_tax_printed");
+    std::string rs_json = get_str(f, "ruleset-json", "");
     Difficulty diff = parse_difficulty(get_str(f, "difficulty", "STANDARD"));
     int seed_start = get_int(f, "seed-start", 1);
     int seed_end = get_int(f, "seed-end", 30);
@@ -341,8 +485,11 @@ int cmd_oracle(int argc, char** argv) {
     int threads = get_int(f, "threads", 4);
     std::string out_path = get_str(f, "out", "");
 
-    RuleSet rs = get_ruleset(rname, diff);
+    RuleSet rs = rs_json.empty() ? get_ruleset(rname, diff) : load_ruleset_json_file(rs_json);
     apply_cli_ruleset_overrides(f, rs);
+    rs.validate();
+    rname = rs.name;
+    diff = rs.difficulty;
     int n_games = std::max(0, seed_end - seed_start + 1);
     std::vector<OracleResult> results(static_cast<size_t>(n_games));
     int nt = std::max(1, std::min(threads, n_games));
@@ -374,7 +521,10 @@ int cmd_oracle(int argc, char** argv) {
     std::ostringstream oss;
     oss << "{\n"
         << "  \"ruleset\":" << json_escape(rname) << ",\n"
+        << "  \"ruleset_config\":" << rs.to_json() << ",\n"
         << "  \"difficulty\":" << json_escape(difficulty_name(diff)) << ",\n"
+        << "  \"seed_start\":" << seed_start << ",\n"
+        << "  \"seed_end\":" << seed_end << ",\n"
         << "  \"beam1\":" << beam1 << ",\n"
         << "  \"beam2\":" << beam2 << ",\n"
         << "  \"games\":" << n_games << ",\n"
@@ -416,6 +566,7 @@ int cmd_oracle(int argc, char** argv) {
 
 int cmd_iq_test(int argc, char** argv) {
     auto f = parse_flags(argc, argv, 2);
+    validate_allowed_flags(f, {"model", "sims"}, "iq-test");
     std::string model_path = get_str(f, "model", "");
     int sims = get_int(f, "sims", 1000);
     MiniAlphaZeroModel model;
@@ -713,6 +864,7 @@ int cmd_iq_test(int argc, char** argv) {
 
 int cmd_export_int8(int argc, char** argv) {
     auto f = parse_flags(argc, argv, 2);
+    validate_allowed_flags(f, {"model", "out"}, "export-int8");
     std::string mp = get_str(f, "model", "");
     std::string out = get_str(f, "out", "");
     MiniAlphaZeroModel model;
@@ -724,41 +876,404 @@ int cmd_export_int8(int argc, char** argv) {
 
 int cmd_ref_vec(int argc, char** argv) {
     auto f = parse_flags(argc, argv, 2);
+    validate_allowed_flags(f, {"model", "out", "quant", "multi"}, "ref-vec");
     std::string mp = get_str(f, "model", "");
     std::string out = get_str(f, "out", "");
     bool quant = get_int(f, "quant", 1) != 0;
+    bool multi = get_int(f, "multi", 0) != 0;
     MiniAlphaZeroModel model;
     if (mp.empty() || !model.load(mp)) throw std::runtime_error("Failed to load model: " + mp);
     if (quant) model.net.simulate_int8_quantization();
 
-    RuleSet rs = get_ruleset("crunch3_only_final", Difficulty::STANDARD);
-    BoardContext ctx; GameState s;
-    create_initial_game_state(rs, 101u, ctx, s);
-    ObservableState obs = to_observable(ctx, s);
-    TurnCanonState canon{};
-    SmallVec<uint8_t, 32> acts; uint64_t lmask = 0;
-    get_canonical_actions(obs, canon, acts, &lmask);
-    ObsFeatures feat;
-    extract_observable_features(obs, canon, lmask, feat);
-    float val = model.net.eval_value(feat);
-    float logits[NUM_CANONICAL_ACTIONS]{};
-    model.net.eval_policy_logits(feat, logits);
+    auto write_state = [&](std::ostream& os, const std::string& tag, const BoardContext& ctx, const GameState& s, const TurnCanonState& canon, const std::string& indent) {
+        ObservableState obs = to_observable(ctx, s);
+        SmallVec<uint8_t, 32> acts; uint64_t lmask = 0;
+        get_canonical_actions(obs, canon, acts, &lmask);
+        ObsFeatures feat;
+        extract_observable_features(obs, canon, lmask, feat);
+        float val = model.net.eval_value(feat);
+        float logits[NUM_CANONICAL_ACTIONS]{};
+        model.net.eval_policy_logits(feat, logits);
+        os << indent << "\"tag\": " << json_escape(tag) << ",\n";
+        os << indent << "\"slot_x\": [";
+        for (int sl = 0; sl < 9; ++sl)
+            for (int i = 0; i < SLOT_FEAT_DIM; ++i)
+                os << ((sl == 0 && i == 0) ? "" : ",") << feat.slot_x[sl][i];
+        os << "],\n" << indent << "\"glob_x\": [";
+        for (int i = 0; i < GLOB_FEAT_DIM; ++i) os << (i ? "," : "") << feat.glob_x[i];
+        os << "],\n" << indent << "\"room_zones\": [";
+        for (int sl = 0; sl < 9; ++sl) os << (sl ? "," : "") << int(feat.room_zones[sl]);
+        os << "],\n" << indent << "\"active_slot\": " << int(feat.active_slot)
+           << ",\n" << indent << "\"value\": " << val
+           << ",\n" << indent << "\"policy_logits\": [";
+        for (int a = 0; a < NUM_CANONICAL_ACTIONS; ++a) os << (a ? "," : "") << logits[a];
+        if constexpr (MAZ2_SPARE_ACTS > 0) {
+            float spare_logits[MAZ2_SPARE_ACTS]{};
+            model.net.eval_spare_policy_logits(feat, spare_logits);
+            os << "],\n" << indent << "\"spare_policy_logits\": [";
+            for (int k = 0; k < MAZ2_SPARE_ACTS; ++k) os << (k ? "," : "") << spare_logits[k];
+        }
+        os << "]\n";
+    };
 
     std::ofstream ofs(out);
     ofs << std::setprecision(7);
-    ofs << "{\n  \"slot_x\": [";
-    for (int sl = 0; sl < 9; ++sl)
-        for (int i = 0; i < SLOT_FEAT_DIM; ++i)
-            ofs << ((sl == 0 && i == 0) ? "" : ",") << feat.slot_x[sl][i];
-    ofs << "],\n  \"glob_x\": [";
-    for (int i = 0; i < GLOB_FEAT_DIM; ++i) ofs << (i ? "," : "") << feat.glob_x[i];
-    ofs << "],\n  \"room_zones\": [";
-    for (int sl = 0; sl < 9; ++sl) ofs << (sl ? "," : "") << int(feat.room_zones[sl]);
-    ofs << "],\n  \"active_slot\": " << int(feat.active_slot)
-        << ",\n  \"value\": " << val
-        << ",\n  \"policy_logits\": [";
-    for (int a = 0; a < NUM_CANONICAL_ACTIONS; ++a) ofs << (a ? "," : "") << logits[a];
-    ofs << "]\n}\n";
+    if (!multi) {
+        RuleSet rs = get_ruleset("crunch3_only_final", Difficulty::STANDARD);
+        BoardContext ctx; GameState s;
+        create_initial_game_state(rs, 101u, ctx, s);
+        TurnCanonState canon{};
+        ofs << "{\n";
+        write_state(ofs, "std_s101_open", ctx, s, canon, "  ");
+        ofs << "}\n";
+        return 0;
+    }
+
+    auto advance_casual = [&](const RuleSet& rs, uint32_t seed, int max_steps, auto stop_pred,
+                              BoardContext& ctx, GameState& s, TurnCanonState& canon) {
+        create_initial_game_state(rs, seed, ctx, s);
+        canon.reset_for_new_turn();
+        for (int k = 0; k < max_steps && s.phase != Phase::WON && s.phase != Phase::LOST; ++k) {
+            if ((s.phase == Phase::TURN || s.phase == Phase::SUBSTEP) && stop_pred(ctx, s, k)) break;
+            if (s.phase == Phase::TURN) {
+                ObservableState obs = to_observable(ctx, s);
+                PlanStep ps = choose_casual_step(obs);
+                uint8_t act = ACT_END_TURN;
+                if (map_casual_step_to_canonical(ctx, obs, canon, ps, act)) {
+                    if (!apply_canonical_action(ctx, s, canon, act)) apply_end_turn_actions(ctx, s);
+                } else {
+                    GameTelemetry dummy{};
+                    if (!apply_plan_step_with_telemetry(ctx, s, ps, dummy)) apply_end_turn_actions(ctx, s);
+                    canon.reset_for_new_turn();
+                }
+            } else if (s.phase == Phase::SUBSTEP) {
+                if (!apply_canonical_action(ctx, s, canon, ACT_IC_CONFIRM)) cancel_substep(s);
+            } else if (s.phase == Phase::EVENT_READY) {
+                resolve_event_flip(ctx, s, nullptr);
+            } else if (s.phase == Phase::EVENT_RESOLVED) {
+                advance_after_event(ctx, s, nullptr);
+                canon.reset_for_new_turn();
+            }
+        }
+    };
+
+    RuleSet rs_std = get_ruleset("crunch3_only_final", Difficulty::STANDARD);
+    RuleSet rs_hard = get_ruleset("crunch3_only_final", Difficulty::HARD);
+    struct StateCap { std::string tag; BoardContext ctx; GameState s; TurnCanonState canon; };
+    std::vector<StateCap> caps;
+    {
+        StateCap c; c.tag = "std_s101_open";
+        create_initial_game_state(rs_std, 101u, c.ctx, c.s);
+        caps.push_back(c);
+    }
+    {
+        StateCap c; c.tag = "hard_s102_open";
+        create_initial_game_state(rs_hard, 102u, c.ctx, c.s);
+        caps.push_back(c);
+    }
+    {
+        StateCap c; c.tag = "std_s103_mid_step8";
+        advance_casual(rs_std, 103u, 80, [](const BoardContext&, const GameState&, int k) { return k >= 8; },
+                       c.ctx, c.s, c.canon);
+        caps.push_back(c);
+    }
+    {
+        StateCap c; c.tag = "std_s104_carrying_errand";
+        advance_casual(rs_std, 104u, 150, [](const BoardContext&, const GameState& st, int) {
+            return st.phase == Phase::TURN && (
+                !st.carried_errands[0].empty() || !st.carried_errands[1].empty() ||
+                !st.carried_errands[2].empty() || !st.carried_errands[3].empty());
+        }, c.ctx, c.s, c.canon);
+        caps.push_back(c);
+    }
+    {
+        StateCap c; c.tag = "hard_s105_blocked_room";
+        advance_casual(rs_hard, 105u, 200, [](const BoardContext&, const GameState& st, int) {
+            return st.phase == Phase::TURN && count_blocked_rooms(st.rooms_mask) >= 1;
+        }, c.ctx, c.s, c.canon);
+        caps.push_back(c);
+    }
+    {
+        StateCap c; c.tag = "std_s106_friday_crunch";
+        advance_casual(rs_std, 106u, 250, [](const BoardContext&, const GameState& st, int) {
+            return st.phase == Phase::TURN && st.clock_remaining() <= 3;
+        }, c.ctx, c.s, c.canon);
+        caps.push_back(c);
+    }
+    {
+        StateCap c; c.tag = "std_s107_ic_substep";
+        create_initial_game_state(rs_std, 107u, c.ctx, c.s);
+        // Deterministic Ice Coffee substep setup with room 0 already picked and room 4/8 cluttered
+        c.s.rooms_mask = set_room_state(set_room_state(c.s.rooms_mask, 0, ROOM_CLUTTERED), 4, ROOM_CLUTTERED);
+        c.s.rooms_mask = set_room_state(c.s.rooms_mask, 8, ROOM_CLUTTERED);
+        if (c.s.ready_tool_counts[TOOL_ICE_COFFEE] == 0) {
+            c.s.ready_tools.push_back(0);
+            c.s.ready_tool_counts[TOOL_ICE_COFFEE] = 1;
+            c.s.ever_revealed_tool_mask |= 1u;
+        }
+        c.s.phase = Phase::SUBSTEP;
+        c.s.substep_kind = SubstepKind::ICE_COFFEE_PICK;
+        c.s.substep_tool_idx = 0;
+        c.s.substep_selected_slots.clear();
+        c.s.substep_selected_slots.push_back(0);
+        caps.push_back(c);
+    }
+    {
+        StateCap c; c.tag = "std_s108_late_r4";
+        advance_casual(rs_std, 108u, 300, [](const BoardContext&, const GameState& st, int) {
+            return st.phase == Phase::TURN && st.round_num >= 4;
+        }, c.ctx, c.s, c.canon);
+        caps.push_back(c);
+    }
+
+    ofs << "{\n  \"states\": [\n";
+    for (size_t i = 0; i < caps.size(); ++i) {
+        ofs << "    {\n";
+        write_state(ofs, caps[i].tag, caps[i].ctx, caps[i].s, caps[i].canon, "      ");
+        ofs << "    }" << (i + 1 < caps.size() ? "," : "") << "\n";
+    }
+    ofs << "  ]\n}\n";
+    return 0;
+}
+
+int cmd_dump_ruleset(int argc, char** argv) {
+    auto f = parse_flags(argc, argv, 2);
+    validate_allowed_flags(f, {"ruleset-json", "ruleset", "difficulty"}, "dump-ruleset");
+    std::string rs_json = get_str(f, "ruleset-json", "");
+    RuleSet rs = rs_json.empty()
+        ? get_ruleset(get_str(f, "ruleset", "v3_official"), parse_difficulty(get_str(f, "difficulty", "STANDARD")))
+        : load_ruleset_json_file(rs_json);
+    rs.validate();
+    std::cout << rs.to_json() << "\n";
+    return 0;
+}
+
+struct CoopTextSession {
+    RuleSet rs;
+    BoardContext ctx;
+    GameState s;
+    TurnCanonState canon{};
+    std::string last_log;
+};
+
+static bool save_coop_session(const std::string& path, const CoopTextSession& ts) {
+    std::ofstream os(path, std::ios::binary);
+    if (!os) return false;
+    uint32_t magic = 0x54503031u;
+    std::string rjs = ts.rs.to_json();
+    uint32_t rlen = static_cast<uint32_t>(rjs.size());
+    uint32_t llen = static_cast<uint32_t>(ts.last_log.size());
+    os.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
+    os.write(reinterpret_cast<const char*>(&rlen), sizeof(rlen));
+    os.write(rjs.data(), static_cast<std::streamsize>(rlen));
+    os.write(reinterpret_cast<const char*>(ts.ctx.room_ids), sizeof(ts.ctx.room_ids));
+    os.write(reinterpret_cast<const char*>(&ts.s), sizeof(ts.s));
+    os.write(reinterpret_cast<const char*>(&ts.canon), sizeof(ts.canon));
+    os.write(reinterpret_cast<const char*>(&llen), sizeof(llen));
+    if (llen > 0) os.write(ts.last_log.data(), static_cast<std::streamsize>(llen));
+    return os.good();
+}
+
+static bool load_coop_session(const std::string& path, CoopTextSession& ts) {
+    std::ifstream is(path, std::ios::binary);
+    if (!is) return false;
+    uint32_t magic = 0, rlen = 0, llen = 0;
+    is.read(reinterpret_cast<char*>(&magic), sizeof(magic));
+    if (!is || magic != 0x54503031u) return false;
+    is.read(reinterpret_cast<char*>(&rlen), sizeof(rlen));
+    if (!is || rlen > 65536u) return false;
+    std::string rjs(rlen, '\0');
+    is.read(rjs.data(), static_cast<std::streamsize>(rlen));
+    uint8_t rids[9]{};
+    is.read(reinterpret_cast<char*>(rids), sizeof(rids));
+    is.read(reinterpret_cast<char*>(&ts.s), sizeof(ts.s));
+    is.read(reinterpret_cast<char*>(&ts.canon), sizeof(ts.canon));
+    is.read(reinterpret_cast<char*>(&llen), sizeof(llen));
+    if (!is || llen > 65536u) return false;
+    ts.last_log.assign(llen, '\0');
+    if (llen > 0) is.read(ts.last_log.data(), static_cast<std::streamsize>(llen));
+    if (!is.good()) return false;
+    ts.rs = RuleSet::from_json(parse_json(rjs));
+    ts.ctx = BoardContext::make(rids, ts.rs);
+    return true;
+}
+
+static const char* zone_char(uint8_t z) noexcept {
+    static const char* Z[4] = {"K", "D", "T", "U"};
+    return z < 4 ? Z[z] : "?";
+}
+
+static const char* state_short(uint8_t st) noexcept {
+    return st == ROOM_BLOCKED ? "BLK" : (st == ROOM_CLUTTERED ? "CLU" : "CLR");
+}
+
+static void render_coop_text_play(const CoopTextSession& ts, SmallVec<uint8_t, 32>& acts_out) {
+    ObservableState obs = to_observable(ts.ctx, ts.s);
+    acts_out.clear();
+    if (!ts.last_log.empty()) {
+        std::cout << "Last: " << ts.last_log << "\n";
+    }
+    if (obs.phase == Phase::WON || obs.phase == Phase::LOST) {
+        std::cout << "GAME_OVER: " << (obs.phase == Phase::WON ? "WON" : "LOST")
+                  << " | R" << int(obs.round_num)
+                  << " | Done:" << int(obs.done_chores.sz) << "/" << int(ts.rs.total_chores)
+                  << " | Loss:" << loss_category_name(obs.loss_category) << "\n";
+        return;
+    }
+    std::cout << "=== COOP [" << ts.rs.name << "] R" << int(obs.round_num)
+              << " T" << int(obs.turn_in_round)
+              << " | Active:" << SEAT_ORDER[obs.active_helper] << "(s" << int(obs.helper_pos[obs.active_helper]) << ")"
+              << " AP:" << int(obs.actions_remaining)
+              << " | Clock:" << int(obs.clock_remaining) << "/" << int(obs.clock_length)
+              << " Sh:" << int(obs.clock_shields_count)
+              << " | Done:" << int(obs.done_chores.sz) << "/" << int(ts.rs.total_chores)
+              << " | Pile:" << int(obs.chore_deck_count)
+              << " EvLeft:" << int(obs.event_deck_count) << " ===\n";
+    static const char* HCHAR[4] = {"A", "N", "M", "K"};
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            uint8_t sl = static_cast<uint8_t>(r * 3 + c);
+            std::string hs;
+            for (int h = 0; h < 4; ++h) if (obs.helper_pos[h] == sl) hs += HCHAR[h];
+            std::cout << "[" << int(sl) << "]" << zone_char(ts.ctx.room_zones[sl])
+                      << ":" << state_short(get_room_state(obs.rooms_mask, sl));
+            if (!hs.empty()) std::cout << "(" << hs << ")";
+            std::cout << (c < 2 ? " | " : "\n");
+        }
+    }
+    std::cout << "Row:";
+    for (uint8_t i = 0; i < obs.chore_row.sz; ++i) {
+        uint8_t cid = obs.chore_row[i];
+        if (!CHORE_IS_ERRAND[cid]) std::cout << " TEAM(" << zone_char(CHORE_START_ZONE[cid]) << ")";
+        else std::cout << " ERR(" << zone_char(CHORE_START_ZONE[cid]) << "->" << zone_char(static_cast<uint8_t>(CHORE_END_ZONE[cid])) << ")";
+    }
+    std::cout << "\nCarried:";
+    bool any_c = false;
+    for (int h = 0; h < 4; ++h) {
+        if (obs.carried_errands[h].empty()) continue;
+        any_c = true;
+        std::cout << " " << HCHAR[h] << "[";
+        for (uint8_t i = 0; i < obs.carried_errands[h].sz; ++i) {
+            if (i > 0) std::cout << ",";
+            std::cout << zone_char(static_cast<uint8_t>(CHORE_END_ZONE[obs.carried_errands[h][i]]));
+        }
+        std::cout << "]";
+    }
+    if (!any_c) std::cout << " none";
+    std::cout << " | Tools: IC=" << int(obs.ready_tool_counts[0])
+              << " SN=" << int(obs.ready_tool_counts[1])
+              << " AV=" << int(obs.ready_tool_counts[2]) << "\n";
+    if (obs.top_event_type >= 0) {
+        std::cout << "NextEvType: " << int(obs.top_event_type) << "\n";
+    }
+    get_canonical_actions(obs, ts.canon, acts_out);
+    std::cout << "Legal Moves:\n";
+    for (uint8_t i = 0; i < acts_out.sz; ++i) {
+        std::cout << int(i) << ": " << canonical_action_name(acts_out[i]) << "\n";
+    }
+}
+
+static void step_coop_text_play(CoopTextSession& ts, uint8_t act) {
+    ts.last_log = canonical_action_name(act);
+    if (!apply_canonical_action(ts.ctx, ts.s, ts.canon, act)) {
+        throw std::runtime_error("Failed to apply legal action");
+    }
+    EventTrace tr;
+    while (ts.s.phase == Phase::EVENT_READY || ts.s.phase == Phase::EVENT_RESOLVED) {
+        if (ts.s.phase == Phase::EVENT_READY) {
+            resolve_event_flip(ts.ctx, ts.s, &tr);
+            if (tr.valid && !tr.drawn_cards.empty()) {
+                ts.last_log += " | ev=" + std::to_string(tr.drawn_cards.sz);
+            }
+        }
+        if (ts.s.phase == Phase::EVENT_RESOLVED) {
+            advance_after_event(ts.ctx, ts.s, &tr);
+            ts.canon.reset_for_new_turn();
+        }
+    }
+}
+
+int cmd_text_play(int argc, char** argv) {
+    auto f = parse_flags(argc, argv, 2);
+    validate_allowed_flags(f, {"session", "move", "ruleset-json", "ruleset", "difficulty", "seed"}, "text-play");
+    std::string sess_path = get_str(f, "session", "");
+    bool has_move = f.count("move") > 0;
+    bool has_rs = f.count("ruleset-json") > 0 || f.count("ruleset") > 0;
+
+    CoopTextSession ts;
+    if (has_move) {
+        if (sess_path.empty() || !load_coop_session(sess_path, ts)) {
+            throw std::runtime_error("Cannot load session for --move: " + sess_path);
+        }
+        ObservableState obs = to_observable(ts.ctx, ts.s);
+        if (obs.phase == Phase::WON || obs.phase == Phase::LOST) {
+            SmallVec<uint8_t, 32> acts;
+            render_coop_text_play(ts, acts);
+            return 0;
+        }
+        SmallVec<uint8_t, 32> acts;
+        get_canonical_actions(obs, ts.canon, acts);
+        int mv = std::stoi(f.at("move"));
+        if (mv < 0 || mv >= static_cast<int>(acts.sz)) {
+            throw std::runtime_error("Invalid move ID: " + std::to_string(mv));
+        }
+        step_coop_text_play(ts, acts[static_cast<uint8_t>(mv)]);
+        if (!save_coop_session(sess_path, ts)) {
+            throw std::runtime_error("Failed to save session: " + sess_path);
+        }
+        render_coop_text_play(ts, acts);
+        return 0;
+    }
+
+    if (!sess_path.empty() && !has_rs && !f.count("seed") && load_coop_session(sess_path, ts)) {
+        SmallVec<uint8_t, 32> acts;
+        render_coop_text_play(ts, acts);
+        return 0;
+    }
+
+    std::string rs_json = get_str(f, "ruleset-json", "");
+    std::string rname = get_str(f, "ruleset", "crunch3_only_final");
+    Difficulty diff = parse_difficulty(get_str(f, "difficulty", "STANDARD"));
+    uint32_t seed = static_cast<uint32_t>(std::stoul(get_str(f, "seed", "1001")));
+    ts.rs = rs_json.empty() ? get_ruleset(rname, diff) : load_ruleset_json_file(rs_json);
+    ts.rs.validate();
+    create_initial_game_state(ts.rs, seed, ts.ctx, ts.s);
+    ts.canon.reset_for_new_turn();
+    ts.last_log.clear();
+
+    if (!sess_path.empty()) {
+        if (!save_coop_session(sess_path, ts)) {
+            throw std::runtime_error("Failed to save session: " + sess_path);
+        }
+        SmallVec<uint8_t, 32> acts;
+        render_coop_text_play(ts, acts);
+        return 0;
+    }
+
+    // Stdin-piped interactive mode
+    SmallVec<uint8_t, 32> acts;
+    while (true) {
+        render_coop_text_play(ts, acts);
+        if (ts.s.phase == Phase::WON || ts.s.phase == Phase::LOST) break;
+        std::string line;
+        if (!std::getline(std::cin, line)) break;
+        size_t b = line.find_first_not_of(" \t\r\n");
+        if (b == std::string::npos) continue;
+        line = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
+        if (line == "quit" || line == "q") break;
+        int mv = -1;
+        try {
+            mv = std::stoi(line);
+        } catch (...) {
+            std::cout << "INVALID_MOVE\n";
+            continue;
+        }
+        if (mv < 0 || mv >= static_cast<int>(acts.sz)) {
+            std::cout << "INVALID_MOVE\n";
+            continue;
+        }
+        step_coop_text_play(ts, acts[static_cast<uint8_t>(mv)]);
+    }
     return 0;
 }
 
@@ -767,7 +1282,7 @@ int cmd_ref_vec(int argc, char** argv) {
 int main(int argc, char** argv) {
     try {
         if (argc < 2) {
-            std::cerr << "Usage: shabbat_lab <train|eval|oracle|iq-test|export-int8|ref-vec> [flags]\n";
+            std::cerr << "Usage: shabbat_lab <train|eval|oracle|iq-test|export-int8|ref-vec|dump-ruleset|text-play> [flags]\n";
             return 1;
         }
         std::string cmd = argv[1];
@@ -777,6 +1292,8 @@ int main(int argc, char** argv) {
         if (cmd == "iq-test") return cmd_iq_test(argc, argv);
         if (cmd == "export-int8") return cmd_export_int8(argc, argv);
         if (cmd == "ref-vec") return cmd_ref_vec(argc, argv);
+        if (cmd == "dump-ruleset") return cmd_dump_ruleset(argc, argv);
+        if (cmd == "text-play") return cmd_text_play(argc, argv);
         std::cerr << "Unknown command: " << cmd << "\n";
         return 1;
     } catch (const std::exception& ex) {

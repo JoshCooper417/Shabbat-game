@@ -41,16 +41,55 @@ GameTelemetry simulate_game_with_ismcts(
     bool mixed_family,
     AtomicISMCTS& mcts,
     FastRng& rng,
-    int max_steps = 400);
+    int max_steps = 400,
+    bool trace_metrics = false);
+
+struct ValStats {
+    double win_rate = 0.0;
+    double brier = 0.0;
+};
+
+// Deterministic per-seed held-out validation win rate + Brier score (thread-count invariant).
+ValStats eval_validation_stats(
+    const RuleSet& rs,
+    uint32_t seed_start,
+    int n_games,
+    int val_sims,
+    int threads,
+    const MiniAlphaZeroModel& model);
+
+// Deterministic per-seed held-out validation win rate (thread-count invariant).
+double eval_validation_wr(
+    const RuleSet& rs,
+    uint32_t seed_start,
+    int n_games,
+    int val_sims,
+    int threads,
+    const MiniAlphaZeroModel& model);
+
+// Generation LR schedule: supports scratch (8e-4 Gen0, 5e-4->1e-4 cosine) and
+// --skip-gen0 / fine-tune mode (2.5e-4->5e-5 cosine, safe for gens==1), scaled by lr_scale.
+float compute_gen_lr(int gen, int total_gens, bool skip_gen0, bool is_finetune, float lr_scale) noexcept;
+
+// Value target formula: Gen-0 and fine-tune Gen-1 use pure terminal z in {0, 1};
+// Gen-2+ (and scratch Gen-1+) blend 0.50*z + 0.50*root_q on full-search steps.
+float compute_value_target(int gen, bool is_finetune, bool is_full, float z, float root_q) noexcept;
 
 struct TrainConfig {
     std::string ruleset_name = "crunch_balagan_tax_printed";
+    std::string ruleset_json_path;
+    std::string init_model_path;
     std::string out_model_path = "model.bin";
     int gens = 8;
     int games_per_gen = 1200;
     int threads = 4;
     bool joint_hard = true;
     uint64_t seed = 4242ULL;
+
+    bool skip_gen0 = false;
+    float lr_scale = 1.0f;
+    float l2sp = 0.0f;
+    bool early_stop = false;
 
     int gen0_warmstart_games = 2400;
     int gen0_epochs = 6;
@@ -74,8 +113,14 @@ struct GenMetrics {
     double policy_loss = 0.0;
     double policy_entropy = 0.0;
     double policy_kl = 0.0;
+    double lr = 0.0;
+    double trunk_lr_scale = 1.0;
+    bool pure_z_targets = false;
     double val_std_win_rate = 0.0;
     double val_hard_win_rate = 0.0;
+    double val_std_brier = 0.0;
+    double val_hard_brier = 0.0;
+    double val_brier = 0.0;
     size_t replay_size = 0;
     double elapsed_sec = 0.0;
     bool saved_best = false;

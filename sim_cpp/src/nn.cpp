@@ -620,7 +620,7 @@ void GridResNet::eval_both(
         logits[ACT_IC_PICK_BASE + sl] = s1;
     }
 
-    for (int a = 0; a < MAZ2_GLOB_ACT_COUNT; ++a) {
+    for (int a = 0; a < MAZ2_ACTIVE_GLOB_ACT_COUNT; ++a) {
         const float* row = w_pg + a * MAZ2_TRUNK_HID;
         float s = b_pg[a];
         for (int i = 0; i < MAZ2_TRUNK_HID; ++i) s += row[i] * c.trunk_h[i];
@@ -694,11 +694,28 @@ void GridResNet::eval_policy_logits(
         out_logits[ACT_MOVE_BASE + sl] = s0;
         out_logits[ACT_IC_PICK_BASE + sl] = s1;
     }
-    for (int a = 0; a < MAZ2_GLOB_ACT_COUNT; ++a) {
+    for (int a = 0; a < MAZ2_ACTIVE_GLOB_ACT_COUNT; ++a) {
         const float* row = w_pg + a * MAZ2_TRUNK_HID;
         float s = b_pg[a];
         for (int i = 0; i < MAZ2_TRUNK_HID; ++i) s += row[i] * c.trunk_h[i];
         out_logits[18 + a] = s;
+    }
+}
+
+void GridResNet::eval_spare_policy_logits(
+    const ObsFeatures& feat,
+    float* out_spare) const noexcept {
+    if (MAZ2_SPARE_ACTS <= 0 || out_spare == nullptr) return;
+    ForwardCache c;
+    forward_trunk(*this, feat, c);
+    const float* w_pg = params.data() + OFF_W_PG;
+    const float* b_pg = params.data() + OFF_B_PG;
+    for (int k = 0; k < MAZ2_SPARE_ACTS; ++k) {
+        int a = MAZ2_ACTIVE_GLOB_ACT_COUNT + k;
+        const float* row = w_pg + static_cast<size_t>(a) * MAZ2_TRUNK_HID;
+        float s = b_pg[a];
+        for (int i = 0; i < MAZ2_TRUNK_HID; ++i) s += row[i] * c.trunk_h[i];
+        out_spare[k] = s;
     }
 }
 
@@ -814,7 +831,7 @@ float GridResNet::forward_backward(
             p_logits[ACT_MOVE_BASE + sl] = s0;
             p_logits[ACT_IC_PICK_BASE + sl] = s1;
         }
-        for (int a = 0; a < MAZ2_GLOB_ACT_COUNT; ++a) {
+        for (int a = 0; a < MAZ2_ACTIVE_GLOB_ACT_COUNT; ++a) {
             const float* row = w_pg + a * MAZ2_TRUNK_HID;
             float s = b_pg[a];
             for (int i = 0; i < MAZ2_TRUNK_HID; ++i) s += row[i] * c.trunk_h[i];
@@ -873,7 +890,7 @@ float GridResNet::forward_backward(
                 }
             }
         }
-        for (int a = 0; a < MAZ2_GLOB_ACT_COUNT; ++a) {
+        for (int a = 0; a < MAZ2_ACTIVE_GLOB_ACT_COUNT; ++a) {
             float ga = d_logit[18 + a];
             if (ga == 0.0f) continue;
             gb_pg[a] += ga;
@@ -967,7 +984,11 @@ void AdamWState::update(
     const std::vector<float>& grads,
     float lr,
     float weight_decay,
-    float max_grad_norm) noexcept {
+    float max_grad_norm,
+    size_t trunk_end,
+    float trunk_lr_scale,
+    const std::vector<float>* theta_base,
+    float l2sp) noexcept {
     ++step;
     const size_t n = params.size();
     double sq_norm = 0.0;
@@ -983,6 +1004,7 @@ void AdamWState::update(
     float bc2 = 1.0f - std::pow(beta2, static_cast<float>(step));
     float inv_bc1 = 1.0f / bc1;
     float inv_bc2 = 1.0f / bc2;
+    const bool use_l2sp = (theta_base != nullptr && theta_base->size() == n && l2sp > 0.0f);
 
     for (size_t i = 0; i < n; ++i) {
         float g = grads[i] * clip;
@@ -990,37 +1012,199 @@ void AdamWState::update(
         v[i] = beta2 * v[i] + (1.0f - beta2) * g * g;
         float mhat = m[i] * inv_bc1;
         float vhat = v[i] * inv_bc2;
-        params[i] -= lr * (mhat / (std::sqrt(vhat) + eps) + weight_decay * params[i]);
+        float lr_i = (i < trunk_end) ? (lr * trunk_lr_scale) : lr;
+        float decay = use_l2sp ? (l2sp * (params[i] - (*theta_base)[i])) : (weight_decay * params[i]);
+        params[i] -= lr_i * (mhat / (std::sqrt(vhat) + eps) + decay);
     }
 }
 
-bool MiniAlphaZeroModel::save(const std::string& path) const {
+namespace {
+constexpr uint32_t MODEL_VERSION_V4 = 4u;
+
+struct Maz2Layout {
+    size_t w_slot_sz;
+    size_t w_glob_sz;
+    size_t off_b_slot;
+    size_t off_w_glob;
+    size_t off_b_glob;
+    size_t off_b_ps2_end;  // start of W_PG
+    size_t off_b_pg;
+    size_t total_params;
+};
+
+Maz2Layout make_maz2_layout(int slot_dim, int glob_dim, int glob_act_count) noexcept {
+    Maz2Layout l{};
+    l.w_slot_sz = static_cast<size_t>(MAZ2_D) * static_cast<size_t>(slot_dim);
+    l.w_glob_sz = static_cast<size_t>(MAZ2_D) * static_cast<size_t>(glob_dim);
+    l.off_b_slot = l.w_slot_sz;
+    l.off_w_glob = l.off_b_slot + GridResNet::B_SLOT_SZ;
+    l.off_b_glob = l.off_w_glob + l.w_glob_sz;
+    const size_t trunk_and_slot_heads =
+        GridResNet::B_GLOB_SZ +
+        static_cast<size_t>(MAZ2_BLOCKS) * GridResNet::BLOCK_SZ +
+        GridResNet::W_TRUNK_SZ + GridResNet::B_TRUNK_SZ +
+        GridResNet::W_VAL_SZ + GridResNet::B_VAL_SZ +
+        GridResNet::W_PS1_SZ + GridResNet::B_PS1_SZ +
+        GridResNet::W_PS2_SZ + GridResNet::B_PS2_SZ;
+    l.off_b_ps2_end = l.off_b_glob + trunk_and_slot_heads;
+    const size_t w_pg_sz = static_cast<size_t>(glob_act_count) * static_cast<size_t>(MAZ2_TRUNK_HID);
+    l.off_b_pg = l.off_b_ps2_end + w_pg_sz;
+    l.total_params = l.off_b_pg + static_cast<size_t>(glob_act_count);
+    return l;
+}
+}  // namespace
+
+size_t maz2_param_count_for_dims(int slot_dim, int glob_dim, int glob_act_count) noexcept {
+    if (slot_dim < 1 || glob_dim < 1 || glob_act_count < 1) return 0;
+    return make_maz2_layout(slot_dim, glob_dim, glob_act_count).total_params;
+}
+
+bool load_partial_maz2_params(
+    const std::vector<float>& src,
+    int src_slot,
+    int src_glob,
+    int src_gacts,
+    std::vector<float>& dst,
+    int dst_slot,
+    int dst_glob,
+    int dst_gacts) noexcept {
+    if (src_slot < 1 || src_glob < 1 || src_gacts < 1) return false;
+    if (src_slot > dst_slot || src_glob > dst_glob || src_gacts > dst_gacts) return false;
+    const Maz2Layout sl = make_maz2_layout(src_slot, src_glob, src_gacts);
+    const Maz2Layout dl = make_maz2_layout(dst_slot, dst_glob, dst_gacts);
+    if (src.size() != sl.total_params) return false;
+
+    dst.assign(dl.total_params, 0.0f);
+
+    // W_SLOT row-by-row
+    for (int r = 0; r < MAZ2_D; ++r) {
+        std::memcpy(
+            dst.data() + static_cast<size_t>(r) * static_cast<size_t>(dst_slot),
+            src.data() + static_cast<size_t>(r) * static_cast<size_t>(src_slot),
+            static_cast<size_t>(src_slot) * sizeof(float));
+    }
+    // B_SLOT
+    std::memcpy(
+        dst.data() + dl.off_b_slot,
+        src.data() + sl.off_b_slot,
+        GridResNet::B_SLOT_SZ * sizeof(float));
+    // W_GLOB row-by-row
+    for (int r = 0; r < MAZ2_D; ++r) {
+        std::memcpy(
+            dst.data() + dl.off_w_glob + static_cast<size_t>(r) * static_cast<size_t>(dst_glob),
+            src.data() + sl.off_w_glob + static_cast<size_t>(r) * static_cast<size_t>(src_glob),
+            static_cast<size_t>(src_glob) * sizeof(float));
+    }
+    // B_GLOB through end of B_PS2 (contiguous, identical shape)
+    const size_t mid_count = sl.off_b_ps2_end - sl.off_b_glob;
+    std::memcpy(
+        dst.data() + dl.off_b_glob,
+        src.data() + sl.off_b_glob,
+        mid_count * sizeof(float));
+    // W_PG (extra action rows remain 0.0f)
+    const size_t w_pg_copy = static_cast<size_t>(src_gacts) * static_cast<size_t>(MAZ2_TRUNK_HID);
+    std::memcpy(
+        dst.data() + dl.off_b_ps2_end,
+        src.data() + sl.off_b_ps2_end,
+        w_pg_copy * sizeof(float));
+    // B_PG (extra action biases remain 0.0f)
+    std::memcpy(
+        dst.data() + dl.off_b_pg,
+        src.data() + sl.off_b_pg,
+        static_cast<size_t>(src_gacts) * sizeof(float));
+    return true;
+}
+
+bool save_maz2_v4_file(
+    const std::string& path,
+    const std::vector<float>& params,
+    int slot_dim,
+    int glob_dim,
+    int glob_act_count) {
+    if (params.size() != maz2_param_count_for_dims(slot_dim, glob_dim, glob_act_count)) return false;
     std::ofstream ofs(path, std::ios::binary);
     if (!ofs) return false;
-    uint32_t header[4] = {
+    uint32_t header[6] = {
         MODEL_MAGIC,
-        MODEL_VERSION,
-        static_cast<uint32_t>(net.params.size()),
-        0u,
+        MODEL_VERSION_V4,
+        static_cast<uint32_t>(params.size()),
+        static_cast<uint32_t>(slot_dim),
+        static_cast<uint32_t>(glob_dim),
+        static_cast<uint32_t>(glob_act_count),
     };
     ofs.write(reinterpret_cast<const char*>(header), sizeof(header));
-    ofs.write(reinterpret_cast<const char*>(net.params.data()),
-              static_cast<std::streamsize>(net.params.size() * sizeof(float)));
+    ofs.write(reinterpret_cast<const char*>(params.data()),
+              static_cast<std::streamsize>(params.size() * sizeof(float)));
     return ofs.good();
 }
 
-bool MiniAlphaZeroModel::load(const std::string& path) {
+bool MiniAlphaZeroModel::save(const std::string& path) const {
+    if constexpr (SLOT_FEAT_DIM == SLOT_BASE_DIM &&
+                  GLOB_FEAT_DIM == GLOB_BASE_DIM &&
+                  MAZ2_GLOB_ACT_COUNT == MAZ2_ACTIVE_GLOB_ACT_COUNT) {
+        std::ofstream ofs(path, std::ios::binary);
+        if (!ofs) return false;
+        uint32_t header[4] = {
+            MODEL_MAGIC,
+            MODEL_VERSION,
+            static_cast<uint32_t>(net.params.size()),
+            0u,
+        };
+        ofs.write(reinterpret_cast<const char*>(header), sizeof(header));
+        ofs.write(reinterpret_cast<const char*>(net.params.data()),
+                  static_cast<std::streamsize>(net.params.size() * sizeof(float)));
+        return ofs.good();
+    } else {
+        return save_maz2_v4_file(path, net.params, SLOT_FEAT_DIM, GLOB_FEAT_DIM, MAZ2_GLOB_ACT_COUNT);
+    }
+}
+
+bool MiniAlphaZeroModel::load_partial(const std::string& path) {
     std::ifstream ifs(path, std::ios::binary);
     if (!ifs) return false;
     uint32_t header[4]{};
     ifs.read(reinterpret_cast<char*>(header), sizeof(header));
-    if (!ifs || header[0] != MODEL_MAGIC || header[1] != MODEL_VERSION) return false;
-    if (header[2] != GridResNet::PARAM_COUNT) return false;
-    net.params.resize(header[2]);
-    ifs.read(reinterpret_cast<char*>(net.params.data()),
-             static_cast<std::streamsize>(header[2] * sizeof(float)));
-    initialized = ifs.good();
-    return initialized;
+    if (!ifs || header[0] != MODEL_MAGIC) return false;
+
+    int src_slot = 0;
+    int src_glob = 0;
+    int src_gacts = 0;
+    if (header[1] == MODEL_VERSION) {
+        src_slot = SLOT_BASE_DIM;
+        src_glob = GLOB_BASE_DIM;
+        src_gacts = MAZ2_ACTIVE_GLOB_ACT_COUNT;
+    } else if (header[1] == MODEL_VERSION_V4) {
+        uint32_t extra[2]{};
+        ifs.read(reinterpret_cast<char*>(extra), sizeof(extra));
+        if (!ifs) return false;
+        src_slot = static_cast<int>(header[3]);
+        src_glob = static_cast<int>(extra[0]);
+        src_gacts = static_cast<int>(extra[1]);
+    } else {
+        return false;
+    }
+
+    const size_t expected_params = maz2_param_count_for_dims(src_slot, src_glob, src_gacts);
+    if (expected_params == 0 || static_cast<size_t>(header[2]) != expected_params) return false;
+    std::vector<float> raw(expected_params);
+    ifs.read(reinterpret_cast<char*>(raw.data()),
+             static_cast<std::streamsize>(expected_params * sizeof(float)));
+    if (!ifs.good()) return false;
+    // Reject trailing garbage bytes
+    char extra_byte = 0;
+    if (ifs.read(&extra_byte, 1)) return false;
+
+    if (!load_partial_maz2_params(
+            raw, src_slot, src_glob, src_gacts,
+            net.params, SLOT_FEAT_DIM, GLOB_FEAT_DIM, MAZ2_GLOB_ACT_COUNT)) {
+        return false;
+    }
+    initialized = true;
+    return true;
+}
+
+bool MiniAlphaZeroModel::load(const std::string& path) {
+    return load_partial(path);
 }
 
 }  // namespace shabbat
