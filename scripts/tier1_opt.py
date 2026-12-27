@@ -835,6 +835,33 @@ class CppEvaluator:
         ft_dir = out_dir / "finetuned"
         ft_dir.mkdir(parents=True, exist_ok=True)
         ft_bin = ft_dir / f"ft_{ch[:12]}.bin"
+        train_json = Path(str(ft_bin) + ".train.json")
+        mf_path: Path | None = None
+        mf_obj: dict[str, Any] | None = None
+        mid = f"ft_{ch[:8]}"
+
+        # Reuse a completed warm-start checkpoint if SHA-256 matches its recorded support_manifest
+        if ft_bin.is_file() and train_json.is_file():
+            try:
+                tj_existing = json.loads(train_json.read_text(encoding="utf-8"))
+                sm = tj_existing.get("support_manifest") if isinstance(tj_existing, dict) else None
+                gens = tj_existing.get("generations") if isinstance(tj_existing, dict) else None
+                if (
+                    isinstance(sm, dict)
+                    and isinstance(gens, list)
+                    and len(gens) >= 1
+                    and hashlib.sha256(ft_bin.read_bytes()).hexdigest() == sm.get("model_sha256")
+                ):
+                    mf_obj = sm
+                    mf_path = ft_dir / f"ft_{ch[:12]}_manifest.json"
+                    if not mf_path.is_file():
+                        mf_path.write_text(json.dumps(mf_obj, indent=2), encoding="utf-8")
+                    self._models[mid] = ft_bin
+                    self._manifests[mid] = mf_path
+                    return {"model_id": mid, "model_path": str(ft_bin), "support_manifest": mf_obj}
+            except (OSError, json.JSONDecodeError):
+                pass
+
         if mode == "1v3_gremlin":
             self._run([
                 str(GREMLIN_AZ), "--train",
@@ -858,16 +885,12 @@ class CppEvaluator:
                 "--epochs", "3", "--l2sp", "0.001", "--early-stop", "1",
                 "--threads", str(self.threads), "--out", str(ft_bin),
             ])
-        train_json = Path(str(ft_bin) + ".train.json")
-        mf_path: Path | None = None
-        mf_obj: dict[str, Any] | None = None
         if train_json.is_file():
             tj = json.loads(train_json.read_text(encoding="utf-8"))
             if isinstance(tj.get("support_manifest"), dict):
                 mf_obj = tj["support_manifest"]
                 mf_path = ft_dir / f"ft_{ch[:12]}_manifest.json"
                 mf_path.write_text(json.dumps(mf_obj, indent=2), encoding="utf-8")
-        mid = f"ft_{ch[:8]}"
         self._models[mid] = ft_bin
         self._manifests[mid] = mf_path
         return {"model_id": mid, "model_path": str(ft_bin), "support_manifest": mf_obj}
@@ -993,8 +1016,11 @@ def run_tier1_opt(
     seed: int = 42,
     run_champion_vs: dict[str, Any] | None = None,
     append_ledger_path: Path | str | None = None,
+    stop_after: str | None = None,
 ) -> dict[str, Any]:
     """Execute the 5-stage zero-token Tier 1 parametric optimizer."""
+    if stop_after not in (None, "stage3", "warmstart"):
+        raise ValueError(f"Invalid stop_after: {stop_after!r} (expected None, 'stage3', or 'warmstart')")
     validate_space_keys(mode, space)
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
@@ -1311,13 +1337,49 @@ def run_tier1_opt(
         cfg = cfg_by_hash[ch]
         stage3_results[ch] = cached_eval(cfg, "stage3", "base")
 
+    if stop_after == "stage3":
+        stage_logs_path = _write_stage_logs(out_path, sorted(executed_stages))
+        summary = {
+            "mode": mode,
+            "total_grid_size": total_grid_size,
+            "stage0_evaluated": len(stage0_results),
+            "stage1_evaluated": len(stage1_results),
+            "stage2_evaluated": len(stage2_results),
+            "stage3_evaluated": len(stage3_results),
+            "stage4_evaluated": 0,
+            "cone_pruned_count": len(cone_pruned_hashes),
+            "warmstarts_run": [],
+            "neighbor_snaps_run": [],
+            "finalists": [],
+            "champion": None,
+            "stage_logs_path": str(stage_logs_path),
+            "cache_path": str(cache.path),
+            "stopped_after": "stage3",
+        }
+        (out_path / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return summary
+
     def _stage3_sort_key(ch: str) -> tuple[Any, ...]:
         r3 = stage3_results[ch]
         tcheb = float(r3.get("tchebycheff_loss", abs(float(r3["wr"]) - target_mid)))
         # Keep moderate/OOD drift candidates eligible even if zero-shot stale_net triggered
         drift_flag = should_trigger_warmstart(mode, cfg_by_hash[ch], r3, stage1_results.get(ch, {}).get("wr"))[0]
-        feasible_or_drifted = bool(r3.get("gates_passed", False)) or drift_flag
-        return (0 if feasible_or_drifted else 1, tcheb, abs(float(r3["wr"]) - target_mid), ch)
+        gates_ok = bool(r3.get("gates_passed", False))
+        sc_obj = r3.get("scorecard")
+        if isinstance(sc_obj, dict) and isinstance(sc_obj.get("gates"), dict) and "failed" in sc_obj["gates"]:
+            failed_gates = [str(g) for g in sc_obj["gates"]["failed"]]
+        else:
+            failed_gates = [] if gates_ok else ["unknown"]
+        gameplay_failed = [g for g in failed_gates if g != "stale_net"]
+        if gates_ok:
+            tier = 0
+        elif not gameplay_failed and drift_flag:
+            tier = 1
+        elif drift_flag:
+            tier = 2
+        else:
+            tier = 3
+        return (tier, len(gameplay_failed), tcheb if tier == 0 else abs(float(r3["wr"]) - target_mid), tcheb, ch)
 
     s3_finalist_hashes = sorted(stage3_results.keys(), key=_stage3_sort_key)[:max_stage4]
 
@@ -1325,6 +1387,36 @@ def run_tier1_opt(
     warmstarts_run: list[str] = []
     neighbor_snaps_run: list[str] = []
     finalist_entries: list[dict[str, Any]] = []
+
+    if stop_after == "warmstart":
+        for ch in s3_finalist_hashes:
+            cfg = cfg_by_hash[ch]
+            r3 = stage3_results[ch]
+            s1_wr = stage1_results.get(ch, {}).get("wr")
+            need_ft, _ft_reasons = should_trigger_warmstart(mode, cfg, r3, stage1_wr=s1_wr)
+            if need_ft:
+                cached_warmstart(cfg)
+                warmstarts_run.append(ch)
+        stage_logs_path = _write_stage_logs(out_path, sorted(executed_stages))
+        summary = {
+            "mode": mode,
+            "total_grid_size": total_grid_size,
+            "stage0_evaluated": len(stage0_results),
+            "stage1_evaluated": len(stage1_results),
+            "stage2_evaluated": len(stage2_results),
+            "stage3_evaluated": len(stage3_results),
+            "stage4_evaluated": 0,
+            "cone_pruned_count": len(cone_pruned_hashes),
+            "warmstarts_run": warmstarts_run,
+            "neighbor_snaps_run": [],
+            "finalists": [],
+            "champion": None,
+            "stage_logs_path": str(stage_logs_path),
+            "cache_path": str(cache.path),
+            "stopped_after": "warmstart",
+        }
+        (out_path / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return summary
 
     for ch in s3_finalist_hashes:
         cfg = cfg_by_hash[ch]
@@ -1475,6 +1567,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--local-refine-rounds", type=int, default=1)
     parser.add_argument("--promote-champion", action="store_true", help="Run 500-seed Champion stage (4001..4500)")
     parser.add_argument("--append-ledger", help="Optional ledger.jsonl path to append Stage 4 finalist scorecards")
+    parser.add_argument("--stop-after", choices=["stage3", "warmstart"], default=None, help="Optional early stop point for bounded chunked runs")
 
     args = parser.parse_args(argv)
     try:
@@ -1510,6 +1603,7 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed,
             run_champion_vs=inc,
             append_ledger_path=args.append_ledger,
+            stop_after=args.stop_after,
         )
         compact = {
             "mode": summary["mode"],

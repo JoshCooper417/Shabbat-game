@@ -1768,6 +1768,45 @@ def recompute_full_scorecard(
         expected_flags.add("mild_calibration_drift")
     if low_var and has_vr:
         expected_flags.add("low_outcome_variance")
+
+    # Resolve matching support_manifest and independently check EXTRAPOLATED_VISIBLE
+    if paths is not None and isinstance(cfg, dict) and cfg:
+        m_sha = raw.get("model_sha256")
+        mp_str = raw.get("model_path")
+        manifest_file: pathlib.Path | None = None
+        inline_manifest: dict[str, Any] | None = None
+        local_man = run_dir / "support_manifest.json"
+        if local_man.is_file():
+            manifest_file = local_man
+        elif isinstance(mp_str, str) and mp_str.strip() and is_sha256_hex(m_sha):
+            mp_path = pathlib.Path(mp_str)
+            if not mp_path.is_absolute():
+                mp_path = REPO_ROOT / mp_path
+            train_json_path = pathlib.Path(str(mp_path) + ".train.json")
+            if mp_path.is_file() and train_json_path.is_file():
+                tj, _ = try_load_json(train_json_path)
+                if isinstance(tj, dict) and isinstance(tj.get("support_manifest"), dict):
+                    sm = tj["support_manifest"]
+                    if sm.get("model_sha256") == m_sha or tj.get("model_sha256") == m_sha:
+                        inline_manifest = sm
+        if manifest_file is None and inline_manifest is None and is_sha256_hex(m_sha):
+            base_model = paths.grem_model if is_1v3 else paths.coop_model
+            base_man = paths.grem_manifest if is_1v3 else paths.coop_manifest
+            if base_model.is_file() and base_man.is_file() and m_sha == file_sha256(base_model):
+                manifest_file = base_man
+        if manifest_file is not None or inline_manifest is not None:
+            with tempfile.TemporaryDirectory(prefix="omb_sg_") as sg_tmp:
+                sg_dir = pathlib.Path(sg_tmp)
+                cfg_tmp = write_json(sg_dir / "cfg.json", cfg)
+                man_tmp = manifest_file if manifest_file is not None else write_json(sg_dir / "manifest.json", inline_manifest)
+                sg_proc, sg_data, sg_err = _run_support_cli(paths, mode, cfg_tmp, man_tmp)
+                if sg_data is None:
+                    diffs.append(f"support_gate JSON err={sg_err} rc={sg_proc.returncode} {tail_output(sg_proc, 120)}")
+                else:
+                    sg_status = sg_data.get("support", {}).get("status")
+                    if sg_status == "EXTRAPOLATED_VISIBLE":
+                        expected_flags.add("ood_extrapolated_knobs")
+
     computed["expected_flags"] = sorted(expected_flags)
 
     # Strict comparison against ledger/scorecard

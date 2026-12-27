@@ -586,8 +586,22 @@ class TestRuleLoopLayer4(unittest.TestCase):
             # Verify stage_logs.json passes Ombudsman Probe 3 disjoint-seed audit
             stage_logs = out_dir / "stage_logs.json"
             self.assertTrue(stage_logs.is_file())
+            audit_dir = REPO_ROOT / "sim" / "runs" / "wave10_audit"
+            audit_ids = {p.name for p in audit_dir.iterdir() if p.is_dir()}
+            w10_lines = [
+                ln.strip()
+                for ln in (REPO_ROOT / "ledger.jsonl").read_text(encoding="utf-8").splitlines()
+                if ln.strip() and str(json.loads(ln).get("id", "")) in audit_ids
+            ]
+            self.assertGreaterEqual(len(w10_lines), 3)
+            w10_ledger = tmp / "wave10_ledger.jsonl"
+            w10_ledger.write_text("\n".join(w10_lines) + "\n", encoding="utf-8")
             omb = subprocess.run(
-                [sys.executable, str(OMBUDSMAN_CLI), "--probes", "probe3", "--stage-logs", str(stage_logs)],
+                [
+                    sys.executable, str(OMBUDSMAN_CLI), "--probes", "probe3",
+                    "--audit-dir", str(audit_dir), "--ledger", str(w10_ledger),
+                    "--stage-logs", str(stage_logs),
+                ],
                 cwd=str(REPO_ROOT),
                 capture_output=True,
                 text=True,

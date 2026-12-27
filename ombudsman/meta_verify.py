@@ -610,7 +610,17 @@ def main(argv: list[str] | None = None) -> int:
             base_audit = tmp / "base_audit"
             shutil.copytree(WAVE10_AUDIT, base_audit)
             base_ledger = tmp / "base_ledger.jsonl"
-            shutil.copy2(WAVE10_LEDGER, base_ledger)
+            audit_ids = {p.name for p in WAVE10_AUDIT.iterdir() if p.is_dir()}
+            filtered_lines: list[str] = []
+            for raw_line in WAVE10_LEDGER.read_text(encoding="utf-8").splitlines():
+                s = raw_line.strip()
+                if not s:
+                    continue
+                rec = json.loads(s)
+                if str(rec.get("id", "")) in audit_ids:
+                    filtered_lines.append(s)
+            assert len(filtered_lines) >= 3, f"Expected >= 3 Wave 10 audit rows in ledger, got {len(filtered_lines)}"
+            base_ledger.write_text("\n".join(filtered_lines) + "\n", encoding="utf-8")
 
         # 1. No-op baseline guard: all targeted probe sets used by selected mutants MUST pass unmutated
         needed_probes = sorted({m.probes for m in selected})

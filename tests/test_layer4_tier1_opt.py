@@ -682,12 +682,23 @@ class TestCrashResumeAndOmbudsmanIntegration(unittest.TestCase):
             self.assertTrue(ledger_out.is_file(), "Missing appended ledger JSONL")
 
             # Verify Ombudsman Probe 3 independently accepts our stage_logs.json as strictly disjoint!
+            # Filter ledger.jsonl to rows with raw directories under sim/runs/wave10_audit.
+            audit_dir = REPO_ROOT / "sim" / "runs" / "wave10_audit"
+            audit_ids = {p.name for p in audit_dir.iterdir() if p.is_dir()}
+            w10_lines = [
+                ln.strip()
+                for ln in (REPO_ROOT / "ledger.jsonl").read_text(encoding="utf-8").splitlines()
+                if ln.strip() and str(json.loads(ln).get("id", "")) in audit_ids
+            ]
+            self.assertGreaterEqual(len(w10_lines), 3)
+            w10_ledger = Path(td) / "wave10_ledger.jsonl"
+            w10_ledger.write_text("\n".join(w10_lines) + "\n", encoding="utf-8")
             omb = subprocess.run(
                 [
                     sys.executable, str(OMBUDSMAN_CLI),
                     "--probes", "probe3",
                     "--audit-dir", "sim/runs/wave10_audit",
-                    "--ledger", "ledger.jsonl",
+                    "--ledger", str(w10_ledger),
                     "--stage-logs", str(stage_logs),
                 ],
                 cwd=str(REPO_ROOT),
@@ -717,6 +728,132 @@ class TestCrashResumeAndOmbudsmanIntegration(unittest.TestCase):
             self.assertNotEqual(r_bad.returncode, 0, "tier1_opt.py must reject cross-mode key clock_len in coop_std")
             self.assertIn("ERROR:", r_bad.stderr)
             self.assertNotIn("Traceback", r_bad.stderr)
+
+    def test_chunked_stop_after_matches_unchunked_and_reuses_cache(self) -> None:
+        t1 = _import_tier1()
+        space = {"total_chores": [14, 15, 16], "box_time_flies": [False, True]}
+
+        class CountingMock:
+            def __init__(self, inner: Any) -> None:
+                self.inner = inner
+                self.eval_calls: list[tuple[str, str, str]] = []
+                self.ws_calls: list[str] = []
+
+            def eval_stage0_oracle(self, mode: str, cfg: dict[str, Any], s0: int, s1: int) -> dict[str, Any]:
+                self.eval_calls.append((t1.config_hash(mode, cfg), "stage0", "oracle"))
+                return self.inner.eval_stage0_oracle(mode, cfg, s0, s1)
+
+            def eval_stage(self, mode: str, cfg: dict[str, Any], stage: str, s0: int, s1: int, model_id: str = "base") -> dict[str, Any]:
+                self.eval_calls.append((t1.config_hash(mode, cfg), stage, model_id))
+                return self.inner.eval_stage(mode, cfg, stage, s0, s1, model_id=model_id)
+
+            def warmstart_finetune(self, mode: str, cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+                self.ws_calls.append(t1.config_hash(mode, cfg))
+                return self.inner.warmstart_finetune(mode, cfg, out_dir)
+
+        with tempfile.TemporaryDirectory() as td:
+            full_ev = CountingMock(t1.DefaultMockEvaluator("coop_std"))
+            full_res = t1.run_tier1_opt(
+                "coop_std", space, Path(td) / "full",
+                evaluator=full_ev, max_stage2=6, max_stage3=2, max_stage4=1, seed=42,
+            )
+
+            chunk_dir = Path(td) / "chunked"
+            chunk_ev = CountingMock(t1.DefaultMockEvaluator("coop_std"))
+            s3 = t1.run_tier1_opt(
+                "coop_std", space, chunk_dir,
+                evaluator=chunk_ev, max_stage2=6, max_stage3=2, max_stage4=1, seed=42,
+                stop_after="stage3",
+            )
+            self.assertEqual(s3["stopped_after"], "stage3")
+            self.assertEqual(s3["stage4_evaluated"], 0)
+            self.assertEqual(s3["finalists"], [])
+
+            ws = t1.run_tier1_opt(
+                "coop_std", space, chunk_dir,
+                evaluator=chunk_ev, max_stage2=6, max_stage3=2, max_stage4=1, seed=42,
+                stop_after="warmstart",
+            )
+            self.assertEqual(ws["stopped_after"], "warmstart")
+            self.assertEqual(ws["stage4_evaluated"], 0)
+
+            fin = t1.run_tier1_opt(
+                "coop_std", space, chunk_dir,
+                evaluator=chunk_ev, max_stage2=6, max_stage3=2, max_stage4=1, seed=42,
+                stop_after=None,
+            )
+            self.assertEqual(
+                [f["config_hash"] for f in fin["finalists"]],
+                [f["config_hash"] for f in full_res["finalists"]],
+            )
+            self.assertEqual(len(chunk_ev.eval_calls), len(set(chunk_ev.eval_calls)), "Cache miss caused duplicate evals")
+            self.assertEqual(len(chunk_ev.ws_calls), len(set(chunk_ev.ws_calls)), "Cache miss caused duplicate warmstarts")
+
+    def test_stage3_ranks_stale_net_only_ahead_of_gameplay_failures(self) -> None:
+        t1 = _import_tier1()
+        space = {"total_chores": [14, 16]}
+
+        class Stage3RankMock:
+            def eval_stage0_oracle(self, mode: str, cfg: dict[str, Any], s0: int, s1: int) -> dict[str, Any]:
+                n = s1 - s0 + 1
+                return {"wins": n, "n": n, "wr": 1.0, "casual_wr": 0.0, "seed_wins": [1] * n}
+
+            def eval_stage(self, mode: str, cfg: dict[str, Any], stage: str, s0: int, s1: int, model_id: str = "base") -> dict[str, Any]:
+                n = s1 - s0 + 1
+                chores = int(cfg["total_chores"])
+                wr = 0.90 if chores == 14 else 0.92
+                w = int(round(wr * n))
+                res: dict[str, Any] = {"wins": w, "n": n, "wr": w / n, "seed_wins": [1] * w + [0] * (n - w), "model_id": model_id}
+                if stage in ("stage3", "stage4"):
+                    if chores == 14 and model_id == "base":
+                        # Fails ONLY stale_net, higher zero-shot tcheb (1.046)
+                        res.update({
+                            "ece": 0.097, "brier": 0.056, "stale_net": True,
+                            "gates_passed": False, "tchebycheff_loss": 1.046,
+                            "scorecard": {
+                                "id": "c14", "mode": mode, "n_seeds": n,
+                                "net_health": {"ece": 0.097, "brier": 0.056, "bss": -0.20},
+                                "gates": {"passed": False, "failed": ["stale_net"]},
+                                "tchebycheff_loss": 1.046, "flags": ["stale_net"],
+                            },
+                        })
+                    elif chores == 16 and model_id == "base":
+                        # Fails gameplay gates w_master + unwin, lower zero-shot tcheb (0.243)
+                        res.update({
+                            "ece": 0.129, "brier": 0.061, "stale_net": False,
+                            "gates_passed": False, "tchebycheff_loss": 0.243,
+                            "scorecard": {
+                                "id": "c16", "mode": mode, "n_seeds": n,
+                                "net_health": {"ece": 0.129, "brier": 0.061, "bss": -0.82},
+                                "gates": {"passed": False, "failed": ["w_master", "unwin"]},
+                                "tchebycheff_loss": 0.243, "flags": ["mild_calibration_drift"],
+                            },
+                        })
+                    else:
+                        res.update({
+                            "ece": 0.04, "brier": 0.05, "stale_net": False,
+                            "gates_passed": True, "tchebycheff_loss": 0.12,
+                            "scorecard": {
+                                "id": f"c{chores}_ft", "mode": mode, "n_seeds": n,
+                                "net_health": {"ece": 0.04, "brier": 0.05, "bss": 0.25},
+                                "gates": {"passed": True, "failed": []},
+                                "tchebycheff_loss": 0.12, "flags": [],
+                            },
+                        })
+                return res
+
+            def warmstart_finetune(self, mode: str, cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+                ch = t1.config_hash(mode, cfg)
+                return {"model_id": f"ft_{ch[:8]}", "model_path": str(out_dir / f"ft_{ch[:8]}.bin"), "support_manifest": None}
+
+        with tempfile.TemporaryDirectory() as td:
+            res = t1.run_tier1_opt(
+                "coop_std", space, Path(td),
+                evaluator=Stage3RankMock(), max_stage2=2, max_stage3=2, max_stage4=1, seed=42,
+            )
+            self.assertEqual(len(res["finalists"]), 1)
+            self.assertEqual(res["finalists"][0]["config"]["total_chores"], 14)
+            self.assertTrue(res["finalists"][0]["ft_used"])
 
 
 if __name__ == "__main__":
