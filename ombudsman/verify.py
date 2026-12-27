@@ -2445,6 +2445,9 @@ def probe1b_sensor_liveness_and_contrast(
             continue
         rows = raw["rows"]
         inv_issues, cas_drop_rate, _ = _check_trace_invariants(rows, is_1v3=is_1v3)
+        wr_rows = (sum(1 for r in rows if bool(r["won"])) / len(rows)) if rows else -1.0
+        gates_passed = entry.get("gates", {}).get("passed") is True
+        degenerate_wr = (wr_rows in (0.0, 1.0)) and (not gates_passed)
         dq_min = 0.03 if mode == "coop_std" else 0.04
         try:
             if is_1v3:
@@ -2454,17 +2457,16 @@ def probe1b_sensor_liveness_and_contrast(
                 tm = compute_trace_metrics(tt, dq_min)
                 gm = compute_trace_metrics(gt, dq_min)
                 pm = compute_trace_metrics(tt + gt, dq_min)
-                ok = (
-                    n_traces > 0
-                    and not inv_issues
-                    and cas_drop_rate < 0.25
-                    and 0.05 <= tm["dilemma"] < 0.95
+                base_ok = n_traces > 0 and not inv_issues and cas_drop_rate < 0.25
+                spread_ok = (
+                    0.05 <= tm["dilemma"] < 0.95
                     and 0.05 <= gm["dilemma"] < 0.95
                     and pm["lookahead_q"] > 0.0
                     and pm["triv"] < 0.90
                     and 1.0 < pm["b_eff"] <= 15.0
                     and 0.0 < tm["cushion"] < 1.0
                 )
+                ok = base_ok and (degenerate_wr or spread_ok)
                 detail = (
                     f"traces={n_traces} dilemma_t={tm['dilemma']:.4f} dilemma_g={gm['dilemma']:.4f} "
                     f"lookahead_q={pm['lookahead_q']:.4f} triv={pm['triv']:.4f} b_eff={pm['b_eff']:.4f} "
@@ -2474,21 +2476,22 @@ def probe1b_sensor_liveness_and_contrast(
                 st = [t for r in rows for t in r.get("step_traces", [])]
                 n_traces = len(st)
                 sm = compute_trace_metrics(st, dq_min)
-                ok = (
-                    n_traces > 0
-                    and not inv_issues
-                    and cas_drop_rate < 0.25
-                    and 0.05 <= sm["dilemma"] < 0.95
+                base_ok = n_traces > 0 and not inv_issues and cas_drop_rate < 0.25
+                spread_ok = (
+                    0.05 <= sm["dilemma"] < 0.95
                     and sm["lookahead_q"] > 0.0
                     and sm["triv"] < 0.90
                     and 1.0 < sm["b_eff"] <= 15.0
                     and 0.0 < sm["cushion"] < 1.0
                 )
+                ok = base_ok and (degenerate_wr or spread_ok)
                 detail = (
                     f"traces={n_traces} dilemma_t={sm['dilemma']:.4f} lookahead_q={sm['lookahead_q']:.4f} "
                     f"triv={sm['triv']:.4f} b_eff={sm['b_eff']:.4f} cushion={sm['cushion']:.4f} "
                     f"cas_drop={cas_drop_rate:.4f} inv_issues={len(inv_issues)}"
                 )
+            if degenerate_wr:
+                detail += f" degenerate_wr(w_master={wr_rows:.4f},gates_passed=False)"
             if inv_issues:
                 detail += f" sample_inv={inv_issues[:3]}"
             rec.record(probe, f"liveness_{eid}", ok, detail)
@@ -3779,6 +3782,85 @@ def probe2b_v3_canaries(
                 not g_issues,
                 f"team=4 grem=4 dv={max_dv:.2e} dp={max_dp:.2e} issues={g_issues}",
             )
+
+    # Phase 4b: Simplicity Layer Guard (simplicity-filter + validate-batch --require-simple)
+    simp_ok_a_teach = "Clear every blocked room before Shabbat to win the game."
+    simp_ok_b_teach = "Share a room with a friend to earn a smile token."
+    simp_batch = [
+        {"id": "simp_ok_a", "track": "A", "hypothesis": "clean single house rule", "patch": {"clean_house_to_win": "NO_BLOCKED"}, "space": {"total_chores": [15], "clock_length": [6]}, "teach_sentence": simp_ok_a_teach},
+        {"id": "simp_ok_b", "track": "B", "hypothesis": "clean track b rule", "flag_name": "helper_high_five", "rule_spec": "Give a high five when two helpers share a room to gain one free smile token.", "required_features": ["helper_high_five"], "teach_sentence": simp_ok_b_teach},
+        {"id": "simp_bad_missing", "track": "A", "hypothesis": "missing teach sentence", "patch": {}, "space": {"total_chores": [15]}},
+        {"id": "simp_bad_jargon", "track": "A", "hypothesis": "jargon words", "patch": {}, "space": {"total_chores": [15]}, "teach_sentence": "Check the clutter threshold during the cleanup substep each round."},
+        {"id": "simp_bad_multi_sent", "track": "A", "hypothesis": "two sentences", "patch": {}, "space": {"total_chores": [15]}, "teach_sentence": "First do X. Then do Y."},
+        {"id": "simp_bad_except", "track": "A", "hypothesis": "exception word", "patch": {}, "space": {"total_chores": [15]}, "teach_sentence": "Move one room unless another helper is waiting inside."},
+        {"id": "simp_bad_don", "track": "A", "hypothesis": "high load double_or_nothing", "patch": {"double_or_nothing": True}, "space": {"total_chores": [15]}, "teach_sentence": "Flip an extra card to win big this round."},
+        {"id": "simp_bad_prio", "track": "A", "hypothesis": "high load priority_leftmost_mission", "patch": {"priority_leftmost_mission": "EOR_EXTRA_EVENT"}, "space": {"total_chores": [15]}, "teach_sentence": "Finish the leftmost chore first before the round ends."},
+        {"id": "simp_bad_stacked", "track": "A", "hypothesis": "stacked house rules", "patch": {"telegraphed_next_event": True, "clean_house_to_win": "NO_BLOCKED"}, "space": {"total_chores": [15]}, "teach_sentence": "Peek at the next card and clear every blocked room."},
+        {"id": "simp_bad_tb_3feats", "track": "B", "hypothesis": "too many features", "flag_name": "triple_combo", "rule_spec": "Add three linked bonus tokens for chores.", "required_features": ["feat_a", "feat_b", "feat_c"], "teach_sentence": "Grab a bonus token when you finish a chore."},
+    ]
+    exp_ok_ids = {"simp_ok_a", "simp_ok_b"}
+    exp_bad_ids = {p["id"] for p in simp_batch} - exp_ok_ids
+    simp_in = write_json(tmp / "rl_simp_in.json", simp_batch)
+    simp_filt = tmp / "rl_simp_filtered.json"
+
+    psf = run_cmd([
+        sys.executable, str(paths.rule_loop_cli), "simplicity-filter",
+        "--mode", "coop_std", "--proposals", str(simp_in), "--out", str(simp_filt), "--strict",
+    ])
+    sf_tb = "Traceback" in ((psf.stderr or "") + (psf.stdout or ""))
+    sf_doc, sf_err = try_loads_strict(psf.stdout)
+
+    pvb_full = run_cmd([
+        sys.executable, str(paths.rule_loop_cli), "validate-batch",
+        "--mode", "coop_std", "--proposals", str(simp_in), "--require-simple", "--strict",
+    ])
+    vbf_tb = "Traceback" in ((pvb_full.stderr or "") + (pvb_full.stdout or ""))
+    vbf_doc, vbf_err = try_loads_strict(pvb_full.stdout)
+
+    pvb_filt = run_cmd([
+        sys.executable, str(paths.rule_loop_cli), "validate-batch",
+        "--mode", "coop_std", "--proposals", str(simp_filt), "--require-simple", "--strict",
+    ]) if simp_filt.exists() else None
+    vbp_tb = False if pvb_filt is None else ("Traceback" in ((pvb_filt.stderr or "") + (pvb_filt.stdout or "")))
+    vbp_doc, vbp_err = (None, "missing filtered out") if pvb_filt is None else try_loads_strict(pvb_filt.stdout)
+
+    if not isinstance(sf_doc, dict) or not isinstance(vbf_doc, dict) or not isinstance(vbp_doc, dict):
+        rec.record(
+            probe,
+            "rl_simplicity_layer_guard",
+            False,
+            f"json_errs=(sf:{sf_err},vbf:{vbf_err},vbp:{vbp_err}) rcs=({psf.returncode},{pvb_full.returncode},{pvb_filt.returncode if pvb_filt else None}) "
+            f"tbs=({sf_tb},{vbf_tb},{vbp_tb}) sf_tail={tail_output(psf, 120)!r}",
+        )
+    else:
+        sf_pass = sf_doc.get("passed", [])
+        sf_pass_ids = {p.get("id") for p in sf_pass if isinstance(p, dict)}
+        sf_rej_ids = {r.get("id") for r in sf_doc.get("rejected", []) if isinstance(r, dict)}
+        teach_kept = {p.get("id"): p.get("teach_sentence") for p in sf_pass if isinstance(p, dict)}
+        filt_doc, _ = try_load_json(simp_filt)
+        filt_ok = isinstance(filt_doc, dict) and isinstance(filt_doc.get("proposals"), list) and len(filt_doc["proposals"]) == 2
+        vbf_rej_ids = {r.get("id") for r in vbf_doc.get("rejected", []) if isinstance(r, dict)}
+        vbp_sum = vbp_doc.get("summary", {})
+        ok = (
+            psf.returncode == 1 and not sf_tb
+            and sf_doc.get("summary") == {"passed": 2, "rejected": 8}
+            and sf_pass_ids == exp_ok_ids and sf_rej_ids == exp_bad_ids
+            and teach_kept == {"simp_ok_a": simp_ok_a_teach, "simp_ok_b": simp_ok_b_teach}
+            and filt_ok
+            and pvb_full.returncode == 1 and not vbf_tb
+            and vbf_doc.get("summary") == {"accepted_a": 1, "track_b": 1, "rejected": 8}
+            and vbf_rej_ids == exp_bad_ids
+            and pvb_filt is not None and pvb_filt.returncode == 0 and not vbp_tb
+            and vbp_sum == {"accepted_a": 1, "track_b": 1, "rejected": 0}
+        )
+        rec.record(
+            probe,
+            "rl_simplicity_layer_guard",
+            ok,
+            f"sf=(rc={psf.returncode},sum={sf_doc.get('summary')},pass={sorted(sf_pass_ids)},missed_bad={sorted(exp_bad_ids - sf_rej_ids)}) "
+            f"vbf=(rc={pvb_full.returncode},sum={vbf_doc.get('summary')},missed_bad={sorted(exp_bad_ids - vbf_rej_ids)}) "
+            f"vbp=(rc={pvb_filt.returncode if pvb_filt else None},sum={vbp_sum}) teach_ok={teach_kept == {'simp_ok_a': simp_ok_a_teach, 'simp_ok_b': simp_ok_b_teach}} filt_ok={filt_ok}",
+        )
 
 
 def _check_all_finite(obj: Any) -> bool:

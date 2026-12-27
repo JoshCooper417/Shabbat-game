@@ -97,6 +97,169 @@ BLIND_LEAK_PATTERNS = (
 VAULT_SEED_MIN = 9001
 VAULT_SEED_MAX = 9100
 
+HIGH_COGNITIVE_LOAD_FIELDS = frozenset({
+    "double_or_nothing",
+    "rush_hour_surge",
+    "priority_leftmost_mission",
+    "zone_blocked_lockout",
+    "zone_overflow_rule",
+    "reshuffle_penalty",
+    "errand_carry_limit",
+    "toolbox_cap",
+    "refill_timing",
+    "max_blocked_meltdown",
+    "balagan_spillover",
+})
+
+SIMPLE_JARGON_RE = re.compile(
+    r"\b(ruleset|substep|threshold|modifier|modulo|bitmask|mask|counter|tracker|phase|"
+    r"trigger|flag|tier|tchebycheff|win_rate|fiddliness|pareto|heuristic|eval|state)\b",
+    re.IGNORECASE,
+)
+COMPLEX_CLAUSE_RE = re.compile(
+    r"\b(unless|except|provided that|otherwise if|if and only if)\b|;",
+    re.IGNORECASE,
+)
+
+
+def check_proposal_simplicity(
+    mode: str,
+    item: dict[str, Any],
+    *,
+    grid_cfgs: list[dict[str, Any]] | None = None,
+    max_house_rules: int = 1,
+    max_fiddliness: float = 2.0,
+    max_teach_words: int = 22,
+    max_track_b_words: int = 35,
+    max_track_b_features: int = 2,
+) -> list[str]:
+    """Enforce the Ages 6+ '1-sentence, zero-bookkeeping' simplicity gate on a proposal."""
+    reasons: list[str] = []
+
+    teach = item.get("teach_sentence")
+    if not isinstance(teach, str) or not teach.strip():
+        reasons.append("missing_teach_sentence")
+    else:
+        t_clean = teach.strip()
+        words = t_clean.split()
+        if len(words) > max_teach_words:
+            reasons.append(f"teach_sentence_too_long({len(words)} > {max_teach_words} words)")
+        sents = [s.strip() for s in re.split(r"[.!?]+", t_clean) if s.strip()]
+        if len(sents) > 1:
+            reasons.append(f"teach_sentence_multiple_sentences({len(sents)} > 1)")
+        m_jargon = SIMPLE_JARGON_RE.search(t_clean)
+        if m_jargon:
+            reasons.append(f"teach_sentence_jargon({m_jargon.group(0).lower()})")
+        if COMPLEX_CLAUSE_RE.search(t_clean):
+            reasons.append("teach_sentence_complex_exception")
+
+    track = item.get("track")
+    base = GREM_BASELINE if mode == "1v3_gremlin" else COOP_BASELINE
+    if track == "A":
+        cfgs = grid_cfgs if grid_cfgs is not None else []
+        if not cfgs and isinstance(item.get("patch"), dict):
+            # Fallback when called without pre-expanded grid
+            raw_c = dict(base)
+            raw_c.update(item["patch"])
+            try:
+                cfgs = [_normalize_config(mode, raw_c)]
+            except ValueError:
+                cfgs = [raw_c]
+        seen_hcl: set[str] = set()
+        too_many_hr = False
+        reprint_hit = False
+        max_fid_seen = 0.0
+        for cfg in cfgs:
+            for k in sorted(HIGH_COGNITIVE_LOAD_FIELDS):
+                if k in cfg and cfg[k] != base.get(k) and k not in seen_hcl:
+                    seen_hcl.add(k)
+                    reasons.append(f"high_cognitive_load_rule({k})")
+            cl = build_diff_checklist(mode, cfg)
+            if len(cl["house_rules"]) > max_house_rules:
+                too_many_hr = True
+            if cl["card_conflicts"]:
+                reprint_hit = True
+            fid_cost = float(compute_fiddliness(mode, cfg)["cost"])
+            if fid_cost > max_fid_seen:
+                max_fid_seen = fid_cost
+        if too_many_hr:
+            reasons.append(f"too_many_house_rules(>{max_house_rules})")
+        if reprint_hit:
+            reasons.append("reprint_card_conflict")
+        if max_fid_seen > float(max_fiddliness):
+            reasons.append(f"fiddliness_exceeds_simple_cap(cost={max_fid_seen:.1f} > {float(max_fiddliness):.1f})")
+    elif track == "B":
+        spec = str(item.get("rule_spec", "")).strip()
+        if len(spec.split()) > max_track_b_words:
+            reasons.append(f"track_b_rule_spec_too_long(>{max_track_b_words} words)")
+        if COMPLEX_CLAUSE_RE.search(spec):
+            reasons.append("track_b_conditional_exceptions")
+        req_feats = item.get("required_features")
+        if isinstance(req_feats, list) and len(req_feats) > max_track_b_features:
+            reasons.append(f"track_b_too_much_hidden_state(>{max_track_b_features} features)")
+
+    return reasons
+
+
+def filter_simple_proposals(
+    mode: str,
+    proposals_raw: Any,
+    *,
+    max_house_rules: int = 1,
+    max_fiddliness: float = 2.0,
+    max_teach_words: int = 22,
+    max_track_b_words: int = 35,
+    max_track_b_features: int = 2,
+) -> dict[str, Any]:
+    """Filter a proposal batch through the deterministic Ages 6+ Simplicity Layer."""
+    if mode not in ALLOWED_MODES:
+        raise ValueError(f"Invalid mode: {mode!r} (expected one of {sorted(ALLOWED_MODES)})")
+    if isinstance(proposals_raw, dict) and "proposals" in proposals_raw:
+        proposals = proposals_raw["proposals"]
+    else:
+        proposals = proposals_raw
+    if not isinstance(proposals, list):
+        raise ValueError("Proposals payload must be a JSON list or {\"proposals\": [...]}")
+
+    base_default = _default_base_config(mode)
+    passed: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    for idx, item in enumerate(proposals):
+        if not isinstance(item, dict):
+            rejected.append({"id": f"item_{idx}", "reasons": ["proposal_not_object"]})
+            continue
+        pid = str(item.get("id") or f"item_{idx}")
+        grid_cfgs: list[dict[str, Any]] | None = None
+        if item.get("track") == "A" and isinstance(item.get("patch"), dict) and isinstance(item.get("space"), dict) and item["space"]:
+            try:
+                patched_raw = dict(base_default)
+                patched_raw.update(item["patch"])
+                patched_norm = _normalize_config(mode, patched_raw)
+                grid_cfgs = expand_and_canonicalize_grid(mode, item["space"], base_cfg=patched_norm)
+            except ValueError:
+                grid_cfgs = None
+        reasons = check_proposal_simplicity(
+            mode,
+            item,
+            grid_cfgs=grid_cfgs,
+            max_house_rules=max_house_rules,
+            max_fiddliness=max_fiddliness,
+            max_teach_words=max_teach_words,
+            max_track_b_words=max_track_b_words,
+            max_track_b_features=max_track_b_features,
+        )
+        if reasons:
+            rejected.append({"id": pid, "track": item.get("track"), "reasons": reasons})
+        else:
+            passed.append(item)
+    return {
+        "mode": mode,
+        "total": len(proposals),
+        "passed": passed,
+        "rejected": rejected,
+        "summary": {"passed": len(passed), "rejected": len(rejected)},
+    }
+
 
 def estimate_text_tokens(text: str) -> int:
     """Conservative token estimate matching scorecard.py (ceil(len / 3.2))."""
@@ -166,11 +329,14 @@ def _design_brief_block(mode: str) -> str:
         "# Preparing for Shabbat (Cooper Family Edition) — Stateless Tier 2 Design Brief\n"
         "- Physical box: 72 printed cards (4 Helpers, 12 Rooms, 18 Missions, 10 Tools, 18 Slow-Downs, 10 Clocks). "
         "Prefer ZERO-REPRINT setup or 1-line house-rule addenda (fiddliness <= 4; no printed card text conflicts).\n"
+        "- Ages 6+ Simplicity Mandate: Every proposal must be VERY SIMPLE and teachable to a 6-year-old in 1 short sentence "
+        "(`teach_sentence`, <= 22 words): zero bookkeeping, zero cross-turn memory, zero nested exceptions ('unless'/'except'), "
+        "zero jargon, and at most 1 house-rule concept (fiddliness <= 2.0).\n"
         "- Audience: Cooper family, ages 6+, 15-20 min. Skill ladder: Child / Family (Mixed) / Master.\n"
         f"- {mode_goal}\n"
         "- Output STRICT JSON: {\"proposals\": [4-6 diverse items]}. "
-        "Track A item: {\"id\", \"track\":\"A\", \"hypothesis\", \"patch\":{...}, \"space\":{knob:[vals...]}}. "
-        "Track B item: {\"id\", \"track\":\"B\", \"hypothesis\", \"flag_name\", \"rule_spec\", \"required_features\":[...]}.\n"
+        "Track A item: {\"id\", \"track\":\"A\", \"teach_sentence\", \"hypothesis\", \"patch\":{...}, \"space\":{knob:[vals...]}}. "
+        "Track B item: {\"id\", \"track\":\"B\", \"teach_sentence\", \"hypothesis\", \"flag_name\", \"rule_spec\", \"required_features\":[...]}.\n"
     )
 
 
@@ -352,6 +518,7 @@ def validate_proposal_batch(
     history_path: Path | None = None,
     allow_reprint: bool = False,
     max_fiddliness: float = 4.0,
+    require_simple: bool = False,
 ) -> dict[str, Any]:
     """Validate an LLM batch of Track A / Track B proposals strictly BEFORE invoking C++."""
     if mode not in ALLOWED_MODES:
@@ -458,13 +625,18 @@ def validate_proposal_batch(
                         if not isinstance(vs, list) or not vs:
                             reasons.append(f"empty_space_values({k})")
 
+            if require_simple:
+                simp_reasons = check_proposal_simplicity(mode, item)
+                if simp_reasons:
+                    reasons.extend(simp_reasons)
+
             if reasons:
                 rejected.append({"id": pid_label, "track": "B", "reasons": reasons})
                 continue
 
             seen_batch_ids.add(pid_label)
             seen_batch_flags.add(str(flag_name))
-            track_b_pending.append({
+            tb_entry: dict[str, Any] = {
                 "id": pid_label,
                 "mode": mode,
                 "track": "B",
@@ -480,7 +652,10 @@ def validate_proposal_batch(
                     "sim_cpp/src/features.cpp" if mode != "1v3_gremlin" else "sim_cpp/src/gremlin_az.cpp",
                 ],
                 "required_gates": ["bash scripts/check.sh", "python3 ombudsman/verify.py"],
-            })
+            }
+            if isinstance(item.get("teach_sentence"), str) and item["teach_sentence"].strip():
+                tb_entry["teach_sentence"] = item["teach_sentence"].strip()
+            track_b_pending.append(tb_entry)
             continue
 
         # ---- Track A pre-C++ validation ----
@@ -595,9 +770,24 @@ def validate_proposal_batch(
             })
             continue
 
+        if require_simple:
+            simp_reasons = check_proposal_simplicity(
+                mode,
+                item,
+                grid_cfgs=ok_grid,
+                max_fiddliness=min(float(max_fiddliness), 2.0),
+            )
+            if simp_reasons:
+                rejected.append({
+                    "id": pid_label,
+                    "track": "A",
+                    "reasons": simp_reasons,
+                })
+                continue
+
         seen_batch_ids.add(pid_label)
         seen_batch_canon.add(canon_sig)
-        accepted_a.append({
+        ta_entry: dict[str, Any] = {
             "id": pid_label,
             "mode": mode,
             "track": "A",
@@ -607,7 +797,10 @@ def validate_proposal_batch(
             "space": space,
             "canonical_grid_size": len(ok_grid),
             "canonical_hash": canon_sig,
-        })
+        }
+        if isinstance(item.get("teach_sentence"), str) and item["teach_sentence"].strip():
+            ta_entry["teach_sentence"] = item["teach_sentence"].strip()
+        accepted_a.append(ta_entry)
 
     return {
         "mode": mode,
@@ -636,6 +829,7 @@ def run_proposal_batch(
     seed: int = 42,
     allow_reprint: bool = False,
     max_fiddliness: float = 4.0,
+    require_simple: bool = False,
     max_stage2: int = 12,
     max_stage3: int = 6,
     max_stage4: int = 3,
@@ -649,6 +843,7 @@ def run_proposal_batch(
         history_path=history_path,
         allow_reprint=allow_reprint,
         max_fiddliness=max_fiddliness,
+        require_simple=require_simple,
     )
 
     # Record rejected proposals without invoking C++ or Tier 1
@@ -1162,6 +1357,15 @@ def main(argv: list[str] | None = None) -> int:
     p_prompt.add_argument("--max-tokens", type=int, default=3800)
     p_prompt.add_argument("--out", type=Path)
 
+    p_simp = sub.add_parser("simplicity-filter", help="Filter proposals through the Ages 6+ 1-sentence simplicity gate")
+    p_simp.add_argument("--mode", required=True, choices=sorted(ALLOWED_MODES))
+    p_simp.add_argument("--proposals", required=True, type=Path)
+    p_simp.add_argument("--out", type=Path)
+    p_simp.add_argument("--max-house-rules", type=int, default=1)
+    p_simp.add_argument("--max-fiddliness", type=float, default=2.0)
+    p_simp.add_argument("--max-teach-words", type=int, default=22)
+    p_simp.add_argument("--strict", action="store_true", help="Exit 1 if any proposal fails the simplicity gate")
+
     p_val = sub.add_parser("validate-batch", help="Pre-C++ guardrail validation of LLM proposals JSON")
     p_val.add_argument("--mode", required=True, choices=sorted(ALLOWED_MODES))
     p_val.add_argument("--proposals", required=True, type=Path)
@@ -1169,6 +1373,7 @@ def main(argv: list[str] | None = None) -> int:
     p_val.add_argument("--history", type=Path)
     p_val.add_argument("--allow-reprint", action="store_true")
     p_val.add_argument("--max-fiddliness", type=float, default=4.0)
+    p_val.add_argument("--require-simple", action="store_true", help="Enforce Ages 6+ simplicity gate on all proposals")
     p_val.add_argument("--strict", action="store_true", help="Exit 1 if any proposal in batch is rejected")
     p_val.add_argument("--out", type=Path)
 
@@ -1184,6 +1389,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--seed", type=int, default=42)
     p_run.add_argument("--allow-reprint", action="store_true")
     p_run.add_argument("--max-fiddliness", type=float, default=4.0)
+    p_run.add_argument("--require-simple", action="store_true", help="Enforce Ages 6+ simplicity gate before Tier 1")
     p_run.add_argument("--max-stage2", type=int, default=12)
     p_run.add_argument("--max-stage3", type=int, default=6)
     p_run.add_argument("--max-stage4", type=int, default=3)
@@ -1227,6 +1433,23 @@ def main(argv: list[str] | None = None) -> int:
                 sys.stdout.write(packet)
             return 0
 
+        if args.cmd == "simplicity-filter":
+            raw = json.loads(args.proposals.read_text(encoding="utf-8"))
+            rep = filter_simple_proposals(
+                args.mode,
+                raw,
+                max_house_rules=args.max_house_rules,
+                max_fiddliness=args.max_fiddliness,
+                max_teach_words=args.max_teach_words,
+            )
+            if args.out:
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                args.out.write_text(json.dumps({"proposals": rep["passed"]}, indent=2) + "\n", encoding="utf-8")
+            sys.stdout.write(json.dumps(rep, indent=2) + "\n")
+            if args.strict and rep["summary"]["rejected"] > 0:
+                return 1
+            return 0
+
         if args.cmd == "validate-batch":
             raw = json.loads(args.proposals.read_text(encoding="utf-8"))
             rep = validate_proposal_batch(
@@ -1236,6 +1459,7 @@ def main(argv: list[str] | None = None) -> int:
                 history_path=args.history,
                 allow_reprint=args.allow_reprint,
                 max_fiddliness=args.max_fiddliness,
+                require_simple=args.require_simple,
             )
             txt = json.dumps(rep, indent=2) + "\n"
             if args.out:
@@ -1262,6 +1486,7 @@ def main(argv: list[str] | None = None) -> int:
                 seed=args.seed,
                 allow_reprint=args.allow_reprint,
                 max_fiddliness=args.max_fiddliness,
+                require_simple=args.require_simple,
                 max_stage2=args.max_stage2,
                 max_stage3=args.max_stage3,
                 max_stage4=args.max_stage4,

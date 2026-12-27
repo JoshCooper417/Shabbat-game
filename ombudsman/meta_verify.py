@@ -482,6 +482,18 @@ def build_mutants() -> list[Mutant]:
             fast=False,
             wrapper_fn=_make_grem_spare_drift_wrapper,
         ),
+        Mutant(
+            mid="M35",
+            desc="Disable Ages 6+ simplicity guard in rule_loop.py simplicity-filter and validate-batch",
+            target="rule_loop",
+            probes="probe2b",
+            expected_fail_re=r"\[FAIL\]\s+probe2b\s+::\s+rl_simplicity_layer_guard\b",
+            edits=(
+                ("\n        if require_simple:\n", "\n        if False and require_simple:\n"),
+                ("\n            if require_simple:\n", "\n            if False and require_simple:\n"),
+                ("        reasons = check_proposal_simplicity(\n", "        reasons = []  # disabled\n        _ = check_proposal_simplicity(\n"),
+            ),
+        ),
     ]
 
 

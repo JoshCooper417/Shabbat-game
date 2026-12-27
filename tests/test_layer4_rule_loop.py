@@ -786,6 +786,164 @@ class TestRuleLoopLayer4(unittest.TestCase):
             p5 = _run_cli("playtest-validate", "--report", str(p5_path))
             self.assertNotEqual(p5.returncode, 0)
 
+    def test_13_simplicity_layer_filter_and_require_simple_guard(self) -> None:
+        batch = {
+            "proposals": [
+                # Accepted Track A (clean 1-sentence, 1 house rule, fid <= 2.0)
+                {
+                    "id": "ok_clean",
+                    "track": "A",
+                    "teach_sentence": "To win, finish all the chores with no blocked rooms left.",
+                    "hypothesis": "Zero blocked rooms win condition stays simple.",
+                    "patch": {"clean_house_to_win": "NO_BLOCKED"},
+                    "space": {"total_chores": [13, 14]},
+                },
+                {
+                    "id": "ok_telegraph",
+                    "track": "A",
+                    "teach_sentence": "Keep the next Slow-Down card face up so everyone can see it.",
+                    "hypothesis": "Telegraphing aids planning.",
+                    "patch": {"telegraphed_next_event": True},
+                    "space": {"total_chores": [15, 16]},
+                },
+                {
+                    "id": "ok_baton",
+                    "track": "A",
+                    "teach_sentence": "After each turn, pick any resting Helper to go next.",
+                    "hypothesis": "Dynamic turn order improves agency.",
+                    "patch": {"baton_pass": True},
+                    "space": {"total_chores": [15, 16]},
+                },
+                {
+                    "id": "ok_onemore",
+                    "track": "A",
+                    "teach_sentence": "Take one extra action if you draw one extra Slow-Down card.",
+                    "hypothesis": "Simple push-your-luck overtime.",
+                    "patch": {"one_more_thing": True},
+                    "space": {"total_chores": [15, 16]},
+                },
+                # Accepted Track B (clean, <= 35 words, <= 2 features)
+                {
+                    "id": "ok_tb",
+                    "track": "B",
+                    "teach_sentence": "Once per game, swap two chores in the row for free.",
+                    "hypothesis": "One-shot row swap adds simple family teamwork.",
+                    "flag_name": "family_swap_once",
+                    "rule_spec": "Once per game, the active player may swap the position of two chore cards in the row.",
+                    "required_features": ["swap_used"],
+                },
+                # Rejected cases
+                {
+                    "id": "bad_missing_teach",
+                    "track": "A",
+                    "hypothesis": "No teach sentence.",
+                    "patch": {"telegraphed_next_event": True},
+                    "space": {"total_chores": [15]},
+                },
+                {
+                    "id": "bad_long_teach",
+                    "track": "A",
+                    "teach_sentence": " ".join(["word"] * 25) + ".",
+                    "hypothesis": "Too long.",
+                    "patch": {"telegraphed_next_event": True},
+                    "space": {"total_chores": [15]},
+                },
+                {
+                    "id": "bad_two_sents",
+                    "track": "A",
+                    "teach_sentence": "First do one thing. Then do another thing.",
+                    "hypothesis": "Two sentences.",
+                    "patch": {"telegraphed_next_event": True},
+                    "space": {"total_chores": [15]},
+                },
+                {
+                    "id": "bad_jargon",
+                    "track": "A",
+                    "teach_sentence": "When the threshold triggers a substep, check your card.",
+                    "hypothesis": "Jargon words.",
+                    "patch": {"telegraphed_next_event": True},
+                    "space": {"total_chores": [15]},
+                },
+                {
+                    "id": "bad_exception",
+                    "track": "A",
+                    "teach_sentence": "Flip a clock card unless someone has a tool.",
+                    "hypothesis": "Exception clause.",
+                    "patch": {"telegraphed_next_event": True},
+                    "space": {"total_chores": [15]},
+                },
+                {
+                    "id": "bad_hcl_prio",
+                    "track": "A",
+                    "teach_sentence": "Do the leftmost chore before the round ends.",
+                    "hypothesis": "High cognitive load flag.",
+                    "patch": {"priority_leftmost_mission": "EOR_EXTRA_EVENT"},
+                    "space": {"total_chores": [14]},
+                },
+                {
+                    "id": "bad_hcl_double",
+                    "track": "A",
+                    "teach_sentence": "You can push your luck after a Slow-Down card.",
+                    "hypothesis": "High cognitive load flag.",
+                    "patch": {"double_or_nothing": True},
+                    "space": {"total_chores": [15]},
+                },
+                {
+                    "id": "bad_stacked_hr",
+                    "track": "A",
+                    "teach_sentence": "Peek at the next card and keep rooms clear to win.",
+                    "hypothesis": "Two stacked house rules.",
+                    "patch": {"telegraphed_next_event": True, "clean_house_to_win": "NO_BLOCKED"},
+                    "space": {"total_chores": [14]},
+                },
+                {
+                    "id": "bad_tb_feats",
+                    "track": "B",
+                    "teach_sentence": "Track three tokens across the house.",
+                    "hypothesis": "Too much hidden state.",
+                    "flag_name": "three_token_rule",
+                    "rule_spec": "Keep track of three separate tokens on the board each round.",
+                    "required_features": ["tok_a", "tok_b", "tok_c"],
+                },
+                {
+                    "id": "bad_tb_long",
+                    "track": "B",
+                    "teach_sentence": "Remember a long new rule every round.",
+                    "hypothesis": "Rule spec too wordy.",
+                    "flag_name": "wordy_rule",
+                    "rule_spec": " ".join(["rule"] * 40),
+                    "required_features": ["f1"],
+                },
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            bp = tmp / "batch.json"
+            bp.write_text(json.dumps(batch), encoding="utf-8")
+            filt_out = tmp / "filtered.json"
+
+            p_sf = _run_cli("simplicity-filter", "--mode", "coop_std", "--proposals", str(bp), "--out", str(filt_out), "--strict")
+            self.assertEqual(p_sf.returncode, 1, msg=p_sf.stdout + p_sf.stderr)
+            self.assertNotIn("Traceback", p_sf.stderr)
+            rep_sf = json.loads(p_sf.stdout)
+            self.assertEqual(rep_sf["summary"], {"passed": 5, "rejected": 10})
+            self.assertEqual({x["id"] for x in rep_sf["passed"]}, {"ok_clean", "ok_telegraph", "ok_baton", "ok_onemore", "ok_tb"})
+            self.assertEqual(len(json.loads(filt_out.read_text(encoding="utf-8"))["proposals"]), 5)
+
+            p_vb = _run_cli("validate-batch", "--mode", "coop_std", "--proposals", str(bp), "--require-simple", "--strict")
+            self.assertEqual(p_vb.returncode, 1, msg=p_vb.stdout + p_vb.stderr)
+            rep_vb = json.loads(p_vb.stdout)
+            self.assertEqual(rep_vb["summary"]["accepted_a"], 4)
+            self.assertEqual(rep_vb["summary"]["track_b"], 1)
+            self.assertEqual(rep_vb["summary"]["rejected"], 10)
+            self.assertTrue(all("teach_sentence" in x for x in rep_vb["accepted_track_a"]))
+            self.assertTrue(all("teach_sentence" in x for x in rep_vb["track_b_pending"]))
+
+            # Filtered subset passes strictly with rc=0
+            p_ok = _run_cli("validate-batch", "--mode", "coop_std", "--proposals", str(filt_out), "--require-simple", "--strict")
+            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stdout + p_ok.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
