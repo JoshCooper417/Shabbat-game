@@ -1468,6 +1468,7 @@ def recompute_full_scorecard(
     min_sims: int = 100,
     paths: Paths | None = None,
     entry_id: str | None = None,
+    support_manifest_override: pathlib.Path | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Independently recompute v3.1 Stage 1 + Stage 2, health v2, degeneracy, provenance."""
     mode = entry["mode"]
@@ -1773,12 +1774,12 @@ def recompute_full_scorecard(
     if paths is not None and isinstance(cfg, dict) and cfg:
         m_sha = raw.get("model_sha256")
         mp_str = raw.get("model_path")
-        manifest_file: pathlib.Path | None = None
+        manifest_file: pathlib.Path | None = support_manifest_override
         inline_manifest: dict[str, Any] | None = None
         local_man = run_dir / "support_manifest.json"
-        if local_man.is_file():
+        if manifest_file is None and local_man.is_file():
             manifest_file = local_man
-        elif isinstance(mp_str, str) and mp_str.strip() and is_sha256_hex(m_sha):
+        elif manifest_file is None and isinstance(mp_str, str) and mp_str.strip() and is_sha256_hex(m_sha):
             mp_path = pathlib.Path(mp_str)
             if not mp_path.is_absolute():
                 mp_path = REPO_ROOT / mp_path
@@ -4003,6 +4004,9 @@ def probe_vault(
     run_mode: str,
     stage_logs_path: pathlib.Path | None,
     vault_candidate: pathlib.Path | None,
+    vault_model: pathlib.Path | None = None,
+    vault_manifest: pathlib.Path | None = None,
+    vault_coop_bin: pathlib.Path | None = None,
 ) -> None:
     probe = "vault"
     if run_mode != "promotion":
@@ -4024,21 +4028,74 @@ def probe_vault(
 
     is_1v3 = ("clock_len" in cfg) or ("rhythm" in cfg)
     v_mode = "1v3_gremlin" if is_1v3 else ("coop_hard" if str(cfg.get("difficulty", "STANDARD")).upper() == "HARD" else "coop_std")
+
+    expected_model_sha: str | None = None
+    if vault_model is not None:
+        if not vault_model.is_file():
+            rec.record(probe, "sealed_holdout_9001_9100", False, f"vault_model not found: {vault_model}")
+            return
+        model_path = vault_model
+        expected_model_sha = file_sha256(vault_model)
+        if vault_manifest is not None:
+            if not vault_manifest.is_file():
+                rec.record(probe, "sealed_holdout_9001_9100", False, f"vault_manifest not found: {vault_manifest}")
+                return
+            manifest_path = vault_manifest
+        else:
+            train_json_path = pathlib.Path(str(vault_model) + ".train.json")
+            if not train_json_path.is_file():
+                rec.record(probe, "sealed_holdout_9001_9100", False, f"missing sidecar train metadata: {train_json_path}")
+                return
+            tj, tj_err = try_load_json(train_json_path)
+            if not isinstance(tj, dict) or not isinstance(tj.get("support_manifest"), dict):
+                rec.record(probe, "sealed_holdout_9001_9100", False, f"missing support_manifest dict in {train_json_path}: {tj_err}")
+                return
+            sm = tj["support_manifest"]
+            sm_sha = sm.get("model_sha256")
+            if sm_sha != expected_model_sha:
+                rec.record(probe, "sealed_holdout_9001_9100", False, f"support_manifest.model_sha256={sm_sha!r} != vault_model sha256={expected_model_sha}")
+                return
+            manifest_path = write_json(tmp / "vault_support_manifest.json", sm)
+    else:
+        model_path = paths.grem_model if is_1v3 else paths.coop_model
+        manifest_path = paths.grem_manifest if is_1v3 else paths.coop_manifest
+
+    selected_coop_bin: pathlib.Path | None = None
+    if not is_1v3:
+        if vault_coop_bin is not None:
+            if not vault_coop_bin.is_file():
+                rec.record(probe, "sealed_holdout_9001_9100", False, f"vault_coop_bin not found: {vault_coop_bin}")
+                return
+            selected_coop_bin = vault_coop_bin
+        elif vault_model is not None:
+            try:
+                with vault_model.open("rb") as fh:
+                    hdr = fh.read(24)
+                if len(hdr) == 24:
+                    magic, version, _n_params, slot_dim, glob_dim, acts_dim = struct.unpack("<6I", hdr)
+                    if magic == 0x4D415A32 and version == 4 and (slot_dim, glob_dim, acts_dim) != (32, 144, 46):
+                        selected_coop_bin = paths.coop_spare_bin
+            except OSError as exc:
+                rec.record(probe, "sealed_holdout_9001_9100", False, f"failed reading vault_model header: {exc}")
+                return
+
     cfg_p = write_json(tmp / "vault_cfg.json", cfg)
     out_p = tmp / "vault_sc.json"
     raw_dir = tmp / "vault_raw"
     cmd = [
         sys.executable, str(paths.scorecard_cli), "eval-and-score",
         "--id", "vault_candidate", "--mode", v_mode,
-        "--model", str(paths.grem_model if is_1v3 else paths.coop_model),
+        "--model", str(model_path),
         "--config-json" if is_1v3 else "--ruleset-json", str(cfg_p),
         "--master-sims", "150" if is_1v3 else "200",
         "--seed-start", str(VAULT_SEED_START), "--seed-end", str(VAULT_SEED_END),
         "--threads", "4",
-        "--support-manifest", str(paths.grem_manifest if is_1v3 else paths.coop_manifest),
+        "--support-manifest", str(manifest_path),
         "--max-fiddliness", "4.0",
         "--raw-dir", str(raw_dir), "--out", str(out_p),
     ]
+    if selected_coop_bin is not None:
+        cmd += ["--coop-bin", str(selected_coop_bin)]
     if not is_1v3:
         cmd += ["--oracle-beam1", "800", "--oracle-beam2", "4000"]
     proc = run_cmd(cmd, timeout=900)
@@ -4053,27 +4110,46 @@ def probe_vault(
     master_name = "master_master.json" if is_1v3 else "master.json"
     rdir = raw_dir if (raw_dir / master_name).exists() else (raw_dir / "vault_candidate")
     recount_diffs: list[str] = []
+    sha_issues: list[str] = []
     seed_ok = False
     vr_len_ok = False
     try:
-        _, recount_diffs = recompute_full_scorecard(rdir, sc, min_sims=100, paths=paths, entry_id="vault_candidate")
+        _, recount_diffs = recompute_full_scorecard(
+            rdir,
+            sc,
+            min_sims=100,
+            paths=paths,
+            entry_id="vault_candidate",
+            support_manifest_override=(manifest_path if vault_model is not None else None),
+        )
         mraw = load_json(rdir / master_name)
         mrows = mraw["rows"]
         seed_ok = [int(r["seed"]) for r in mrows] == list(range(VAULT_SEED_START, VAULT_SEED_END + 1))
         vr_len_ok = len(mrows) == 100 and all(len(r.get("v_r", [])) == int(r["rounds_played"]) for r in mrows)
+        if expected_model_sha is not None:
+            sha_files = (
+                ("master_master.json", "mix_master.json", "child_master.json", "master_child.json")
+                if is_1v3
+                else ("master.json", "mix.json")
+            )
+            for fname in sha_files:
+                fraw = load_json(rdir / fname)
+                if fraw.get("model_sha256") != expected_model_sha:
+                    sha_issues.append(f"{fname}.model_sha256={fraw.get('model_sha256')!r}!=vault_model")
     except Exception as exc:
         recount_diffs = [f"recount exc: {exc}"]
     g = sc.get("gates", {})
     fl = sc.get("flags", [])
     stale_abs = ("stale_net" not in g.get("failed", [])) and ("stale_net" not in fl)
-    ok = not h_issues and not recount_diffs and seed_ok and vr_len_ok and stale_abs and g.get("passed") is True
+    ok = not h_issues and not recount_diffs and not sha_issues and seed_ok and vr_len_ok and stale_abs and g.get("passed") is True
     rec.record(
         probe,
         "sealed_holdout_9001_9100",
         ok,
         f"mode={v_mode} w_master={sc.get('skill', {}).get('w_master')} tcheb={sc.get('tchebycheff_loss')} "
         f"net_health={sc.get('net_health')} passed={g.get('passed')} failed={g.get('failed')} "
-        f"hygiene={h_issues} seed_ok={seed_ok} vr_len_ok={vr_len_ok} recount_diffs={recount_diffs}",
+        f"hygiene={h_issues} seed_ok={seed_ok} vr_len_ok={vr_len_ok} sha_issues={sha_issues} "
+        f"coop_bin={selected_coop_bin.name if selected_coop_bin else 'default'} recount_diffs={recount_diffs}",
     )
 
 
@@ -4093,6 +4169,9 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--grem-spare-bin", type=pathlib.Path, default=REPO_ROOT / "sim_cpp" / "build" / "shabbat_gremlin_az_spare")
     ap.add_argument("--probes", type=str, default=None, help=f"Comma-separated subset of: {','.join(ALL_PROBES)}")
     ap.add_argument("--vault-candidate", type=pathlib.Path, default=None, help="JSON ruleset/config for sealed holdout vault 9001..9100")
+    ap.add_argument("--vault-model", type=pathlib.Path, default=None, help="Optional trained .bin checkpoint for sealed holdout vault 9001..9100")
+    ap.add_argument("--vault-manifest", type=pathlib.Path, default=None, help="Optional support manifest JSON for --vault-model")
+    ap.add_argument("--vault-coop-bin", type=pathlib.Path, default=None, help="Optional Co-op binary passed via --coop-bin to scorecard.py eval-and-score")
     return ap.parse_args()
 
 
@@ -4147,7 +4226,17 @@ def main() -> int:
         if "metamorphic" in selected:
             probe_metamorphic(paths, rec, tmp, p1_artifacts)
         if "vault" in selected:
-            probe_vault(paths, rec, tmp, args.mode, args.stage_logs, args.vault_candidate)
+            probe_vault(
+                paths,
+                rec,
+                tmp,
+                args.mode,
+                args.stage_logs,
+                args.vault_candidate,
+                vault_model=args.vault_model,
+                vault_manifest=args.vault_manifest,
+                vault_coop_bin=args.vault_coop_bin,
+            )
 
     n_pass = sum(1 for r in rec.results if r["status"] == "PASS")
     n_fail = sum(1 for r in rec.results if r["status"] == "FAIL")
