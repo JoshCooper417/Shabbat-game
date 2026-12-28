@@ -542,7 +542,11 @@ void save_train_log_json(
         << "  \"val_sims\":" << cfg.val_sims << ",\n"
         << "  \"support_manifest\":{"
         << "\"model_sha256\":" << (model_sha.empty() ? "null" : json_escape(model_sha))
-        << ",\"feature_schema_version\":\"maz2_v1_32x144\""
+        << ",\"feature_schema_version\":\""
+        << ((SLOT_FEAT_DIM == SLOT_BASE_DIM && GLOB_FEAT_DIM == GLOB_BASE_DIM)
+                ? "maz2_v1_32x144"
+                : ("maz2_v2_spare_" + std::to_string(SLOT_FEAT_DIM) + "x" + std::to_string(GLOB_FEAT_DIM)))
+        << "\""
         << ",\"base_ruleset\":" << std_rs.to_json()
         << ",\"varied_ranges\":";
     if (cfg.joint_hard) {

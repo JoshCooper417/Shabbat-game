@@ -45,6 +45,8 @@ COOP_BASELINE: dict[str, Any] = {
     "baton_pass": False,
     "rush_hour_surge": False,
     "double_or_nothing": False,
+    "final_sprint_boost": False,
+    "buddy_tidy_free": False,
 }
 
 GREM_BASELINE: dict[str, Any] = {
@@ -108,6 +110,8 @@ TIER_1_FIELDS = frozenset({
     "setup_slowdown_flips",
     "helpers_start_together_slot",
     "refill_timing",
+    "final_sprint_boost",
+    "buddy_tidy_free",
 })
 
 TIER_2_FIELDS = frozenset({

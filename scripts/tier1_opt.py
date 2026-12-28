@@ -58,6 +58,8 @@ from support_gate import (  # noqa: E402
 
 DEFAULT_COOP_MODEL = REPO_ROOT / "sim" / "runs" / "wave10" / "maz2_gen4_coop.bin"
 DEFAULT_GREM_MODEL = REPO_ROOT / "sim" / "runs" / "wave10" / "gaz2_gen22_gremlin.bin"
+SHABBAT_LAB_SPARE = REPO_ROOT / "sim_cpp" / "build" / "shabbat_lab_spare"
+COOP_SPARE_FLAG_KEYS = frozenset({"final_sprint_boost", "buddy_tidy_free"})
 COOP_SUPPORT_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "wave10_coop_support.json"
 GREM_SUPPORT_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "wave10_grem_support.json"
 
@@ -105,6 +107,8 @@ COOP_OOD_HIGH_KEYS = frozenset({
     "zone_overflow_rule",
     "reshuffle_penalty",
     "balagan_spillover",
+    "final_sprint_boost",
+    "buddy_tidy_free",
 })
 GREM_LOW_DRIFT_KEYS = frozenset({"total_chores", "clock_len"})
 GREM_OOD_HIGH_KEYS = frozenset({"box_aviel", "allow_lure"})
@@ -137,6 +141,8 @@ COOP_CLASS_KEYS = (
     "max_blocked_meltdown",
     "errand_carry_limit",
     "max_aviel_in_play",
+    "final_sprint_boost",
+    "buddy_tidy_free",
 )
 
 
@@ -630,6 +636,11 @@ class CppEvaluator:
         if proc.returncode != 0:
             raise RuntimeError(f"Command failed ({proc.returncode}): {' '.join(cmd)}\n{proc.stderr}\n{proc.stdout}")
 
+    def _coop_bin_for(self, cfg: dict[str, Any]) -> Path:
+        if any(bool(cfg.get(k, False)) for k in COOP_SPARE_FLAG_KEYS):
+            return SHABBAT_LAB_SPARE
+        return SHABBAT_LAB
+
     def _write_cfg(self, ch: str, cfg: dict[str, Any]) -> Path:
         p = self.out_dir / "configs" / f"{ch[:12]}.json"
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -641,17 +652,18 @@ class CppEvaluator:
     ) -> dict[str, Any]:
         ch = config_hash(mode, cfg)
         cfg_p = self._write_cfg(ch, cfg)
+        coop_bin = self._coop_bin_for(cfg)
         orc_p = self.out_dir / "raw" / ch[:12] / "stage0_oracle.json"
         cas_p = self.out_dir / "raw" / ch[:12] / "stage0_casual.json"
         orc_p.parent.mkdir(parents=True, exist_ok=True)
         self._run([
-            str(SHABBAT_LAB), "oracle", "--ruleset-json", str(cfg_p),
+            str(coop_bin), "oracle", "--ruleset-json", str(cfg_p),
             "--seed-start", str(seed_start), "--seed-end", str(seed_end),
             "--beam1", "400", "--beam2", "0", "--threads", str(self.threads),
             "--out", str(orc_p),
         ])
         self._run([
-            str(SHABBAT_LAB), "eval", "--ruleset-json", str(cfg_p), "--policy", "casual",
+            str(coop_bin), "eval", "--ruleset-json", str(cfg_p), "--policy", "casual",
             "--seed-start", str(seed_start), "--seed-end", str(seed_end),
             "--threads", str(self.threads), "--summary-only", "1", "--out", str(cas_p),
         ])
@@ -679,6 +691,7 @@ class CppEvaluator:
     ) -> dict[str, Any]:
         ch = config_hash(mode, cfg)
         cfg_p = self._write_cfg(ch, cfg)
+        coop_bin = self._coop_bin_for(cfg)
         if model_id not in self._models and model_id != "base":
             cand_bin = self.out_dir / "finetuned" / f"ft_{ch[:12]}.bin"
             cand_mf = self.out_dir / "finetuned" / f"ft_{ch[:12]}_manifest.json"
@@ -710,7 +723,7 @@ class CppEvaluator:
                 sw = [int(x) for x in d["seed_wins"]]
                 return {"wins": sum(sw), "n": len(sw), "wr": sum(sw) / max(1, len(sw)), "seed_wins": sw, "model_id": model_id}
             self._run([
-                str(SHABBAT_LAB), "eval", "--ruleset-json", str(cfg_p), "--policy", "master",
+                str(coop_bin), "eval", "--ruleset-json", str(cfg_p), "--policy", "master",
                 "--model", str(model_p), "--sims", str(sims), "--expectimax", "0",
                 "--seed-start", str(seed_start), "--seed-end", str(seed_end),
                 "--threads", str(self.threads), "--summary-only", "1", "--out", str(out_p),
@@ -737,19 +750,19 @@ class CppEvaluator:
                 c_p = raw_dir / "child.json"
                 o_p = raw_dir / "oracle.json"
                 self._run([
-                    str(SHABBAT_LAB), "eval", "--ruleset-json", str(cfg_p), "--policy", "master",
+                    str(coop_bin), "eval", "--ruleset-json", str(cfg_p), "--policy", "master",
                     "--model", str(model_p), "--sims", "400", "--expectimax", "1",
                     "--trace-metrics", "1", "--spare-tiebreak", "1",
                     "--seed-start", str(seed_start), "--seed-end", str(seed_end),
                     "--threads", str(self.threads), "--out", str(m_p),
                 ])
                 self._run([
-                    str(SHABBAT_LAB), "eval", "--ruleset-json", str(cfg_p), "--policy", "casual",
+                    str(coop_bin), "eval", "--ruleset-json", str(cfg_p), "--policy", "casual",
                     "--seed-start", str(seed_start), "--seed-end", str(seed_end),
                     "--threads", str(self.threads), "--out", str(c_p),
                 ])
                 self._run([
-                    str(SHABBAT_LAB), "oracle", "--ruleset-json", str(cfg_p),
+                    str(coop_bin), "oracle", "--ruleset-json", str(cfg_p),
                     "--beam1", "400", "--beam2", "0",
                     "--seed-start", str(seed_start), "--seed-end", str(seed_end),
                     "--threads", str(self.threads), "--out", str(o_p),
@@ -800,6 +813,8 @@ class CppEvaluator:
             cmd += ["--config-json", str(cfg_p), "--master-sims", "300"]
         else:
             cmd += ["--ruleset-json", str(cfg_p), "--master-sims", "400"]
+            if coop_bin != SHABBAT_LAB:
+                cmd += ["--coop-bin", str(coop_bin)]
         mf_p = self._manifests.get(model_id)
         if mf_p and mf_p.is_file():
             cmd += ["--support-manifest", str(mf_p)]
@@ -832,6 +847,7 @@ class CppEvaluator:
     def warmstart_finetune(self, mode: str, cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         ch = config_hash(mode, cfg)
         cfg_p = self._write_cfg(ch, cfg)
+        coop_bin = self._coop_bin_for(cfg)
         ft_dir = out_dir / "finetuned"
         ft_dir.mkdir(parents=True, exist_ok=True)
         ft_bin = ft_dir / f"ft_{ch[:12]}.bin"
@@ -875,7 +891,7 @@ class CppEvaluator:
             ])
         else:
             self._run([
-                str(SHABBAT_LAB), "train",
+                str(coop_bin), "train",
                 "--ruleset-json", str(cfg_p),
                 "--init-model", str(self.base_model),
                 "--skip-gen0", "1", "--joint-hard", "0", "--val-hard", "0",
@@ -1017,6 +1033,7 @@ def run_tier1_opt(
     run_champion_vs: dict[str, Any] | None = None,
     append_ledger_path: Path | str | None = None,
     stop_after: str | None = None,
+    force_warmstart: bool = False,
 ) -> dict[str, Any]:
     """Execute the 5-stage zero-token Tier 1 parametric optimizer."""
     if stop_after not in (None, "stage3", "warmstart"):
@@ -1394,6 +1411,8 @@ def run_tier1_opt(
             r3 = stage3_results[ch]
             s1_wr = stage1_results.get(ch, {}).get("wr")
             need_ft, _ft_reasons = should_trigger_warmstart(mode, cfg, r3, stage1_wr=s1_wr)
+            if force_warmstart:
+                need_ft = True
             if need_ft:
                 cached_warmstart(cfg)
                 warmstarts_run.append(ch)
@@ -1423,6 +1442,10 @@ def run_tier1_opt(
         r3 = stage3_results[ch]
         s1_wr = stage1_results.get(ch, {}).get("wr")
         need_ft, ft_reasons = should_trigger_warmstart(mode, cfg, r3, stage1_wr=s1_wr)
+        if force_warmstart:
+            need_ft = True
+            if "forced_warmstart" not in ft_reasons:
+                ft_reasons = list(ft_reasons) + ["forced_warmstart"]
 
         model_id = "base"
         ft_used = False
@@ -1568,6 +1591,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--promote-champion", action="store_true", help="Run 500-seed Champion stage (4001..4500)")
     parser.add_argument("--append-ledger", help="Optional ledger.jsonl path to append Stage 4 finalist scorecards")
     parser.add_argument("--stop-after", choices=["stage3", "warmstart"], default=None, help="Optional early stop point for bounded chunked runs")
+    parser.add_argument("--force-warmstart", action="store_true", help="Force 3-gen warm-start FT on all Stage 4 finalists")
 
     args = parser.parse_args(argv)
     try:
@@ -1604,6 +1628,7 @@ def main(argv: list[str] | None = None) -> int:
             run_champion_vs=inc,
             append_ledger_path=args.append_ledger,
             stop_after=args.stop_after,
+            force_warmstart=args.force_warmstart,
         )
         compact = {
             "mode": summary["mode"],

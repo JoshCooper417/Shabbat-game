@@ -21,6 +21,10 @@ inline bool zone_is_locked_out(const BoardContext& ctx, const GameState& s, uint
     return ctx.ruleset.zone_blocked_lockout && ((s.rooms_mask & ctx.zone_blocked_masks[zone]) != 0u);
 }
 
+inline uint8_t turn_start_ap(const RuleSet& rs, const GameState& s) noexcept {
+    return (rs.final_sprint_boost && s.clock_remaining() <= 1) ? 3 : 2;
+}
+
 inline void finalize_action_step_inplace(const BoardContext& ctx, GameState& s) noexcept {
     if (ctx.ruleset.refill_timing == RefillTiming::IMMEDIATE) {
         refill_chore_row_inplace(ctx, s);
@@ -528,6 +532,7 @@ void create_initial_game_state(
     for (uint8_t i = 0; i < afternoon_count; ++i) s.clock_row.push_back(i);
     s.clock_row.push_back(SHABBAT_BEGINS_CLOCK_IDX);
     for (uint8_t i = afternoon_count; i < 9; ++i) s.boxed_clock_cards.push_back(i);
+    s.actions_remaining = turn_start_ap(ruleset, s);
 
     // 6. Tools & Slow-Downs
     uint8_t eligible_tools[10];
@@ -852,6 +857,9 @@ bool has_any_free_action(const BoardContext& ctx, const GameState& s) noexcept {
 
     for (uint8_t h = 0; h < 4; ++h) {
         if (h != active && s.helper_pos[h] == slot) {
+            if (ctx.ruleset.buddy_tidy_free && get_room_state(s.rooms_mask, slot) != ROOM_CLEAR) {
+                return true;
+            }
             const auto& mc = s.carried_errands[h];
             if (!ac.empty() && (clim < 0 || mc.sz < static_cast<uint8_t>(clim))) return true;
             if (!mc.empty() && (clim < 0 || ac.sz < static_cast<uint8_t>(clim))) return true;
@@ -954,11 +962,12 @@ void get_legal_actions(const BoardContext& ctx, const GameState& s, std::vector<
     int8_t clim = rs.errand_carry_limit;
 
     // 1. Tidy Room
-    if (has_ap) {
+    bool tidy_free = rs.buddy_tidy_free && has_mate;
+    if (has_ap || tidy_free) {
         if (rst == ROOM_CLUTTERED) {
-            out.push_back({ActionType::TIDY_CLUTTERED, false, 0, 0, 0});
+            out.push_back({ActionType::TIDY_CLUTTERED, tidy_free, 0, 0, 0});
         } else if (rst == ROOM_BLOCKED && (has_mate || active == HELPER_ABBA)) {
-            out.push_back({ActionType::TIDY_BLOCKED, false, 0, 0, 0});
+            out.push_back({ActionType::TIDY_BLOCKED, tidy_free, 0, 0, 0});
         }
     }
 
@@ -1050,20 +1059,20 @@ bool apply_move(const BoardContext& ctx, GameState& s, uint8_t target_slot) noex
 }
 
 bool apply_tidy(const BoardContext& ctx, GameState& s) noexcept {
-    if (s.phase != Phase::TURN || s.actions_remaining == 0) return false;
+    if (s.phase != Phase::TURN) return false;
     uint8_t active = s.active_helper;
     uint8_t slot = s.helper_pos[active];
     uint8_t rst = get_room_state(s.rooms_mask, slot);
     if (rst == ROOM_CLEAR) return false;
-    if (rst == ROOM_BLOCKED && active != HELPER_ABBA) {
-        bool mate = false;
-        for (uint8_t h = 0; h < 4; ++h) {
-            if (h != active && s.helper_pos[h] == slot) { mate = true; break; }
-        }
-        if (!mate) return false;
+    bool mate = false;
+    for (uint8_t h = 0; h < 4; ++h) {
+        if (h != active && s.helper_pos[h] == slot) { mate = true; break; }
     }
+    bool tidy_free = ctx.ruleset.buddy_tidy_free && mate;
+    if (s.actions_remaining == 0 && !tidy_free) return false;
+    if (rst == ROOM_BLOCKED && active != HELPER_ABBA && !mate) return false;
     s.rooms_mask = set_room_state(s.rooms_mask, slot, ROOM_CLEAR);
-    --s.actions_remaining;
+    if (!tidy_free) --s.actions_remaining;
     finalize_action_step_inplace(ctx, s);
     return true;
 }
@@ -1230,7 +1239,7 @@ bool apply_baton_pick(const BoardContext& ctx, GameState& s, uint8_t next_helper
     s.active_helper = next_helper;
     s.turn_in_round = static_cast<uint8_t>(__builtin_popcount(s.acted_helpers_mask) + 1);
     ++s.total_turns;
-    s.actions_remaining = 2;
+    s.actions_remaining = turn_start_ap(ctx.ruleset, s);
     s.mommy_free_errand_used = false;
     s.overtime_used = false;
     s.in_rush = false;
@@ -1556,7 +1565,7 @@ bool advance_after_event(const BoardContext& ctx, GameState& s, EventTrace* eor_
             s.active_helper = last_h;
             s.turn_in_round = 4;
             ++s.total_turns;
-            s.actions_remaining = 2;
+            s.actions_remaining = turn_start_ap(rs, s);
             s.mommy_free_errand_used = false;
             s.overtime_used = false;
             s.in_rush = false;
@@ -1579,7 +1588,7 @@ bool advance_after_event(const BoardContext& ctx, GameState& s, EventTrace* eor_
         s.active_helper = s.turn_in_round;
         ++s.turn_in_round;
         ++s.total_turns;
-        s.actions_remaining = 2;
+        s.actions_remaining = turn_start_ap(rs, s);
         s.mommy_free_errand_used = false;
         s.overtime_used = false;
         s.in_rush = false;
@@ -1650,7 +1659,7 @@ bool advance_after_event(const BoardContext& ctx, GameState& s, EventTrace* eor_
     s.turn_in_round = 1;
     ++s.total_turns;
     s.active_helper = HELPER_ABBA;
-    s.actions_remaining = 2;
+    s.actions_remaining = turn_start_ap(rs, s);
     s.mommy_free_errand_used = false;
     s.phase = Phase::TURN;
     return true;

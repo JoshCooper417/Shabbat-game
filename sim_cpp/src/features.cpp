@@ -364,7 +364,8 @@ void extract_observable_features(
     for (uint8_t z = 0; z < 4; ++z) g[gi++] = static_cast<float>(unseen_err[z]) * m_scale;
 
     // 136..143: explicit multi-helper tempo & relay features (8)
-    int actions_left_round = static_cast<int>(obs.actions_remaining) + static_cast<int>(4 - obs.turn_in_round) * 2;
+    int per_h = (rs.final_sprint_boost && obs.clock_remaining <= 1) ? 3 : 2;
+    int actions_left_round = static_cast<int>(obs.actions_remaining) + static_cast<int>(4 - obs.turn_in_round) * per_h;
     g[gi++] = static_cast<float>(actions_left_round) * 0.125f;
     g[gi++] = (obs.turn_in_round <= 3) ? 1.0f : 0.0f;  // Mommy turn still ahead (or now)
     g[gi++] = (obs.turn_in_round <= 4) ? 1.0f : 0.0f;  // Mekimi turn still ahead (or now)
@@ -414,6 +415,11 @@ void extract_observable_features(
     // 142..143: explicit target mission count & clock length (for multi-preset curriculum)
     g[gi++] = static_cast<float>(rs.total_chores) / 18.0f;
     g[gi++] = static_cast<float>(rs.clock_length) / 7.0f;
+
+    if constexpr (MAZ2_SPARE_GLOB >= 2) {
+        g[GLOB_BASE_DIM + 0] = rs.final_sprint_boost ? 1.0f : 0.0f;
+        g[GLOB_BASE_DIM + 1] = rs.buddy_tidy_free ? 1.0f : 0.0f;
+    }
 }
 
 float gen0_universal_progress_eval(const ObservableState& obs) noexcept {

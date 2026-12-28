@@ -33,7 +33,9 @@
     "one_more_thing": false,
     "baton_pass": false,
     "rush_hour_surge": false,
-    "double_or_nothing": false
+    "double_or_nothing": false,
+    "final_sprint_boost": false,
+    "buddy_tidy_free": false
   },
   "varied_ranges": {
     "total_chores": [10, 18],

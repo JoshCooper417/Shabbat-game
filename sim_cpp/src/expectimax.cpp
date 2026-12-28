@@ -1124,7 +1124,8 @@ bool is_endgame_expectimax_eligible(const ObservableState& obs) noexcept {
     if (obs.phase == Phase::SUBSTEP && obs.substep_kind != SubstepKind::ICE_COFFEE_PICK) return false;
     const RuleSet& rs = obs.ctx->ruleset;
     if (rs.balagan_spillover || rs.one_more_thing || rs.baton_pass ||
-        rs.rush_hour_surge || rs.double_or_nothing) {
+        rs.rush_hour_surge || rs.double_or_nothing ||
+        rs.final_sprint_boost || rs.buddy_tidy_free) {
         return false;
     }
     if (obs.chore_deck_count > 0) return false;

@@ -158,6 +158,10 @@ struct RuleSet {
     bool rush_hour_surge = false;
     bool double_or_nothing = false;
 
+    // Iteration 3 Simple Track B Rules (Spare-Slot Wired)
+    bool final_sprint_boost = false;
+    bool buddy_tidy_free = false;
+
     void set_name(std::string_view n) noexcept {
         std::memset(name, 0, sizeof(name));
         size_t len = n.size() < sizeof(name) - 1 ? n.size() : sizeof(name) - 1;
@@ -222,7 +226,9 @@ struct RuleSet {
             one_more_thing != o.one_more_thing ||
             baton_pass != o.baton_pass ||
             rush_hour_surge != o.rush_hour_surge ||
-            double_or_nothing != o.double_or_nothing) {
+            double_or_nothing != o.double_or_nothing ||
+            final_sprint_boost != o.final_sprint_boost ||
+            buddy_tidy_free != o.buddy_tidy_free) {
             return false;
         }
         for (uint8_t i = 0; i < starting_clutter_count; ++i) {
@@ -346,6 +352,8 @@ struct RuleSet {
             << ",\"baton_pass\":" << (baton_pass ? "true" : "false")
             << ",\"rush_hour_surge\":" << (rush_hour_surge ? "true" : "false")
             << ",\"double_or_nothing\":" << (double_or_nothing ? "true" : "false")
+            << ",\"final_sprint_boost\":" << (final_sprint_boost ? "true" : "false")
+            << ",\"buddy_tidy_free\":" << (buddy_tidy_free ? "true" : "false")
             << "}";
         return oss.str();
     }
@@ -389,7 +397,8 @@ struct RuleSet {
                 k != "telegraphed_next_event" && k != "priority_leftmost_mission" &&
                 k != "blocked_stops_movement" && k != "balagan_spillover" &&
                 k != "one_more_thing" && k != "baton_pass" &&
-                k != "rush_hour_surge" && k != "double_or_nothing") {
+                k != "rush_hour_surge" && k != "double_or_nothing" &&
+                k != "final_sprint_boost" && k != "buddy_tidy_free") {
                 throw std::runtime_error("Unknown RuleSet key: " + k);
             }
         }
@@ -459,6 +468,8 @@ struct RuleSet {
         if (j.has("baton_pass")) rs.baton_pass = j.at("baton_pass").as_bool();
         if (j.has("rush_hour_surge")) rs.rush_hour_surge = j.at("rush_hour_surge").as_bool();
         if (j.has("double_or_nothing")) rs.double_or_nothing = j.at("double_or_nothing").as_bool();
+        if (j.has("final_sprint_boost")) rs.final_sprint_boost = j.at("final_sprint_boost").as_bool();
+        if (j.has("buddy_tidy_free")) rs.buddy_tidy_free = j.at("buddy_tidy_free").as_bool();
         rs.validate();
         return rs;
     }

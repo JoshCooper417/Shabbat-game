@@ -1653,10 +1653,11 @@ def _cli_eval_and_score(args: argparse.Namespace) -> int:
             ("mix", "mixed", args.master_sims, 0, False, False),
             ("master", "master", args.master_sims, 1, True, True),
         ]
+        coop_bin = str(getattr(args, "coop_bin", SHABBAT_LAB) or SHABBAT_LAB)
         for key, pol, sims, ex, tr, st in tiers:
             out_p = raw_dir / f"{key}.json"
             cmd = [
-                str(SHABBAT_LAB), "eval", *rs_flags,
+                coop_bin, "eval", *rs_flags,
                 "--policy", pol,
                 "--seed-start", str(s0), "--seed-end", str(s1),
                 "--threads", str(args.threads),
@@ -1673,7 +1674,7 @@ def _cli_eval_and_score(args: argparse.Namespace) -> int:
 
         out_o = raw_dir / "oracle.json"
         _run_cmd([
-            str(SHABBAT_LAB), "oracle", *rs_flags,
+            coop_bin, "oracle", *rs_flags,
             "--seed-start", str(s0), "--seed-end", str(s1),
             "--beam1", str(args.oracle_beam1), "--beam2", str(args.oracle_beam2),
             "--threads", str(args.threads),
@@ -1812,6 +1813,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ev.add_argument("--raw-dir")
     p_ev.add_argument("--out")
     p_ev.add_argument("--append-ledger")
+    p_ev.add_argument("--coop-bin", default=str(SHABBAT_LAB), help="Optional override path for shabbat_lab binary")
     p_ev.set_defaults(func=_cli_eval_and_score)
 
     p_rk = sub.add_parser("rank", help="Rank scorecards via Hard Gates -> Pareto -> Tchebycheff")

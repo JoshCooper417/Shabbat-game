@@ -305,7 +305,7 @@ class TestStrictJsonConfigCoop(unittest.TestCase):
             self.assertIn("ERROR:", res.stderr, f"{desc}: missing ERROR: in stderr={res.stderr!r}")
 
 
-    def test_lossless_roundtrip_all_32_fields(self) -> None:
+    def test_lossless_roundtrip_all_34_fields(self) -> None:
         custom = {
             "name": "roundtrip_custom",
             "difficulty": "HARD",
@@ -339,8 +339,10 @@ class TestStrictJsonConfigCoop(unittest.TestCase):
             "baton_pass": True,
             "rush_hour_surge": True,
             "double_or_nothing": True,
+            "final_sprint_boost": True,
+            "buddy_tidy_free": True,
         }
-        self.assertEqual(len(custom), 32)
+        self.assertEqual(len(custom), 34)
         with tempfile.TemporaryDirectory() as td:
             p1 = _write_json(td, "c1.json", custom)
             r1 = _run([str(SHABBAT_LAB), "dump-ruleset", "--ruleset-json", p1])

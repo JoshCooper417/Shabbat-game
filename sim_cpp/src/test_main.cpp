@@ -2381,6 +2381,127 @@ void run_phase5_tests() {
     }
 }
 
+void test_iter3_track_b() {
+    // 1. final_sprint_boost: 3 AP iff clock_remaining() <= 1, 2 AP when >= 2, zero diff when false
+    RuleSet base = get_ruleset("crunch3_only_final", Difficulty::STANDARD);
+    RuleSet sp = base;
+    sp.final_sprint_boost = true;
+    require(sp.to_json().find("\"final_sprint_boost\":true") != std::string::npos, "sprint to_json");
+    RuleSet sp_rt = RuleSet::from_json(parse_json(sp.to_json()));
+    require(sp_rt == sp, "sprint roundtrip");
+
+    {
+        BoardContext ctx_b, ctx_s;
+        GameState sb, ss;
+        create_initial_game_state(base, 4242, ctx_b, sb);
+        create_initial_game_state(sp, 4242, ctx_s, ss);
+        require(sb.actions_remaining == 2 && ss.actions_remaining == 2, "sprint initial AP == 2");
+        require(ss.clock_remaining() >= 2, "sprint initial clock >= 2");
+
+        // Force clock_remaining == 1 (flip all but 1 clock card) and advance to next turn
+        ss.clock_flipped_count = static_cast<uint8_t>(ss.clock_row.sz - 1);
+        ss.actions_remaining = 0;
+        ss.phase = Phase::EVENT_RESOLVED;
+        ss.turn_in_round = 1;
+        require(advance_after_event(ctx_s, ss, nullptr), "sprint advance to turn 2");
+        require(ss.clock_remaining() == 1 && ss.actions_remaining == 3, "sprint grants 3 AP at clock==1");
+
+        // Compare base vs sprint=false identical state
+        RuleSet base2 = base;
+        base2.final_sprint_boost = false;
+        BoardContext ctx_b2;
+        GameState sb2;
+        create_initial_game_state(base2, 4242, ctx_b2, sb2);
+        require(sb.actions_remaining == sb2.actions_remaining && sb.rooms_mask == sb2.rooms_mask, "sprint off identity");
+    }
+
+    // 2. buddy_tidy_free: 0 AP iff mate shares room, 1 AP solo, keeps turn alive at 0 AP until clear
+    RuleSet bt = base;
+    bt.buddy_tidy_free = true;
+    require(bt.to_json().find("\"buddy_tidy_free\":true") != std::string::npos, "buddytidy to_json");
+    RuleSet bt_rt = RuleSet::from_json(parse_json(bt.to_json()));
+    require(bt_rt == bt, "buddytidy roundtrip");
+
+    {
+        BoardContext ctx;
+        GameState s;
+        create_initial_game_state(bt, 4243, ctx, s);
+        uint8_t active = s.active_helper;
+        uint8_t slot = s.helper_pos[active];
+        uint8_t mate = static_cast<uint8_t>((active + 1) % 4);
+        // Move mate away first -> solo tidy costs 1 AP
+        s.helper_pos[mate] = static_cast<uint8_t>((slot + 1) % 9);
+        for (uint8_t h = 0; h < 4; ++h) {
+            if (h != active) s.helper_pos[h] = static_cast<uint8_t>((slot + 1) % 9);
+        }
+        s.rooms_mask = set_room_state(s.rooms_mask, slot, ROOM_CLUTTERED);
+        s.actions_remaining = 2;
+        require(apply_tidy(ctx, s), "solo tidy legal");
+        require(s.actions_remaining == 1, "solo tidy costs 1 AP");
+
+        // Place mate in same room, set cluttered, 0 AP -> free action keeps turn alive & costs 0 AP
+        s.helper_pos[mate] = slot;
+        s.rooms_mask = set_room_state(s.rooms_mask, slot, ROOM_CLUTTERED);
+        s.actions_remaining = 0;
+        s.phase = Phase::TURN;
+        require(has_any_free_action(ctx, s), "buddy_tidy keeps turn alive at 0 AP");
+        std::vector<LegalActionEntry> leg;
+        get_legal_actions(ctx, s, leg);
+        bool saw_free_tidy = false;
+        for (const auto& e : leg) {
+            if (e.type == ActionType::TIDY_CLUTTERED && e.is_free) saw_free_tidy = true;
+        }
+        require(saw_free_tidy, "get_legal_actions emits free TIDY_CLUTTERED");
+        require(apply_tidy(ctx, s), "buddy tidy succeeds at 0 AP");
+        require(get_room_state(s.rooms_mask, slot) == ROOM_CLEAR, "buddy tidy clears room");
+        require(s.actions_remaining == 0, "buddy tidy costs 0 AP");
+        // Verify canonical_actions emits ACT_TIDY at 0 AP with mate present
+        s.rooms_mask = set_room_state(s.rooms_mask, slot, ROOM_CLUTTERED);
+        s.phase = Phase::TURN;
+        TurnCanonState canon{};
+        SmallVec<uint8_t, 32> cout;
+        uint64_t cmask = 0;
+        get_canonical_actions_from_state(ctx, s, canon, cout, &cmask);
+        require((cmask & (1ULL << ACT_TIDY)) != 0, "canonical ACT_TIDY legal at 0 AP with mate");
+    }
+
+    // 3. Wave 5 / baseline 72-card conservation sanity over 30 seeds per new rule
+    const bool modes[2][2] = {{true, false}, {false, true}};
+    for (int m = 0; m < 2; ++m) {
+        RuleSet r = base;
+        r.final_sprint_boost = modes[m][0];
+        r.buddy_tidy_free = modes[m][1];
+        for (uint32_t seed = 6100; seed < 6130; ++seed) {
+            BoardContext ctx;
+            GameState cur;
+            create_initial_game_state(r, seed, ctx, cur);
+            TurnCanonState tc{};
+            std::string err;
+            for (int step = 0; step < 300 && cur.phase != Phase::WON && cur.phase != Phase::LOST; ++step) {
+                require(verify_72_cards(ctx, cur, &err), "iter3 72-card conservation: " + err);
+                if (cur.phase == Phase::TURN) {
+                    ObservableState obs = to_observable(ctx, cur);
+                    PlanStep ps = choose_casual_step(obs);
+                    uint8_t act = ACT_END_TURN;
+                    if (map_casual_step_to_canonical(ctx, obs, tc, ps, act) && apply_canonical_action(ctx, cur, tc, act)) {
+                    } else {
+                        apply_end_turn_actions(ctx, cur);
+                        tc.reset_for_new_turn();
+                    }
+                } else if (cur.phase == Phase::SUBSTEP) {
+                    if (!apply_canonical_action(ctx, cur, tc, ACT_IC_CONFIRM)) cancel_substep(cur);
+                } else if (cur.phase == Phase::EVENT_READY) {
+                    resolve_event_flip(ctx, cur, nullptr);
+                } else if (cur.phase == Phase::EVENT_RESOLVED) {
+                    advance_after_event(ctx, cur, nullptr);
+                    tc.reset_for_new_turn();
+                }
+            }
+        }
+    }
+    std::cout << "[PASS] iter3_track_b (final_sprint_boost + buddy_tidy_free): AP/free/roundtrip/72-card OK\n";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -2422,6 +2543,7 @@ int main(int argc, char** argv) {
         run_ismcts_zero_cheating_and_speed_test();
         run_oracle_replay_verification_test();
         test_wave5_track_a();
+        test_iter3_track_b();
         std::cout << "=== ALL MILESTONE 1, 2, 3 & WAVE 5 TRACK A GATES PASSED ===\n";
         return 0;
     } catch (const std::exception& ex) {

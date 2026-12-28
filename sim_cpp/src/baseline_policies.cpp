@@ -148,6 +148,12 @@ PlanStep choose_casual_step(const ObservableState& obs) noexcept {
         }
     }
 
+    if (rs.buddy_tidy_free && has_mate && rst != ROOM_CLEAR) {
+        if (rst == ROOM_CLUTTERED || rst == ROOM_BLOCKED) {
+            return {PlanStepKind::TIDY, 0, 0, 0};
+        }
+    }
+
     if (!has_ap) return {PlanStepKind::END, 0, 0, 0};
 
     // 4. Play Cousin Aviel eagerly
@@ -379,6 +385,10 @@ PlanStep choose_random_step(const ObservableState& obs, FastRng& rng) noexcept {
         }
         if (obs.ready_tool_counts[2] > 0 && obs.clock_shields_count < obs.clock_remaining) {
             steps.push_back({PlanStepKind::AVIEL, 0, 0, 0});
+        }
+    } else if (rs.buddy_tidy_free && has_mate && rst != ROOM_CLEAR) {
+        if (rst == ROOM_CLUTTERED || rst == ROOM_BLOCKED) {
+            steps.push_back({PlanStepKind::TIDY, 0, 0, 0});
         }
     }
     if ((has_ap || mommy_free) && !z_locked && (rst == ROOM_CLEAR || (rst == ROOM_CLUTTERED && active == HELPER_MOMMY))) {

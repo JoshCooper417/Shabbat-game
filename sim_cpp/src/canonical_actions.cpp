@@ -129,7 +129,8 @@ uint8_t gen_canonical_impl(
     }
 
     // 2. Tidy Room
-    if (has_ap && room_stay_allowed) {
+    bool tidy_free = rs.buddy_tidy_free && has_mate;
+    if ((has_ap || tidy_free) && room_stay_allowed) {
         if (rst == ROOM_CLUTTERED || (rst == ROOM_BLOCKED && (has_mate || active == HELPER_ABBA))) {
             push(ACT_TIDY);
         }

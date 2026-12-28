@@ -908,7 +908,7 @@ int cmd_ref_vec(int argc, char** argv) {
            << ",\n" << indent << "\"policy_logits\": [";
         for (int a = 0; a < NUM_CANONICAL_ACTIONS; ++a) os << (a ? "," : "") << logits[a];
         if constexpr (MAZ2_SPARE_ACTS > 0) {
-            float spare_logits[MAZ2_SPARE_ACTS]{};
+            float spare_logits[MAZ2_SPARE_ACTS > 0 ? MAZ2_SPARE_ACTS : 1]{};
             model.net.eval_spare_policy_logits(feat, spare_logits);
             os << "],\n" << indent << "\"spare_policy_logits\": [";
             for (int k = 0; k < MAZ2_SPARE_ACTS; ++k) os << (k ? "," : "") << spare_logits[k];

@@ -830,6 +830,7 @@ def run_proposal_batch(
     allow_reprint: bool = False,
     max_fiddliness: float = 4.0,
     require_simple: bool = False,
+    force_warmstart: bool = False,
     max_stage2: int = 12,
     max_stage3: int = 6,
     max_stage4: int = 3,
@@ -895,6 +896,7 @@ def run_proposal_batch(
             max_stage4=max_stage4,
             seed=seed,
             append_ledger_path=None,
+            force_warmstart=force_warmstart,
         )
 
         # Collect executed stages from stage_logs.json for top-level Ombudsman Probe 3 audit
@@ -1390,6 +1392,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--allow-reprint", action="store_true")
     p_run.add_argument("--max-fiddliness", type=float, default=4.0)
     p_run.add_argument("--require-simple", action="store_true", help="Enforce Ages 6+ simplicity gate before Tier 1")
+    p_run.add_argument("--force-warmstart", action="store_true", help="Force Stage 4 warm-start fine-tuning for finalists")
     p_run.add_argument("--max-stage2", type=int, default=12)
     p_run.add_argument("--max-stage3", type=int, default=6)
     p_run.add_argument("--max-stage4", type=int, default=3)
@@ -1487,6 +1490,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_reprint=args.allow_reprint,
                 max_fiddliness=args.max_fiddliness,
                 require_simple=args.require_simple,
+                force_warmstart=args.force_warmstart,
                 max_stage2=args.max_stage2,
                 max_stage3=args.max_stage3,
                 max_stage4=args.max_stage4,
