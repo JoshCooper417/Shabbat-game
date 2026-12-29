@@ -1107,9 +1107,382 @@ static const char* state_short(uint8_t st) noexcept {
     return st == ROOM_BLOCKED ? "BLK" : (st == ROOM_CLUTTERED ? "CLU" : "CLR");
 }
 
-static void render_coop_text_play(const CoopTextSession& ts, SmallVec<uint8_t, 32>& acts_out) {
+static int clean_house_limit_tp(CleanHouseWin ch) noexcept {
+    if (ch == CleanHouseWin::NO_BLOCKED) return 0;
+    if (ch == CleanHouseWin::MAX_1_BLOCKED) return 1;
+    if (ch == CleanHouseWin::MAX_2_BLOCKED) return 2;
+    return -1;
+}
+
+static std::string coop_tp_action_label(const BoardContext& ctx, const GameState& s, uint8_t act) {
+    (void)ctx;
+    if (act == ACT_TIDY && get_room_state(s.rooms_mask, s.helper_pos[s.active_helper]) == ROOM_BLOCKED) {
+        return "UNBLOCK";
+    }
+    return canonical_action_name(act);
+}
+
+static std::string event_card_short_label(uint8_t ec) {
+    if (ec < 10) {
+        uint8_t tk = TOOL_KIND_BY_IDX[ec];
+        if (tk == TOOL_ICE_COFFEE) return "TOOL:IC";
+        if (tk == TOOL_SNACK_SUMMONS) return "TOOL:SN";
+        return "TOOL:AV";
+    }
+    uint8_t sidx = static_cast<uint8_t>(ec - 10);
+    uint8_t sk = SLOW_KIND_BY_IDX[sidx];
+    if (sk == SLOW_SINGLE_ZONE) {
+        return std::string("SLOW(") + zone_char(SLOW_ZONE1_BY_IDX[sidx]) + ")";
+    }
+    if (sk == SLOW_DOUBLE_TROUBLE) {
+        return std::string("DOUBLE(") + zone_char(SLOW_ZONE1_BY_IDX[sidx]) + "+" +
+               zone_char(static_cast<uint8_t>(SLOW_ZONE2_BY_IDX[sidx])) + ")";
+    }
+    return "TIME_FLIES";
+}
+
+static std::string format_event_trace_tp(const EventTrace& tr) {
+    if (!tr.valid || tr.drawn_cards.empty()) return "";
+    std::string out = "ev=" + std::to_string(tr.drawn_cards.sz) + ":[";
+    if (tr.reshuffled_discard) out += "RESHUFFLE,";
+    for (uint8_t i = 0; i < tr.drawn_cards.sz; ++i) {
+        if (i > 0) out += ",";
+        out += event_card_short_label(tr.drawn_cards[i]);
+    }
+    if (!tr.note_kinds.empty()) {
+        out += " -> ";
+        bool first = true;
+        uint8_t hi = 0;
+        for (uint8_t i = 0; i < tr.note_kinds.sz; ++i) {
+            NoteKind nk = tr.note_kinds[i];
+            if (!first) out += ",";
+            first = false;
+            if (nk == NoteKind::CLUTTERED || nk == NoteKind::BARRIER || nk == NoteKind::BLOCKED) {
+                if (hi < tr.highlighted_slots.sz) {
+                    out += "s" + std::to_string(tr.highlighted_slots[hi++]) + ":";
+                }
+                if (nk == NoteKind::CLUTTERED) out += "CLU";
+                else if (nk == NoteKind::BARRIER) out += "GUARD(Abba)";
+                else out += "BLK";
+            } else if (nk == NoteKind::ALL_BLOCKED) {
+                out += "ALL_BLK";
+            } else if (nk == NoteKind::TOOL_READY) {
+                out += "+TOOL";
+            } else if (nk == NoteKind::CLOCK_SHIELDED) {
+                out += "AV_SHIELD";
+            } else if (nk == NoteKind::CLOCK_FLIP) {
+                out += "CLK-1";
+            } else if (nk == NoteKind::DECK_EMPTY) {
+                out += "EMPTY";
+            }
+        }
+    }
+    out += "]";
+    return out;
+}
+
+static uint8_t get_coop_text_play_actions(
+    const BoardContext& ctx,
+    const GameState& s,
+    SmallVec<uint8_t, 64>& out) noexcept {
+    out.clear();
+    uint64_t mask = 0;
+    auto push = [&](uint8_t act) noexcept {
+        uint64_t bit = 1ULL << act;
+        if ((mask & bit) == 0) {
+            mask |= bit;
+            out.push_back(act);
+        }
+    };
+
+    if (s.phase == Phase::SUBSTEP) {
+        if (s.substep_kind == SubstepKind::ICE_COFFEE_PICK && s.substep_selected_slots.sz == 1) {
+            uint8_t s1 = s.substep_selected_slots[0];
+            push(ACT_IC_CONFIRM);
+            for (uint8_t s2 = 0; s2 < 9; ++s2) {
+                if (s2 != s1 && get_room_state(s.rooms_mask, s2) == ROOM_CLUTTERED) {
+                    push(static_cast<uint8_t>(ACT_IC_PICK_BASE + s2));
+                }
+            }
+        } else if (s.substep_kind == SubstepKind::OVERTIME_DECISION) {
+            push(ACT_IC_CONFIRM);
+            push(ACT_END_TURN);
+        } else if (s.substep_kind == SubstepKind::BATON_PICK) {
+            for (uint8_t h = 0; h < 4; ++h) {
+                if ((s.acted_helpers_mask & (1u << h)) == 0) {
+                    push(static_cast<uint8_t>(ACT_SNACK_BASE + h));
+                }
+            }
+        } else if (s.substep_kind == SubstepKind::RUSH_DECISION) {
+            if (s.rush_pushes < 8) push(ACT_IC_CONFIRM);
+            push(ACT_END_TURN);
+        }
+        return out.sz;
+    }
+
+    if (s.phase != Phase::TURN) return 0;
+
+    const RuleSet& rs = ctx.ruleset;
+    uint8_t active = s.active_helper;
+    uint8_t slot = s.helper_pos[active];
+    uint8_t rst = get_room_state(s.rooms_mask, slot);
+    uint8_t rz = ctx.room_zones[slot];
+    bool has_ap = (s.actions_remaining > 0);
+    bool mommy_free = (active == HELPER_MOMMY) && !s.mommy_free_errand_used;
+    int8_t clim = rs.errand_carry_limit;
+    bool unlimited_carry = (clim < 0);
+    bool z_locked = rs.zone_blocked_lockout && ((s.rooms_mask & ctx.zone_blocked_masks[rz]) != 0u);
+    bool has_mate = false;
+    for (uint8_t h = 0; h < 4; ++h) {
+        if (h != active && s.helper_pos[h] == slot) { has_mate = true; break; }
+    }
+    bool can_errand = (rst == ROOM_CLEAR) || (rst == ROOM_CLUTTERED && active == HELPER_MOMMY);
+    bool can_team = (rst == ROOM_CLEAR) || has_nael_cluttered_boost(s.rooms_mask, s.helper_pos, slot);
+
+    // 1. Moves (human rules: no prev_pure_move_slot or aviel_locked suppression)
+    if (has_ap && !(rs.blocked_stops_movement && rst == ROOM_BLOCKED)) {
+        if (active == HELPER_MEKIMI) {
+            for (uint8_t dst = 0; dst < 9; ++dst) {
+                if (dst != slot) push(static_cast<uint8_t>(ACT_MOVE_BASE + dst));
+            }
+        } else {
+            const auto& nbrs = ORTHO_NEIGHBORS[slot];
+            for (uint8_t i = 0; i < nbrs.count; ++i) {
+                push(static_cast<uint8_t>(ACT_MOVE_BASE + nbrs.slots[i]));
+            }
+        }
+    }
+
+    // 2. Tidy / Unblock Room
+    bool tidy_free = rs.buddy_tidy_free && has_mate;
+    if (has_ap || tidy_free) {
+        if (rst == ROOM_CLUTTERED || (rst == ROOM_BLOCKED && (has_mate || active == HELPER_ABBA))) {
+            push(ACT_TIDY);
+        }
+    }
+
+    // 3. Team Chore
+    if (has_ap && has_mate && can_team && !z_locked) {
+        for (uint8_t cid : s.chore_row) {
+            if (!CHORE_IS_ERRAND[cid] && CHORE_START_ZONE[cid] == rz) {
+                push(ACT_TEAM_CHORE);
+                break;
+            }
+        }
+    }
+
+    // 4. Pick Up Errand
+    const auto& ac = s.carried_errands[active];
+    if ((has_ap || mommy_free) && can_errand && !z_locked) {
+        if (unlimited_carry || ac.sz < static_cast<uint8_t>(clim)) {
+            uint8_t seen_ez = 0;
+            for (uint8_t cid : s.chore_row) {
+                if (CHORE_IS_ERRAND[cid] && CHORE_START_ZONE[cid] == rz) {
+                    uint8_t ez = static_cast<uint8_t>(CHORE_END_ZONE[cid]);
+                    if ((seen_ez & (1u << ez)) == 0) {
+                        seen_ez |= static_cast<uint8_t>(1u << ez);
+                        push(static_cast<uint8_t>(ACT_PICKUP_BASE + ez));
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Deliver Errand
+    if ((has_ap || mommy_free) && can_errand && !z_locked) {
+        for (uint8_t cid : ac) {
+            if (CHORE_END_ZONE[cid] == static_cast<int8_t>(rz)) {
+                push(ACT_DELIVER);
+                break;
+            }
+        }
+    }
+
+    // 6. Household Tools (never hidden by GIVE/TAKE or AVIEL)
+    if (has_ap) {
+        if (s.ready_tool_counts[TOOL_ICE_COFFEE] > 0 && has_any_cluttered(s.rooms_mask)) {
+            for (uint8_t sl = 0; sl < 9; ++sl) {
+                if (get_room_state(s.rooms_mask, sl) == ROOM_CLUTTERED) {
+                    push(static_cast<uint8_t>(ACT_IC_PICK_BASE + sl));
+                }
+            }
+        }
+        if (s.ready_tool_counts[TOOL_SNACK_SUMMONS] > 0) {
+            for (uint8_t h = 0; h < 4; ++h) {
+                if (h != active && s.helper_pos[h] != slot) {
+                    push(static_cast<uint8_t>(ACT_SNACK_BASE + h));
+                }
+            }
+        }
+        if (s.ready_tool_counts[TOOL_EARLY_PREP] > 0 && s.clock_shields.sz < s.clock_remaining()) {
+            push(ACT_AVIEL);
+        }
+    }
+
+    // 7. Free Handoffs (any order, respecting carry limit if set)
+    if (has_mate) {
+        uint8_t ac_ez_mask = 0;
+        for (uint8_t cid : ac) ac_ez_mask |= static_cast<uint8_t>(1u << CHORE_END_ZONE[cid]);
+        for (uint8_t mate = 0; mate < 4; ++mate) {
+            if (mate == active || s.helper_pos[mate] != slot) continue;
+            const auto& mc = s.carried_errands[mate];
+            if (unlimited_carry || ac.sz < static_cast<uint8_t>(clim)) {
+                uint8_t mc_ez = 0;
+                for (uint8_t cid : mc) mc_ez |= static_cast<uint8_t>(1u << CHORE_END_ZONE[cid]);
+                for (uint8_t ez = 0; ez < 4; ++ez) {
+                    if (mc_ez & (1u << ez)) push(make_take_action(mate, ez));
+                }
+            }
+            if (ac_ez_mask != 0 && (unlimited_carry || mc.sz < static_cast<uint8_t>(clim))) {
+                for (uint8_t ez = 0; ez < 4; ++ez) {
+                    if (ac_ez_mask & (1u << ez)) push(make_give_action(mate, ez));
+                }
+            }
+        }
+    }
+
+    // 8. End Turn Actions
+    push(ACT_END_TURN);
+    return out.sz;
+}
+
+static bool apply_coop_text_play_action(
+    const BoardContext& ctx,
+    GameState& s,
+    uint8_t act) noexcept {
+    if (act < 9) return apply_move(ctx, s, act);
+    if (act >= ACT_IC_PICK_BASE && act < ACT_IC_PICK_BASE + 9) {
+        uint8_t sl = static_cast<uint8_t>(act - ACT_IC_PICK_BASE);
+        if (s.phase == Phase::SUBSTEP && s.substep_kind == SubstepKind::ICE_COFFEE_PICK) {
+            if (!toggle_ice_coffee_slot(ctx, s, sl)) return false;
+            return confirm_ice_coffee(ctx, s);
+        }
+        uint8_t elig = 0;
+        for (uint8_t r = 0; r < 9; ++r) {
+            if (get_room_state(s.rooms_mask, r) == ROOM_CLUTTERED) ++elig;
+        }
+        if (elig <= 1) {
+            return apply_ice_coffee(ctx, s, &sl, 1);
+        }
+        if (!begin_ice_coffee(ctx, s)) return false;
+        return toggle_ice_coffee_slot(ctx, s, sl);
+    }
+    if (act == ACT_IC_CONFIRM) {
+        if (s.phase == Phase::SUBSTEP && s.substep_kind == SubstepKind::OVERTIME_DECISION) {
+            return apply_overtime_choice(ctx, s, true);
+        }
+        if (s.phase == Phase::SUBSTEP && s.substep_kind == SubstepKind::RUSH_DECISION) {
+            return apply_rush_choice(ctx, s, true, nullptr);
+        }
+        return confirm_ice_coffee(ctx, s);
+    }
+    if (act == ACT_TIDY) return apply_tidy(ctx, s);
+    if (act == ACT_TEAM_CHORE) {
+        uint8_t rz = ctx.room_zones[s.helper_pos[s.active_helper]];
+        int8_t chosen = -1;
+        if (s.priority_chore_id >= 0 && s.chore_row.contains(static_cast<uint8_t>(s.priority_chore_id)) &&
+            !CHORE_IS_ERRAND[s.priority_chore_id] && CHORE_START_ZONE[s.priority_chore_id] == rz) {
+            chosen = s.priority_chore_id;
+        } else {
+            for (uint8_t cid : s.chore_row) {
+                if (!CHORE_IS_ERRAND[cid] && CHORE_START_ZONE[cid] == rz) {
+                    chosen = static_cast<int8_t>(cid);
+                    break;
+                }
+            }
+        }
+        return chosen >= 0 && apply_team_chore(ctx, s, static_cast<uint8_t>(chosen));
+    }
+    if (act >= ACT_PICKUP_BASE && act < ACT_PICKUP_BASE + 4) {
+        uint8_t ez = static_cast<uint8_t>(act - ACT_PICKUP_BASE);
+        uint8_t rz = ctx.room_zones[s.helper_pos[s.active_helper]];
+        int8_t chosen = -1;
+        if (s.priority_chore_id >= 0 && s.chore_row.contains(static_cast<uint8_t>(s.priority_chore_id)) &&
+            CHORE_IS_ERRAND[s.priority_chore_id] && CHORE_START_ZONE[s.priority_chore_id] == rz &&
+            CHORE_END_ZONE[s.priority_chore_id] == static_cast<int8_t>(ez)) {
+            chosen = s.priority_chore_id;
+        } else {
+            for (uint8_t cid : s.chore_row) {
+                if (CHORE_IS_ERRAND[cid] && CHORE_START_ZONE[cid] == rz &&
+                    CHORE_END_ZONE[cid] == static_cast<int8_t>(ez)) {
+                    chosen = static_cast<int8_t>(cid);
+                    break;
+                }
+            }
+        }
+        return chosen >= 0 && apply_pickup_errand(ctx, s, static_cast<uint8_t>(chosen));
+    }
+    if (act == ACT_DELIVER) {
+        uint8_t rz = ctx.room_zones[s.helper_pos[s.active_helper]];
+        for (uint8_t cid : s.carried_errands[s.active_helper]) {
+            if (CHORE_END_ZONE[cid] == static_cast<int8_t>(rz)) {
+                return apply_deliver_errand(ctx, s, cid);
+            }
+        }
+        return false;
+    }
+    if (act >= ACT_SNACK_BASE && act < ACT_SNACK_BASE + 4) {
+        uint8_t mate = static_cast<uint8_t>(act - ACT_SNACK_BASE);
+        if (s.phase == Phase::SUBSTEP && s.substep_kind == SubstepKind::BATON_PICK) {
+            return apply_baton_pick(ctx, s, mate);
+        }
+        return apply_snack_summons(ctx, s, mate);
+    }
+    if (act == ACT_AVIEL) return apply_early_prep(ctx, s);
+    if (act == ACT_END_TURN) {
+        if (s.phase == Phase::SUBSTEP && s.substep_kind == SubstepKind::OVERTIME_DECISION) {
+            return apply_overtime_choice(ctx, s, false);
+        }
+        if (s.phase == Phase::SUBSTEP && s.substep_kind == SubstepKind::RUSH_DECISION) {
+            return apply_rush_choice(ctx, s, false, nullptr);
+        }
+        return apply_end_turn_actions(ctx, s);
+    }
+    if (act >= ACT_GIVE_BASE && act < ACT_GIVE_BASE + 16) {
+        uint8_t code16 = static_cast<uint8_t>(act - ACT_GIVE_BASE);
+        uint8_t mate = static_cast<uint8_t>(code16 >> 2);
+        uint8_t ez = static_cast<uint8_t>(code16 & 3);
+        for (uint8_t cid : s.carried_errands[s.active_helper]) {
+            if (CHORE_END_ZONE[cid] == static_cast<int8_t>(ez)) {
+                return apply_give_errand(ctx, s, cid, mate);
+            }
+        }
+        return false;
+    }
+    if (act >= ACT_TAKE_BASE && act < ACT_TAKE_BASE + 16) {
+        uint8_t code16 = static_cast<uint8_t>(act - ACT_TAKE_BASE);
+        uint8_t mate = static_cast<uint8_t>(code16 >> 2);
+        uint8_t ez = static_cast<uint8_t>(code16 & 3);
+        for (uint8_t cid : s.carried_errands[mate]) {
+            if (CHORE_END_ZONE[cid] == static_cast<int8_t>(ez)) {
+                return apply_take_errand(ctx, s, cid, mate);
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
+static void render_coop_board_tp(const BoardContext& ctx, const GameState& s) {
+    static const char* HCHAR[4] = {"A", "N", "M", "K"};
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            uint8_t sl = static_cast<uint8_t>(r * 3 + c);
+            std::string hs;
+            for (int h = 0; h < 4; ++h) if (s.helper_pos[h] == sl) hs += HCHAR[h];
+            std::cout << "[" << int(sl) << "]" << zone_char(ctx.room_zones[sl])
+                      << ":" << state_short(get_room_state(s.rooms_mask, sl));
+            if (!hs.empty()) std::cout << "(" << hs << ")";
+            std::cout << (c < 2 ? " | " : "\n");
+        }
+    }
+}
+
+static void render_coop_text_play(const CoopTextSession& ts, SmallVec<uint8_t, 64>& acts_out) {
     ObservableState obs = to_observable(ts.ctx, ts.s);
     acts_out.clear();
+    uint8_t blk_cnt = count_blocked_rooms(obs.rooms_mask);
+    int ch_lim = clean_house_limit_tp(ts.rs.clean_house_to_win);
     if (!ts.last_log.empty()) {
         std::cout << "Last: " << ts.last_log << "\n";
     }
@@ -1117,7 +1490,10 @@ static void render_coop_text_play(const CoopTextSession& ts, SmallVec<uint8_t, 3
         std::cout << "GAME_OVER: " << (obs.phase == Phase::WON ? "WON" : "LOST")
                   << " | R" << int(obs.round_num)
                   << " | Done:" << int(obs.done_chores.sz) << "/" << int(ts.rs.total_chores)
-                  << " | Loss:" << loss_category_name(obs.loss_category) << "\n";
+                  << " | Blk:" << int(blk_cnt);
+        if (ch_lim >= 0) std::cout << "(<=" << ch_lim << ")";
+        std::cout << " | Loss:" << loss_category_name(obs.loss_category) << "\n";
+        render_coop_board_tp(ts.ctx, ts.s);
         return;
     }
     std::cout << "=== COOP [" << ts.rs.name << "] R" << int(obs.round_num)
@@ -1126,27 +1502,22 @@ static void render_coop_text_play(const CoopTextSession& ts, SmallVec<uint8_t, 3
               << " AP:" << int(obs.actions_remaining)
               << " | Clock:" << int(obs.clock_remaining) << "/" << int(obs.clock_length)
               << " Sh:" << int(obs.clock_shields_count)
-              << " | Done:" << int(obs.done_chores.sz) << "/" << int(ts.rs.total_chores)
-              << " | Pile:" << int(obs.chore_deck_count)
+              << " | Done:" << int(obs.done_chores.sz) << "/" << int(ts.rs.total_chores);
+    if (ch_lim >= 0) std::cout << " | Blk:" << int(blk_cnt) << "(<=" << ch_lim << ")";
+    std::cout << " | Pile:" << int(obs.chore_deck_count)
               << " EvLeft:" << int(obs.event_deck_count) << " ===\n";
-    static const char* HCHAR[4] = {"A", "N", "M", "K"};
-    for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) {
-            uint8_t sl = static_cast<uint8_t>(r * 3 + c);
-            std::string hs;
-            for (int h = 0; h < 4; ++h) if (obs.helper_pos[h] == sl) hs += HCHAR[h];
-            std::cout << "[" << int(sl) << "]" << zone_char(ts.ctx.room_zones[sl])
-                      << ":" << state_short(get_room_state(obs.rooms_mask, sl));
-            if (!hs.empty()) std::cout << "(" << hs << ")";
-            std::cout << (c < 2 ? " | " : "\n");
-        }
+    if (ch_lim >= 0 && is_all_chores_done(ts.s) && blk_cnt > static_cast<uint8_t>(ch_lim)) {
+        std::cout << "CLEANUP: chores done - reduce BLK from " << int(blk_cnt)
+                  << " to <= " << ch_lim << " to win!\n";
     }
+    render_coop_board_tp(ts.ctx, ts.s);
     std::cout << "Row:";
     for (uint8_t i = 0; i < obs.chore_row.sz; ++i) {
         uint8_t cid = obs.chore_row[i];
         if (!CHORE_IS_ERRAND[cid]) std::cout << " TEAM(" << zone_char(CHORE_START_ZONE[cid]) << ")";
         else std::cout << " ERR(" << zone_char(CHORE_START_ZONE[cid]) << "->" << zone_char(static_cast<uint8_t>(CHORE_END_ZONE[cid])) << ")";
     }
+    static const char* HCHAR[4] = {"A", "N", "M", "K"};
     std::cout << "\nCarried:";
     bool any_c = false;
     for (int h = 0; h < 4; ++h) {
@@ -1164,31 +1535,45 @@ static void render_coop_text_play(const CoopTextSession& ts, SmallVec<uint8_t, 3
               << " SN=" << int(obs.ready_tool_counts[1])
               << " AV=" << int(obs.ready_tool_counts[2]) << "\n";
     if (obs.top_event_type >= 0) {
-        std::cout << "NextEvType: " << int(obs.top_event_type) << "\n";
+        static constexpr const char* EVT_LABELS[10] = {
+            "TOOL:IC", "TOOL:SN", "TOOL:AV",
+            "SLOW(K)", "SLOW(D)", "SLOW(T)", "SLOW(U)",
+            "DOUBLE(K+D)", "DOUBLE(T+U)", "TIME_FLIES"
+        };
+        const char* lbl = (obs.top_event_type < 10) ? EVT_LABELS[obs.top_event_type] : "?";
+        std::cout << "FaceUpEv: " << lbl << "\n";
     }
-    get_canonical_actions(obs, ts.canon, acts_out);
+    get_coop_text_play_actions(ts.ctx, ts.s, acts_out);
     std::cout << "Legal Moves:\n";
     for (uint8_t i = 0; i < acts_out.sz; ++i) {
-        std::cout << int(i) << ": " << canonical_action_name(acts_out[i]) << "\n";
+        std::cout << int(i) << ": " << coop_tp_action_label(ts.ctx, ts.s, acts_out[i]) << "\n";
     }
 }
 
 static void step_coop_text_play(CoopTextSession& ts, uint8_t act) {
-    ts.last_log = canonical_action_name(act);
-    if (!apply_canonical_action(ts.ctx, ts.s, ts.canon, act)) {
+    ts.last_log = coop_tp_action_label(ts.ctx, ts.s, act);
+    if (!apply_coop_text_play_action(ts.ctx, ts.s, act)) {
         throw std::runtime_error("Failed to apply legal action");
     }
-    EventTrace tr;
+    EventTrace tr, eor_tr;
     while (ts.s.phase == Phase::EVENT_READY || ts.s.phase == Phase::EVENT_RESOLVED) {
         if (ts.s.phase == Phase::EVENT_READY) {
             resolve_event_flip(ts.ctx, ts.s, &tr);
-            if (tr.valid && !tr.drawn_cards.empty()) {
-                ts.last_log += " | ev=" + std::to_string(tr.drawn_cards.sz);
-            }
+            std::string evs = format_event_trace_tp(tr);
+            if (!evs.empty()) ts.last_log += " | " + evs;
         }
         if (ts.s.phase == Phase::EVENT_RESOLVED) {
-            advance_after_event(ts.ctx, ts.s, &tr);
+            uint8_t prev_round = ts.s.round_num;
+            uint8_t prev_clk = ts.s.clock_remaining();
+            uint8_t prev_sh = ts.s.clock_shields.sz;
+            advance_after_event(ts.ctx, ts.s, &eor_tr);
             ts.canon.reset_for_new_turn();
+            if (ts.s.round_num > prev_round || ts.s.phase == Phase::LOST) {
+                if (ts.s.clock_shields.sz < prev_sh) ts.last_log += " | EOR:AV_SHIELD";
+                else if (ts.s.clock_remaining() < prev_clk) ts.last_log += " | EOR:CLK-1";
+            }
+            std::string eor_evs = format_event_trace_tp(eor_tr);
+            if (!eor_evs.empty()) ts.last_log += " | EOR_" + eor_evs;
         }
     }
 }
@@ -1207,12 +1592,12 @@ int cmd_text_play(int argc, char** argv) {
         }
         ObservableState obs = to_observable(ts.ctx, ts.s);
         if (obs.phase == Phase::WON || obs.phase == Phase::LOST) {
-            SmallVec<uint8_t, 32> acts;
+            SmallVec<uint8_t, 64> acts;
             render_coop_text_play(ts, acts);
             return 0;
         }
-        SmallVec<uint8_t, 32> acts;
-        get_canonical_actions(obs, ts.canon, acts);
+        SmallVec<uint8_t, 64> acts;
+        get_coop_text_play_actions(ts.ctx, ts.s, acts);
         int mv = std::stoi(f.at("move"));
         if (mv < 0 || mv >= static_cast<int>(acts.sz)) {
             throw std::runtime_error("Invalid move ID: " + std::to_string(mv));
@@ -1226,7 +1611,7 @@ int cmd_text_play(int argc, char** argv) {
     }
 
     if (!sess_path.empty() && !has_rs && !f.count("seed") && load_coop_session(sess_path, ts)) {
-        SmallVec<uint8_t, 32> acts;
+        SmallVec<uint8_t, 64> acts;
         render_coop_text_play(ts, acts);
         return 0;
     }
@@ -1245,13 +1630,13 @@ int cmd_text_play(int argc, char** argv) {
         if (!save_coop_session(sess_path, ts)) {
             throw std::runtime_error("Failed to save session: " + sess_path);
         }
-        SmallVec<uint8_t, 32> acts;
+        SmallVec<uint8_t, 64> acts;
         render_coop_text_play(ts, acts);
         return 0;
     }
 
     // Stdin-piped interactive mode
-    SmallVec<uint8_t, 32> acts;
+    SmallVec<uint8_t, 64> acts;
     while (true) {
         render_coop_text_play(ts, acts);
         if (ts.s.phase == Phase::WON || ts.s.phase == Phase::LOST) break;

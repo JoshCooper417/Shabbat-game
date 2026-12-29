@@ -838,7 +838,8 @@ bool is_win_condition_met(const BoardContext& ctx, const GameState& s) noexcept 
     if (ctx.ruleset.clean_house_to_win == CleanHouseWin::NONE) return true;
     uint8_t blocked = count_blocked_rooms(s.rooms_mask);
     if (ctx.ruleset.clean_house_to_win == CleanHouseWin::NO_BLOCKED) return blocked == 0;
-    return blocked <= 1;
+    if (ctx.ruleset.clean_house_to_win == CleanHouseWin::MAX_1_BLOCKED) return blocked <= 1;
+    return blocked <= 2;
 }
 
 bool has_nael_cluttered_boost(uint32_t rooms_mask, const uint8_t helper_pos[4], uint8_t slot) noexcept {
@@ -888,6 +889,7 @@ uint8_t get_turn_event_draw_count(const BoardContext& ctx, const GameState& s) n
     const RuleSet& rs = ctx.ruleset;
     bool crunch = (rs.event_draw_on_clock_remaining >= 0) &&
                   (s.clock_remaining() <= static_cast<uint8_t>(rs.event_draw_on_clock_remaining));
+    if (rs.calm_cleanup && is_all_chores_done(s)) crunch = false;
     bool mekimi_extra = rs.extra_event_on_mekimi_turn && (s.active_helper == HELPER_MEKIMI);
     uint8_t base = (crunch || mekimi_extra) ? 2 : 1;
     if (rs.one_more_thing && s.overtime_used) base = static_cast<uint8_t>(base + 1);

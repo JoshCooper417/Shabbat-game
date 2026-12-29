@@ -36,7 +36,7 @@ inline Difficulty parse_difficulty(std::string_view s) {
 
 enum class RefillTiming : uint8_t { IMMEDIATE = 0, END_OF_TURN = 1 };
 enum class ZoneOverflowRule : uint8_t { NONE = 0, CLOCK_FLIP = 1, EXTRA_EVENT = 2, NEXT_CLEAR_SCAN = 3 };
-enum class CleanHouseWin : uint8_t { NONE = 0, NO_BLOCKED = 1, MAX_1_BLOCKED = 2 };
+enum class CleanHouseWin : uint8_t { NONE = 0, NO_BLOCKED = 1, MAX_1_BLOCKED = 2, MAX_2_BLOCKED = 3 };
 enum class ReshufflePenalty : uint8_t { NONE = 0, CLOCK_FLIP = 1, BONUS_SLOWDOWN = 2 };
 enum class PriorityLeftmostRule : uint8_t { NONE = 0, EOR_EXTRA_EVENT = 1, EOR_CLOCK_FLIP = 2 };
 
@@ -71,6 +71,7 @@ constexpr const char* clean_house_win_name(CleanHouseWin v) noexcept {
         case CleanHouseWin::NONE: return "NONE";
         case CleanHouseWin::NO_BLOCKED: return "NO_BLOCKED";
         case CleanHouseWin::MAX_1_BLOCKED: return "MAX_1_BLOCKED";
+        case CleanHouseWin::MAX_2_BLOCKED: return "MAX_2_BLOCKED";
     }
     return "NONE";
 }
@@ -78,6 +79,7 @@ inline CleanHouseWin parse_clean_house_win(std::string_view s) {
     if (s == "NONE") return CleanHouseWin::NONE;
     if (s == "NO_BLOCKED") return CleanHouseWin::NO_BLOCKED;
     if (s == "MAX_1_BLOCKED") return CleanHouseWin::MAX_1_BLOCKED;
+    if (s == "MAX_2_BLOCKED") return CleanHouseWin::MAX_2_BLOCKED;
     throw std::runtime_error("Unknown clean_house_to_win: " + std::string(s));
 }
 
@@ -162,6 +164,9 @@ struct RuleSet {
     bool final_sprint_boost = false;
     bool buddy_tidy_free = false;
 
+    // Wave 5 Family-Friendly Clean-House Rules (Spare-Slot Wired)
+    bool calm_cleanup = false;
+
     void set_name(std::string_view n) noexcept {
         std::memset(name, 0, sizeof(name));
         size_t len = n.size() < sizeof(name) - 1 ? n.size() : sizeof(name) - 1;
@@ -228,7 +233,8 @@ struct RuleSet {
             rush_hour_surge != o.rush_hour_surge ||
             double_or_nothing != o.double_or_nothing ||
             final_sprint_boost != o.final_sprint_boost ||
-            buddy_tidy_free != o.buddy_tidy_free) {
+            buddy_tidy_free != o.buddy_tidy_free ||
+            calm_cleanup != o.calm_cleanup) {
             return false;
         }
         for (uint8_t i = 0; i < starting_clutter_count; ++i) {
@@ -354,6 +360,7 @@ struct RuleSet {
             << ",\"double_or_nothing\":" << (double_or_nothing ? "true" : "false")
             << ",\"final_sprint_boost\":" << (final_sprint_boost ? "true" : "false")
             << ",\"buddy_tidy_free\":" << (buddy_tidy_free ? "true" : "false")
+            << ",\"calm_cleanup\":" << (calm_cleanup ? "true" : "false")
             << "}";
         return oss.str();
     }
@@ -380,7 +387,7 @@ struct RuleSet {
         };
 
         RuleSet rs;
-        // Validate all keys against exact 32-key whitelist first
+        // Validate all keys against exact 36-key whitelist first
         for (const auto& [k, v] : j.as_object()) {
             (void)v;
             if (k != "name" && k != "difficulty" && k != "total_chores" &&
@@ -398,7 +405,8 @@ struct RuleSet {
                 k != "blocked_stops_movement" && k != "balagan_spillover" &&
                 k != "one_more_thing" && k != "baton_pass" &&
                 k != "rush_hour_surge" && k != "double_or_nothing" &&
-                k != "final_sprint_boost" && k != "buddy_tidy_free") {
+                k != "final_sprint_boost" && k != "buddy_tidy_free" &&
+                k != "calm_cleanup") {
                 throw std::runtime_error("Unknown RuleSet key: " + k);
             }
         }
@@ -470,6 +478,7 @@ struct RuleSet {
         if (j.has("double_or_nothing")) rs.double_or_nothing = j.at("double_or_nothing").as_bool();
         if (j.has("final_sprint_boost")) rs.final_sprint_boost = j.at("final_sprint_boost").as_bool();
         if (j.has("buddy_tidy_free")) rs.buddy_tidy_free = j.at("buddy_tidy_free").as_bool();
+        if (j.has("calm_cleanup")) rs.calm_cleanup = j.at("calm_cleanup").as_bool();
         rs.validate();
         return rs;
     }

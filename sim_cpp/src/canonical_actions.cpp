@@ -443,7 +443,7 @@ bool apply_canonical_action(
             canon.prev_pure_move_slot = -1;
             return true;
         }
-        // Check if any cluttered slot > sl exists; if not, execute 1-room IC immediately!
+        // Check if any eligible IC target slot > sl exists; if not, execute 1-room IC immediately!
         bool has_higher = false;
         for (uint8_t s2 = static_cast<uint8_t>(sl + 1); s2 < 9; ++s2) {
             if (get_room_state(s.rooms_mask, s2) == ROOM_CLUTTERED) { has_higher = true; break; }

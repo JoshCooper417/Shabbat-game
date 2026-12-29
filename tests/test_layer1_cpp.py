@@ -305,7 +305,7 @@ class TestStrictJsonConfigCoop(unittest.TestCase):
             self.assertIn("ERROR:", res.stderr, f"{desc}: missing ERROR: in stderr={res.stderr!r}")
 
 
-    def test_lossless_roundtrip_all_34_fields(self) -> None:
+    def test_lossless_roundtrip_all_35_fields(self) -> None:
         custom = {
             "name": "roundtrip_custom",
             "difficulty": "HARD",
@@ -325,7 +325,7 @@ class TestStrictJsonConfigCoop(unittest.TestCase):
             "zone_blocked_lockout": True,
             "max_blocked_meltdown": 5,
             "zone_overflow_rule": "NEXT_CLEAR_SCAN",
-            "clean_house_to_win": "MAX_1_BLOCKED",
+            "clean_house_to_win": "MAX_2_BLOCKED",
             "errand_carry_limit": 2,
             "event_draw_on_clock_remaining": 3,
             "extra_event_on_mekimi_turn": True,
@@ -341,8 +341,9 @@ class TestStrictJsonConfigCoop(unittest.TestCase):
             "double_or_nothing": True,
             "final_sprint_boost": True,
             "buddy_tidy_free": True,
+            "calm_cleanup": True,
         }
-        self.assertEqual(len(custom), 34)
+        self.assertEqual(len(custom), 35)
         with tempfile.TemporaryDirectory() as td:
             p1 = _write_json(td, "c1.json", custom)
             r1 = _run([str(SHABBAT_LAB), "dump-ruleset", "--ruleset-json", p1])
@@ -815,12 +816,113 @@ class TestTextPlayCLI(unittest.TestCase):
             self.assertLess(len(rg.stdout), 2000)
             self.assertIn("0:", rg.stdout)
             self.assertIn("Your Hand", rg.stdout)
+            self.assertIn("Chores:", rg.stdout)
 
             rg_ok = _run([
                 str(GREMLIN_AZ), "--text-play", "--session", sess_g,
                 "--model", str(GREM_MODEL), "--ai-sims", "20", "--move", "0",
             ])
             self.assertEqual(rg_ok.returncode, 0, f"gremlin text-play gremlin move 0 failed: {rg_ok.stderr}")
+
+    def test_coop_text_play_human_freedom_and_event_log(self) -> None:
+        def _pick(out: str, label: str) -> str:
+            for ln in out.splitlines():
+                if ln.strip().endswith(": " + label):
+                    return ln.strip().split(":", 1)[0]
+            raise AssertionError(f"Action {label!r} not found in:\n{out}")
+
+        with tempfile.TemporaryDirectory() as td:
+            # 1) AVIEL at AP:2 keeps AP:1 moves/tools legal; END_TURN prints event names;
+            #    GAME_OVER renders final 3x3 board.
+            cfg = _write_json(td, "rs_fix.json", {
+                "total_chores": 4,
+                "clock_length": 4,
+                "starting_clutter_slots": [1, 3, 5, 7],
+                "starting_toolbox_count": 6,
+                "event_deck_tool_count": 2,
+                "clean_house_to_win": "MAX_1_BLOCKED",
+            })
+            sess = str(Path(td) / "fix.sess")
+            r0 = _run([str(SHABBAT_LAB), "text-play", "--ruleset-json", cfg, "--seed", "101", "--session", sess])
+            self.assertEqual(r0.returncode, 0, r0.stderr)
+            self.assertIn("Blk:0(<=1)", r0.stdout)
+
+            # Play AVIEL at AP:2 -> AP:1 must still offer MOVE, IC_PICK, SNACK, AVIEL
+            r_av = _run([str(SHABBAT_LAB), "text-play", "--session", sess, "--move", _pick(r0.stdout, "AVIEL")])
+            self.assertEqual(r_av.returncode, 0, r_av.stderr)
+            self.assertIn("AP:1", r_av.stdout)
+            self.assertIn("MOVE(1)", r_av.stdout)
+            self.assertIn("IC_PICK(7)", r_av.stdout)
+            self.assertIn("SNACK(MOMMY)", r_av.stdout)
+
+            # Pick IC_PICK(7) first -> lower slot IC_PICK(1) must still be legal!
+            r_ic1 = _run([str(SHABBAT_LAB), "text-play", "--session", sess, "--move", _pick(r_av.stdout, "IC_PICK(7)")])
+            self.assertEqual(r_ic1.returncode, 0, r_ic1.stderr)
+            self.assertIn("IC_PICK(1)", r_ic1.stdout)
+            r_ic2 = _run([str(SHABBAT_LAB), "text-play", "--session", sess, "--move", _pick(r_ic1.stdout, "IC_PICK(1)")])
+            self.assertEqual(r_ic2.returncode, 0, r_ic2.stderr)
+            self.assertIn("Last: IC_PICK(1)", r_ic2.stdout)
+            self.assertIn("ev=1:[", r_ic2.stdout)
+            lower_ev = r_ic2.stdout.lower()
+            for tok in ("deck:", "nextevent:", "eventorder:", "hidden:", "deck_order", "hand_ids", "grem_hand"):
+                self.assertNotIn(tok, lower_ev)
+
+            # 2) Free GIVE/TAKE must NOT hide TIDY/UNBLOCK, SNACK, IC_PICK, or MOVE
+            cfg_h = _write_json(td, "rs_ho.json", {
+                "total_chores": 6,
+                "clock_length": 6,
+                "starting_clutter_slots": [1, 3, 4, 5, 7],
+                "helpers_start_together_slot": 1,
+                "starting_toolbox_count": 6,
+                "event_deck_tool_count": 2,
+            })
+            sess_h = str(Path(td) / "ho.sess")
+            rh0 = _run([str(SHABBAT_LAB), "text-play", "--ruleset-json", cfg_h, "--seed", "101", "--session", sess_h])
+            self.assertEqual(rh0.returncode, 0, rh0.stderr)
+            # Pick up an errand first (if available) or advance to Mommy/a turn with pickup
+            cur_out = rh0.stdout
+            checked_ho = False
+            for _ in range(12):
+                pu_label = next(
+                    (ln.strip().split(": ", 1)[1] for ln in cur_out.splitlines() if ": PICKUP(" in ln),
+                    None,
+                )
+                if pu_label and "AP:2" in cur_out:
+                    r_pu = _run([str(SHABBAT_LAB), "text-play", "--session", sess_h, "--move", _pick(cur_out, pu_label)])
+                    self.assertEqual(r_pu.returncode, 0, r_pu.stderr)
+                    give_label = next(
+                        (ln.strip().split(": ", 1)[1] for ln in r_pu.stdout.splitlines() if ": GIVE(" in ln),
+                        None,
+                    )
+                    if give_label:
+                        r_g = _run([str(SHABBAT_LAB), "text-play", "--session", sess_h, "--move", _pick(r_pu.stdout, give_label)])
+                        self.assertEqual(r_g.returncode, 0, r_g.stderr)
+                        self.assertIn("TIDY", r_g.stdout)
+                        self.assertIn("IC_PICK(", r_g.stdout)
+                        self.assertIn("AVIEL", r_g.stdout)
+                        self.assertIn("MOVE(", r_g.stdout)
+                        self.assertIn("TAKE(", r_g.stdout)
+                        checked_ho = True
+                        break
+                    cur_out = r_pu.stdout
+                    continue
+                r_end = _run([str(SHABBAT_LAB), "text-play", "--session", sess_h, "--move", _pick(cur_out, "END_TURN")])
+                self.assertEqual(r_end.returncode, 0, r_end.stderr)
+                cur_out = r_end.stdout
+            self.assertTrue(checked_ho, f"Did not reach GIVE handoff check; last output:\n{cur_out}")
+
+            # 3) GAME_OVER renders final 3x3 board and Blk count
+            cur_g = r_ic2.stdout
+            for _ in range(40):
+                if "GAME_OVER:" in cur_g:
+                    break
+                rg_step = _run([str(SHABBAT_LAB), "text-play", "--session", sess, "--move", _pick(cur_g, "END_TURN")])
+                self.assertEqual(rg_step.returncode, 0, rg_step.stderr)
+                cur_g = rg_step.stdout
+            self.assertIn("GAME_OVER:", cur_g)
+            self.assertIn("Blk:", cur_g)
+            self.assertIn("[0]", cur_g)
+            self.assertIn("[8]", cur_g)
 
 
 if __name__ == "__main__":

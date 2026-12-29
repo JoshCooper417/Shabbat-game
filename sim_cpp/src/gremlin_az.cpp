@@ -3961,10 +3961,120 @@ static void run_fuzz_configs(int n) {
 static const char* zch(uint8_t z) noexcept { static const char* Z[4] = {"K", "D", "T", "U"}; return z < 4 ? Z[z] : "?"; }
 static const char* rsch(uint8_t st) noexcept { return st == ROOM_BLOCKED ? "B" : (st == ROOM_CLUTTERED ? "c" : "."); }
 
-static void render_tp_team(const TeamObs& o, const Vec<uint8_t, 40>& acts, const std::vector<std::string>& log) {
-    if (!log.empty()) {
-        std::cout << "Log: " << log.back() << "\n";
+static void get_team_text_play_actions(const GremState& s, Vec<uint8_t, 64>& out) noexcept {
+    out.clear();
+    auto push = [&](uint8_t a) { out.push(a); };
+    if (s.phase == GPhase::TEAM_IC2) {
+        push(TA_IC_OK);
+        for (uint8_t r = 0; r < 9; ++r) {
+            if (static_cast<int8_t>(r) != s.ic_pick1 && get_room_state(s.rooms_mask, r) == ROOM_CLUTTERED) {
+                push(static_cast<uint8_t>(TA_IC + r));
+            }
+        }
+        return;
     }
+    if (s.phase != GPhase::TEAM_TURN) return;
+    uint8_t act = s.active_helper, sl = s.helper_pos[act], rz = s.room_zones[sl];
+    uint8_t rst = get_room_state(s.rooms_mask, sl);
+    bool has_ap = s.actions_rem > 0;
+    bool mf = (act == HELPER_MOMMY && !s.mommy_free_used);
+    bool mate = false;
+    for (uint8_t h = 0; h < 4; ++h) if (h != act && h != s.gremlin_helper && s.helper_pos[h] == sl) mate = true;
+    bool nael_here = (s.gremlin_helper != HELPER_NAEL && s.helper_pos[HELPER_NAEL] == sl && rst == ROOM_CLUTTERED && mate);
+
+    if (has_ap) {
+        for (uint8_t dst = 0; dst < 9; ++dst) {
+            if (dst == sl) continue;
+            if (act == HELPER_MEKIMI || (ORTHO_NEIGHBOR_MASKS[sl] & (1u << dst))) push(static_cast<uint8_t>(TA_MOVE + dst));
+        }
+        if (rst == ROOM_CLUTTERED || (rst == ROOM_BLOCKED && (mate || act == HELPER_ABBA))) push(TA_TIDY);
+        if (mate && (rst == ROOM_CLEAR || nael_here)) {
+            for (uint8_t i = 0; i < s.chore_row.sz; ++i) {
+                if (!CHORE_IS_ERRAND[s.chore_row.d[i]] && CHORE_START_ZONE[s.chore_row.d[i]] == rz) { push(TA_TEAM); break; }
+            }
+        }
+        if (ready_tc(s, TOOL_ICE_COFFEE) > 0) {
+            for (uint8_t r = 0; r < 9; ++r) if (get_room_state(s.rooms_mask, r) == ROOM_CLUTTERED) push(static_cast<uint8_t>(TA_IC + r));
+        }
+        if (ready_tc(s, TOOL_SNACK_SUMMONS) > 0) {
+            for (uint8_t h = 0; h < 4; ++h) if (h != act && h != s.gremlin_helper && s.helper_pos[h] != sl) push(static_cast<uint8_t>(TA_SNACK + h));
+        }
+        if (ready_tc(s, TOOL_EARLY_PREP) > 0 && s.clock_shields.sz < s.clock_rem()) push(TA_AVIEL);
+        if (s.cfg.allow_lure && s.helper_pos[s.gremlin_helper] == sl) {
+            for (uint8_t dst = 0; dst < 9; ++dst) {
+                if (dst != sl && get_room_state(s.rooms_mask, dst) == ROOM_CLEAR) push(static_cast<uint8_t>(TA_LURE + dst));
+            }
+        }
+    }
+    if ((has_ap || mf) && (rst == ROOM_CLEAR || (rst == ROOM_CLUTTERED && act == HELPER_MOMMY))) {
+        uint8_t ezm = 0;
+        for (uint8_t i = 0; i < s.chore_row.sz; ++i) {
+            uint8_t c = s.chore_row.d[i];
+            if (CHORE_IS_ERRAND[c] && CHORE_START_ZONE[c] == rz) {
+                uint8_t ez = static_cast<uint8_t>(CHORE_END_ZONE[c]);
+                if ((ezm & (1u << ez)) == 0) { ezm |= 1u << ez; push(static_cast<uint8_t>(TA_PU + ez)); }
+            }
+        }
+        for (uint8_t i = 0; i < s.carried[act].sz; ++i) {
+            if (CHORE_END_ZONE[s.carried[act].d[i]] == static_cast<int8_t>(rz)) { push(TA_DEL); break; }
+        }
+    }
+    if (mate) {
+        for (uint8_t h = 0; h < 4; ++h) {
+            if (h == act || h == s.gremlin_helper || s.helper_pos[h] != sl) continue;
+            uint8_t ezm = 0;
+            for (uint8_t i = 0; i < s.carried[h].sz; ++i) ezm |= 1u << CHORE_END_ZONE[s.carried[h].d[i]];
+            for (uint8_t ez = 0; ez < 4; ++ez) {
+                if (ezm & (1u << ez)) push(static_cast<uint8_t>(TA_TAKE + ((h << 2) | ez)));
+            }
+        }
+        uint8_t aez = 0;
+        for (uint8_t i = 0; i < s.carried[act].sz; ++i) aez |= 1u << CHORE_END_ZONE[s.carried[act].d[i]];
+        for (uint8_t h = 0; h < 4; ++h) {
+            if (h == act || h == s.gremlin_helper || s.helper_pos[h] != sl) continue;
+            for (uint8_t ez = 0; ez < 4; ++ez) {
+                if (aez & (1u << ez)) push(static_cast<uint8_t>(TA_GIVE + ((h << 2) | ez)));
+            }
+        }
+    }
+    push(TA_END);
+}
+
+static bool apply_team_text_play_action(GremState& s, TeamCanon& canon, uint8_t a) noexcept {
+    if (s.phase == GPhase::TEAM_TURN && a >= TA_IC && a < TA_IC + 9) {
+        uint8_t r1 = static_cast<uint8_t>(a - TA_IC);
+        if (get_room_state(s.rooms_mask, r1) != ROOM_CLUTTERED) return false;
+        uint8_t clut_cnt = 0;
+        for (uint8_t r = 0; r < 9; ++r) {
+            if (get_room_state(s.rooms_mask, r) == ROOM_CLUTTERED) ++clut_cnt;
+        }
+        if (clut_cnt <= 1) {
+            return apply_team_action(s, canon, a);
+        }
+        s.ic_pick1 = static_cast<int8_t>(r1);
+        s.phase = GPhase::TEAM_IC2;
+        return true;
+    }
+    bool ok = apply_team_action(s, canon, a);
+    if (ok) {
+        // Human turns never apply canonical symmetry pruning locks
+        canon.reset();
+    }
+    return ok;
+}
+
+static void print_tp_log_tail(const std::vector<std::string>& log) {
+    if (log.empty()) return;
+    size_t start = log.size() > 3 ? log.size() - 3 : 0;
+    std::cout << "Log:";
+    for (size_t i = start; i < log.size(); ++i) {
+        std::cout << (i == start ? " " : " ; ") << log[i];
+    }
+    std::cout << "\n";
+}
+
+static void render_tp_team(const TeamObs& o, const Vec<uint8_t, 64>& acts, const std::vector<std::string>& log) {
+    print_tp_log_tail(log);
     std::cout << "TEAM R" << int(o.round_num) << " S" << int(o.step_in_round)
               << " Act=" << SEAT_ORDER[o.active_helper] << "@" << int(o.helper_pos[o.active_helper])
               << " AP=" << int(o.actions_rem) << "/2"
@@ -4003,9 +4113,7 @@ static void render_tp_team(const TeamObs& o, const Vec<uint8_t, 40>& acts, const
 }
 
 static void render_tp_grem(const GremObs& o, const Vec<uint8_t, 27>& acts, const std::vector<std::string>& log) {
-    if (!log.empty()) {
-        std::cout << "Log: " << log.back() << "\n";
-    }
+    print_tp_log_tail(log);
     int pn = (o.cfg.rhythm == 0) ? ((o.step_in_round + 1) / 2) : ((o.cfg.rhythm == 1) ? (o.step_in_round == 1 ? 1 : 2) : (o.step_in_round - 2));
     std::cout << "GREM(" << SEAT_ORDER[o.gremlin_helper] << ") R" << int(o.round_num)
               << " P" << pn << "/" << int(o.cfg.grem_plays)
@@ -4016,8 +4124,24 @@ static void render_tp_grem(const GremObs& o, const Vec<uint8_t, 27>& acts, const
     for (uint8_t sl = 0; sl < 9; ++sl) std::cout << " " << int(sl) << ":" << zch(o.room_zones[sl]) << rsch(get_room_state(o.rooms_mask, sl));
     std::cout << " | Pos:";
     for (uint8_t h = 0; h < 4; ++h) std::cout << " " << SEAT_ORDER[h] << "@" << int(o.helper_pos[h]);
+    std::cout << "\nChores:";
+    for (uint8_t i = 0; i < o.chore_row.sz; ++i) {
+        uint8_t cid = o.chore_row.d[i];
+        std::cout << " " << CHORE_IDS[cid] << (CHORE_IS_ERRAND[cid] ? ":E(" : ":T(")
+                  << zch(CHORE_START_ZONE[cid]);
+        if (CHORE_IS_ERRAND[cid]) std::cout << "->" << zch(static_cast<uint8_t>(CHORE_END_ZONE[cid]));
+        std::cout << ")";
+    }
     std::cout << "\nTools: IC=" << int(o.ready_tool_counts[0]) << " SN=" << int(o.ready_tool_counts[1])
               << " AV=" << int(o.ready_tool_counts[2]) << " | Shd=" << int(o.clock_shields_sz) << "\n";
+    bool anyc = false;
+    for (uint8_t h = 0; h < 4; ++h) if (h != o.gremlin_helper && !o.carried[h].empty()) {
+        if (!anyc) { std::cout << "Carry:"; anyc = true; }
+        std::cout << " " << SEAT_ORDER[h] << "=[";
+        for (uint8_t i = 0; i < o.carried[h].sz; ++i) std::cout << (i ? "," : "") << CHORE_IDS[o.carried[h].d[i]];
+        std::cout << "]";
+    }
+    if (anyc) std::cout << "\n";
     std::cout << "Your Hand (" << int(o.gremlin_hand.sz) << "):\n";
     for (uint8_t ci = 0; ci < o.gremlin_hand.sz; ++ci) std::cout << "  card " << int(ci) << ": " << slab(o.gremlin_hand.d[ci]) << "\n";
     std::cout << "Moves:\n";
@@ -4069,14 +4193,21 @@ static void tp_render_state(const PlaySession& ps) {
                   << " | R=" << int(ps.s.round_num)
                   << " | Done=" << int(ps.s.done_chores.sz) << "/" << int(ps.s.total_chores)
                   << " | Blk=" << int(count_blocked_rooms(ps.s.rooms_mask)) << "/" << int(ps.s.cfg.balagan_limit) << "\n";
+        std::cout << "Rooms:";
+        for (uint8_t sl = 0; sl < 9; ++sl) {
+            std::cout << " " << int(sl) << ":" << zch(ps.s.room_zones[sl]) << rsch(get_room_state(ps.s.rooms_mask, sl));
+        }
+        std::cout << " | Pos:";
+        for (uint8_t h = 0; h < 4; ++h) std::cout << " " << SEAT_ORDER[h] << "@" << int(ps.s.helper_pos[h]);
+        std::cout << "\n";
         return;
     }
     if (ps.side == 0) {
         TeamObs to = to_team_obs(ps.s);
         FastRng dummy(999ULL);
         GremState det = det_from_team(to, dummy);
-        Vec<uint8_t, 40> acts;
-        get_team_actions(det, ps.canon, acts);
+        Vec<uint8_t, 64> acts;
+        get_team_text_play_actions(det, acts);
         render_tp_team(to, acts, ps.last_grem_log);
     } else {
         GremObs go = to_grem_obs(ps.s);
@@ -4142,10 +4273,10 @@ static int run_text_play(int argc, char** argv) {
         if (ps.s.phase == GPhase::TEAM_WIN || ps.s.phase == GPhase::GREMLIN_WIN) return false;
         if (ps.side == 0) {
             if (ps.s.phase == GPhase::GREMLIN_TURN) return false;
-            Vec<uint8_t, 40> acts; get_team_actions(ps.s, ps.canon, acts);
+            Vec<uint8_t, 64> acts; get_team_text_play_actions(ps.s, acts);
             if (mid < 0 || mid >= int(acts.sz)) return false;
             uint8_t ah = ps.s.active_helper, act = acts.d[mid];
-            if (!apply_team_action(ps.s, ps.canon, act)) return false;
+            if (!apply_team_text_play_action(ps.s, ps.canon, act)) return false;
             ps.last_team_log.push_back("YOU " + std::string(SEAT_ORDER[ah]) + " " + tact_cmd(act));
             if (ps.s.phase == GPhase::GREMLIN_TURN) ps.last_grem_log.clear();
         } else {

@@ -183,13 +183,13 @@ PlanStep choose_casual_step(const ObservableState& obs) noexcept {
         }
     }
 
-    // 6. Use Ice Coffee if >= 2 rooms cluttered
-    SmallVec<uint8_t, 9> clut_slots;
+    // 6. Use Ice Coffee if >= 2 Cluttered rooms exist
+    SmallVec<uint8_t, 9> ic_targets;
     for (uint8_t s = 0; s < 9; ++s) {
-        if (get_room_state(mask, s) == ROOM_CLUTTERED) clut_slots.push_back(s);
+        if (get_room_state(mask, s) == ROOM_CLUTTERED) ic_targets.push_back(s);
     }
-    if (ic > 0 && clut_slots.sz >= 2) {
-        return {PlanStepKind::COFFEE, clut_slots[0], clut_slots[1], 2};
+    if (ic > 0 && ic_targets.sz >= 2) {
+        return {PlanStepKind::COFFEE, ic_targets[0], ic_targets[1], 2};
     }
 
     // 7. Tidy current Cluttered room if there's a mission for this zone
@@ -224,7 +224,8 @@ PlanStep choose_casual_step(const ObservableState& obs) noexcept {
                              obs.carried_errands[0].empty() && obs.carried_errands[1].empty() &&
                              obs.carried_errands[2].empty() && obs.carried_errands[3].empty();
         uint8_t clean_lim = (rs.clean_house_to_win == CleanHouseWin::NO_BLOCKED) ? 0
-                          : (rs.clean_house_to_win == CleanHouseWin::MAX_1_BLOCKED ? 1 : 99);
+                          : (rs.clean_house_to_win == CleanHouseWin::MAX_1_BLOCKED ? 1
+                          : (rs.clean_house_to_win == CleanHouseWin::MAX_2_BLOCKED ? 2 : 99));
         bool tax_urgent = (rs.end_of_round_blocked_tax_threshold >= 0) &&
                           (n_blk >= static_cast<uint8_t>(rs.end_of_round_blocked_tax_threshold));
         bool md_urgent = (rs.max_blocked_meltdown >= 0) &&

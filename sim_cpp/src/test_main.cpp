@@ -1777,7 +1777,7 @@ void run_coop_fuzz_configs(int n) {
             rs.max_blocked_meltdown = (lo <= 9) ? static_cast<int8_t>(lo + rng.next_below(10 - lo)) : -1;
         }
         rs.zone_overflow_rule = static_cast<ZoneOverflowRule>(rng.next_below(4));
-        rs.clean_house_to_win = static_cast<CleanHouseWin>(rng.next_below(3));
+        rs.clean_house_to_win = static_cast<CleanHouseWin>(rng.next_below(4));
         rs.errand_carry_limit = (rng.next_below(2) == 0) ? -1 : static_cast<int8_t>(1 + rng.next_below(4));
         rs.event_draw_on_clock_remaining = (rng.next_below(2) == 0) ? -1 : static_cast<int8_t>(rng.next_below(rs.clock_length + 1));
         rs.extra_event_on_mekimi_turn = (rng.next_below(2) != 0);
@@ -2499,7 +2499,37 @@ void test_iter3_track_b() {
             }
         }
     }
-    std::cout << "[PASS] iter3_track_b (final_sprint_boost + buddy_tidy_free): AP/free/roundtrip/72-card OK\n";
+    // 4. Wave 5 Clean-House rules: MAX_2_BLOCKED, calm_cleanup
+    {
+        RuleSet m2 = base;
+        m2.clean_house_to_win = CleanHouseWin::MAX_2_BLOCKED;
+        m2.calm_cleanup = true;
+        RuleSet m2_rt = RuleSet::from_json(parse_json(m2.to_json()));
+        require(m2_rt == m2, "wave5 cleanhouse roundtrip");
+
+        BoardContext ctx;
+        GameState s;
+        create_initial_game_state(m2, 4244, ctx, s);
+        s.chore_deck.clear();
+        s.chore_row.clear();
+        for (int h = 0; h < 4; ++h) s.carried_errands[h].clear();
+        s.rooms_mask = 0;
+        s.rooms_mask = set_room_state(s.rooms_mask, 0, ROOM_BLOCKED);
+        s.rooms_mask = set_room_state(s.rooms_mask, 1, ROOM_BLOCKED);
+        require(is_win_condition_met(ctx, s), "MAX_2_BLOCKED wins with 2 blocked");
+        s.rooms_mask = set_room_state(s.rooms_mask, 2, ROOM_BLOCKED);
+        require(!is_win_condition_met(ctx, s), "MAX_2_BLOCKED does not win with 3 blocked");
+
+        // calm_cleanup overrides crunch when all chores done
+        m2.event_draw_on_clock_remaining = 3;
+        BoardContext ctx_c = BoardContext::make(ctx.room_ids, m2);
+        s.clock_flipped_count = static_cast<uint8_t>(s.clock_row.sz - 2);  // clock_rem = 2 <= 3
+        require(get_turn_event_draw_count(ctx_c, s) == 1, "calm_cleanup drops crunch to 1 event");
+        s.chore_row.push_back(0);
+        require(get_turn_event_draw_count(ctx_c, s) == 2, "calm_cleanup keeps crunch=2 before chores done");
+    }
+
+    std::cout << "[PASS] iter3_track_b (final_sprint_boost + buddy_tidy_free + wave5_cleanhouse): AP/free/roundtrip/72-card OK\n";
 }
 
 }  // namespace

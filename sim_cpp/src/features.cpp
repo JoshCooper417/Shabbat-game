@@ -166,9 +166,11 @@ void extract_observable_features(
     g[gi++] = canon.aviel_locked ? 1.0f : 0.0f;
 
     // Clock & Friday Crunch (SEPARATE clock_remaining & clock_shields!) (8)
+    uint8_t m_left = static_cast<uint8_t>(obs.chore_row.sz + obs.chore_deck_count + total_carried);
     uint8_t eff_clock = static_cast<uint8_t>(obs.clock_remaining + obs.clock_shields_count);
     bool in_crunch = (rs.event_draw_on_clock_remaining >= 0) &&
-                     (obs.clock_remaining <= static_cast<uint8_t>(rs.event_draw_on_clock_remaining));
+                     (obs.clock_remaining <= static_cast<uint8_t>(rs.event_draw_on_clock_remaining)) &&
+                     !(rs.calm_cleanup && m_left == 0);
     int clock_to_crunch = (rs.event_draw_on_clock_remaining >= 0)
         ? std::max(0, static_cast<int>(obs.clock_remaining) - static_cast<int>(rs.event_draw_on_clock_remaining))
         : 6;
@@ -186,7 +188,6 @@ void extract_observable_features(
     g[gi++] = expected_ev * 0.5f;
 
     // Absolute Mission Progress (no curriculum/Hard covariate shift!) (6)
-    uint8_t m_left = static_cast<uint8_t>(obs.chore_row.sz + obs.chore_deck_count + total_carried);
     float pace = static_cast<float>(m_left) / static_cast<float>(std::max<uint8_t>(1, eff_clock));
     g[gi++] = static_cast<float>(m_left) / 18.0f;
     g[gi++] = static_cast<float>(obs.chore_deck_count) / 14.0f;
@@ -419,6 +420,10 @@ void extract_observable_features(
     if constexpr (MAZ2_SPARE_GLOB >= 2) {
         g[GLOB_BASE_DIM + 0] = rs.final_sprint_boost ? 1.0f : 0.0f;
         g[GLOB_BASE_DIM + 1] = rs.buddy_tidy_free ? 1.0f : 0.0f;
+    }
+    if constexpr (MAZ2_SPARE_GLOB >= 4) {
+        g[GLOB_BASE_DIM + 2] = (rs.clean_house_to_win == CleanHouseWin::MAX_2_BLOCKED) ? 1.0f : 0.0f;
+        g[GLOB_BASE_DIM + 3] = rs.calm_cleanup ? 1.0f : 0.0f;
     }
 }
 

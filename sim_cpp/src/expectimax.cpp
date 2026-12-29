@@ -35,7 +35,8 @@ bool dfs_one_turn_win(
     uint8_t clean_need = 0;
     if (ctx.ruleset.clean_house_to_win != CleanHouseWin::NONE) {
         uint8_t blk = count_blocked_rooms(s.rooms_mask);
-        uint8_t lim = (ctx.ruleset.clean_house_to_win == CleanHouseWin::NO_BLOCKED) ? 0 : 1;
+        uint8_t lim = (ctx.ruleset.clean_house_to_win == CleanHouseWin::NO_BLOCKED) ? 0
+                    : (ctx.ruleset.clean_house_to_win == CleanHouseWin::MAX_1_BLOCKED ? 1 : 2);
         if (blk > lim) clean_need = static_cast<uint8_t>(blk - lim);
     }
     uint8_t paid_ap = s.actions_remaining;
@@ -212,7 +213,8 @@ inline bool ex_is_won(const BoardContext& ctx, const ExState& st) noexcept {
     if (!ex_all_chores_done(st)) return false;
     if (ctx.ruleset.clean_house_to_win == CleanHouseWin::NONE) return true;
     uint8_t blk = count_blocked_rooms(st.rooms_mask);
-    return (ctx.ruleset.clean_house_to_win == CleanHouseWin::NO_BLOCKED) ? (blk == 0) : (blk <= 1);
+    if (ctx.ruleset.clean_house_to_win == CleanHouseWin::NO_BLOCKED) return blk == 0;
+    return (ctx.ruleset.clean_house_to_win == CleanHouseWin::MAX_1_BLOCKED) ? (blk <= 1) : (blk <= 2);
 }
 
 inline bool ex_has_free_action(const BoardContext& ctx, const ExState& st) noexcept {
@@ -626,7 +628,8 @@ bool ex_admissible_can_win(const BoardContext& ctx, const ExState& st) noexcept 
     uint8_t clean_need = 0;
     if (ctx.ruleset.clean_house_to_win != CleanHouseWin::NONE) {
         uint8_t blk = count_blocked_rooms(st.rooms_mask);
-        uint8_t lim = (ctx.ruleset.clean_house_to_win == CleanHouseWin::NO_BLOCKED) ? 0 : 1;
+        uint8_t lim = (ctx.ruleset.clean_house_to_win == CleanHouseWin::NO_BLOCKED) ? 0
+                    : (ctx.ruleset.clean_house_to_win == CleanHouseWin::MAX_1_BLOCKED ? 1 : 2);
         if (blk > lim) clean_need = static_cast<uint8_t>(blk - lim);
     }
 
@@ -1125,7 +1128,7 @@ bool is_endgame_expectimax_eligible(const ObservableState& obs) noexcept {
     const RuleSet& rs = obs.ctx->ruleset;
     if (rs.balagan_spillover || rs.one_more_thing || rs.baton_pass ||
         rs.rush_hour_surge || rs.double_or_nothing ||
-        rs.final_sprint_boost || rs.buddy_tidy_free) {
+        rs.final_sprint_boost || rs.buddy_tidy_free || rs.calm_cleanup) {
         return false;
     }
     if (obs.chore_deck_count > 0) return false;

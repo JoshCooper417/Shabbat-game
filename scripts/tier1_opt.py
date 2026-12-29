@@ -59,7 +59,11 @@ from support_gate import (  # noqa: E402
 DEFAULT_COOP_MODEL = REPO_ROOT / "sim" / "runs" / "wave10" / "maz2_gen4_coop.bin"
 DEFAULT_GREM_MODEL = REPO_ROOT / "sim" / "runs" / "wave10" / "gaz2_gen22_gremlin.bin"
 SHABBAT_LAB_SPARE = REPO_ROOT / "sim_cpp" / "build" / "shabbat_lab_spare"
-COOP_SPARE_FLAG_KEYS = frozenset({"final_sprint_boost", "buddy_tidy_free"})
+COOP_SPARE_FLAG_KEYS = frozenset({
+    "final_sprint_boost",
+    "buddy_tidy_free",
+    "calm_cleanup",
+})
 COOP_SUPPORT_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "wave10_coop_support.json"
 GREM_SUPPORT_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "wave10_grem_support.json"
 
@@ -109,6 +113,7 @@ COOP_OOD_HIGH_KEYS = frozenset({
     "balagan_spillover",
     "final_sprint_boost",
     "buddy_tidy_free",
+    "calm_cleanup",
 })
 GREM_LOW_DRIFT_KEYS = frozenset({"total_chores", "clock_len"})
 GREM_OOD_HIGH_KEYS = frozenset({"box_aviel", "allow_lure"})
@@ -143,6 +148,7 @@ COOP_CLASS_KEYS = (
     "max_aviel_in_play",
     "final_sprint_boost",
     "buddy_tidy_free",
+    "calm_cleanup",
 )
 
 
