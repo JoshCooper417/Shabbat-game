@@ -1,37 +1,55 @@
 import { useEffect, useState } from 'react';
-import { assetUrl, BOOKLET_PAGES } from '../data/cards';
+import { assetUrl, BOOKLET_PAGES, GREMLIN_BOOKLET_PAGES } from '../data/cards';
+
+export type BookletSection = 'coop' | 'gremlin';
 
 interface BookletModalProps {
   open: boolean;
   initialPage?: number;
+  initialSection?: BookletSection;
   onClose: () => void;
 }
 
-export function BookletModal({ open, initialPage = 1, onClose }: BookletModalProps) {
+export function BookletModal({
+  open,
+  initialPage = 1,
+  initialSection = 'coop',
+  onClose,
+}: BookletModalProps) {
+  const [section, setSection] = useState<BookletSection>(initialSection);
+  const pages = section === 'gremlin' ? GREMLIN_BOOKLET_PAGES : BOOKLET_PAGES;
   const [pageIdx, setPageIdx] = useState(
-    Math.max(0, Math.min(BOOKLET_PAGES.length - 1, initialPage - 1)),
+    Math.max(0, Math.min(pages.length - 1, initialPage - 1)),
   );
 
   useEffect(() => {
     if (open) {
-      setPageIdx(Math.max(0, Math.min(BOOKLET_PAGES.length - 1, initialPage - 1)));
+      const targetPages = initialSection === 'gremlin' ? GREMLIN_BOOKLET_PAGES : BOOKLET_PAGES;
+      setSection(initialSection);
+      setPageIdx(Math.max(0, Math.min(targetPages.length - 1, initialPage - 1)));
     }
-  }, [open, initialPage]);
+  }, [open, initialPage, initialSection]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
-      if (e.key === 'ArrowRight') setPageIdx((p) => Math.min(BOOKLET_PAGES.length - 1, p + 1));
+      if (e.key === 'ArrowRight') setPageIdx((p) => Math.min(pages.length - 1, p + 1));
       if (e.key === 'ArrowLeft') setPageIdx((p) => Math.max(0, p - 1));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, pages.length]);
 
   if (!open) return null;
 
-  const current = BOOKLET_PAGES[pageIdx];
+  const safeIdx = Math.max(0, Math.min(pages.length - 1, pageIdx));
+  const current = pages[safeIdx];
+
+  const switchSection = (next: BookletSection) => {
+    setSection(next);
+    setPageIdx(0);
+  };
 
   return (
     <div
@@ -40,14 +58,18 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Official Family Rulebook"
+      aria-label={section === 'gremlin' ? 'Shabbat Gremlin Rules (Draft)' : 'Official Cooperative Rulebook'}
     >
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
-            <h2 className="modal-title">Official 16-Page Family Rulebook</h2>
+            <h2 className="modal-title">
+              {section === 'gremlin'
+                ? 'Shabbat Gremlin Rules (Draft — Tuning Pending)'
+                : 'Official Cooperative Rulebook (12 Pages)'}
+            </h2>
             <div style={{ fontSize: '0.78rem', color: '#fcd37d', marginTop: 2 }} data-testid="booklet-page-label">
-              Page {current.page} of {BOOKLET_PAGES.length} — {current.title}
+              Page {current.page} of {pages.length} — {current.title}
             </div>
           </div>
           <button type="button" className="modal-close-btn" data-testid="modal-close-btn" onClick={onClose}>
@@ -56,16 +78,42 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
         </div>
 
         <div className="modal-body">
-          {/* Mobile page jump dropdown so the full page + Next button stay above the fold */}
+          <div
+            role="tablist"
+            aria-label="Rulebook section"
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === 'coop'}
+              data-testid="booklet-tab-coop"
+              className={`btn btn-sm ${section === 'coop' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => switchSection('coop')}
+            >
+              Cooperative Rulebook (12p)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === 'gremlin'}
+              data-testid="booklet-tab-gremlin"
+              className={`btn btn-sm ${section === 'gremlin' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => switchSection('gremlin')}
+            >
+              Gremlin Rules (2p Draft)
+            </button>
+          </div>
+
           <label className="booklet-mobile-select-wrap">
             <span>Jump to page:</span>
             <select
               className="booklet-mobile-select"
-              value={pageIdx}
+              value={safeIdx}
               onChange={(e) => setPageIdx(Number(e.target.value))}
             >
-              {BOOKLET_PAGES.map((p, idx) => (
-                <option key={p.page} value={idx}>
+              {pages.map((p, idx) => (
+                <option key={`${section}-${p.page}`} value={idx}>
                   p.{p.page} — {p.title}
                 </option>
               ))}
@@ -74,11 +122,11 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
 
           <div className="booklet-layout">
             <nav className="booklet-toc" aria-label="Rulebook pages">
-              {BOOKLET_PAGES.map((p, idx) => (
+              {pages.map((p, idx) => (
                 <button
-                  key={p.page}
+                  key={`${section}-${p.page}`}
                   type="button"
-                  className={`booklet-toc-btn ${idx === pageIdx ? 'active' : ''}`}
+                  className={`booklet-toc-btn ${idx === safeIdx ? 'active' : ''}`}
                   onClick={() => setPageIdx(idx)}
                 >
                   p.{p.page} — {p.title}
@@ -88,6 +136,7 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
 
             <div className="booklet-stage">
               <img
+                key={current.image}
                 src={assetUrl(current.image)}
                 alt={`Rulebook Page ${current.page}: ${current.title}`}
                 className="booklet-page-img"
@@ -97,40 +146,52 @@ export function BookletModal({ open, initialPage = 1, onClose }: BookletModalPro
                   type="button"
                   data-testid="booklet-prev-btn"
                   className="btn btn-secondary btn-sm"
-                  disabled={pageIdx === 0}
+                  disabled={safeIdx === 0}
                   onClick={() => setPageIdx((p) => Math.max(0, p - 1))}
                 >
                   ← Previous
                 </button>
-                <button
-                  type="button"
-                  data-testid="booklet-cover-btn"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setPageIdx(0)}
-                >
-                  Cover (p.1)
-                </button>
-                <button
-                  type="button"
-                  data-testid="booklet-kids-btn"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setPageIdx(13)}
-                >
-                  Kid’s Guide (p.14)
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setPageIdx(15)}
-                >
-                  Quick Ref (p.16)
-                </button>
+                {section === 'coop' ? (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="booklet-cover-btn"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setPageIdx(0)}
+                    >
+                      Cover (p.1)
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="booklet-kids-btn"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setPageIdx(10)}
+                    >
+                      Kid’s Guide (p.11)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setPageIdx(11)}
+                    >
+                      Quick Ref (p.12)
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => switchSection('coop')}
+                  >
+                    Back to Co-op (12p)
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid="booklet-next-btn"
                   className="btn btn-primary btn-sm"
-                  disabled={pageIdx === BOOKLET_PAGES.length - 1}
-                  onClick={() => setPageIdx((p) => Math.min(BOOKLET_PAGES.length - 1, p + 1))}
+                  disabled={safeIdx === pages.length - 1}
+                  onClick={() => setPageIdx((p) => Math.min(pages.length - 1, p + 1))}
                 >
                   Next →
                 </button>

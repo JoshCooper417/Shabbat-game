@@ -130,17 +130,21 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await expect(coachLabel).toHaveText('Live Turn Coach');
     await expect(coachLabel).not.toContainText('On');
 
-    // 2. How to Play opens p.14, Cover (p.1) jumps to p.1, Kid's Guide (p.14) returns to p.14
+    // 2. How to Play opens p.11, Cover (p.1) jumps to p.1, Kid's Guide (p.11) returns to p.11, Gremlin tab shows 2p draft
     await openNavMenuIfMobile(page);
     await page.getByTestId('nav-howto-btn').click();
     await expect(page.getByTestId('booklet-modal')).toBeVisible();
-    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 14 of 16');
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 11 of 12');
     await page.getByTestId('booklet-cover-btn').click();
-    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 16');
-    await expect(page.getByTestId('booklet-kids-btn')).toContainText('p.14');
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 12');
+    await expect(page.getByTestId('booklet-kids-btn')).toContainText('p.11');
     await page.getByTestId('booklet-kids-btn').click();
-    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 14 of 16');
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 11 of 12');
     await expect(page.getByTestId('booklet-page-label')).toContainText("Kid's first-game guide");
+    await page.getByTestId('booklet-tab-gremlin').click();
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 2');
+    await page.getByTestId('booklet-next-btn').click();
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 2 of 2');
     await page.getByTestId('modal-close-btn').click();
 
     // 3. Narrow 500px viewport with 2 Cousin Aviel shields on the Clock

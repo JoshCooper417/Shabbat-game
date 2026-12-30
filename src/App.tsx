@@ -107,6 +107,7 @@ export default function App() {
 
   const [bookletOpen, setBookletOpen] = useState(false);
   const [bookletPage, setBookletPage] = useState(1);
+  const [bookletSection, setBookletSection] = useState<'coop' | 'gremlin'>('coop');
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [inspectedCard, setInspectedCard] = useState<InspectedCard | null>(null);
@@ -459,7 +460,8 @@ export default function App() {
     }
   };
 
-  const openBooklet = (page = 1) => {
+  const openBooklet = (page = 1, section: 'coop' | 'gremlin' = 'coop') => {
+    setBookletSection(section);
     setBookletPage(page);
     setBookletOpen(true);
     setMobileMenuOpen(false);
@@ -687,13 +689,13 @@ export default function App() {
             type="button"
             className="nav-btn"
             data-testid="nav-howto-btn"
-            title="Opens Kid's Guide (Page 14 of 16)"
-            onClick={() => openBooklet(14)}
+            title="Opens Kid's Guide (Page 11 of 12)"
+            onClick={() => openBooklet(11, 'coop')}
           >
             How to Play
           </button>
-          <button type="button" className="nav-btn" data-testid="nav-rulebook-btn" onClick={() => openBooklet(1)}>
-            Rulebook (16p)
+          <button type="button" className="nav-btn" data-testid="nav-rulebook-btn" onClick={() => openBooklet(1, 'coop')}>
+            Rulebook (12p)
           </button>
           <button
             type="button"
@@ -958,7 +960,12 @@ export default function App() {
         </div>
       )}
 
-      <BookletModal open={bookletOpen} initialPage={bookletPage} onClose={() => setBookletOpen(false)} />
+      <BookletModal
+        open={bookletOpen}
+        initialPage={bookletPage}
+        initialSection={bookletSection}
+        onClose={() => setBookletOpen(false)}
+      />
       <CardGalleryModal
         open={galleryOpen}
         onClose={() => setGalleryOpen(false)}

@@ -32,7 +32,7 @@ interface StartScreenProps {
   onSelectGremlinHelper: (h: HelperId | 'RANDOM') => void;
   onStartGame: () => void;
   onStartGremlinGame: () => void;
-  onOpenBooklet: (page?: number) => void;
+  onOpenBooklet: (page?: number, section?: 'coop' | 'gremlin') => void;
   onOpenGallery: () => void;
   onInspectCard: (card: InspectedCard) => void;
 }
@@ -228,9 +228,9 @@ export function StartScreen({
                   type="button"
                   className="btn btn-secondary"
                   data-testid="start-rulebook-btn"
-                  onClick={() => onOpenBooklet(1)}
+                  onClick={() => onOpenBooklet(1, 'coop')}
                 >
-                  Read 16-Page Rulebook
+                  Read Co-op Rulebook (12p)
                 </button>
                 <button
                   type="button"
@@ -347,9 +347,9 @@ export function StartScreen({
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => onOpenBooklet(12)}
+                  onClick={() => onOpenBooklet(1, 'gremlin')}
                 >
-                  Read Gremlin Rules (p. 12–13)
+                  Read Gremlin Rules (2p)
                 </button>
               </div>
             </div>

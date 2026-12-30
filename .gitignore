@@ -17,3 +17,7 @@ sim/runs/coop_loop_*/
 sim/runs/grem_loop_*/
 sim/runs/tier1_*/
 sim/runs/tier2_*/
+sim/runs/cleanhouse_*/
+sim/runs/tier3_*/
+sim/runs/wave6_*/
+sim/runs/**/*.bin

@@ -32,22 +32,23 @@ export const COVER_IMAGE = 'assets/cover_family.webp';
 export const TABLE_WOOD_IMAGE = 'assets/oak_tabletop.webp';
 
 export const BOOKLET_PAGES: readonly { page: number; title: string; image: string }[] = [
-  { page: 1, title: 'Cover', image: 'assets/booklet/small_booklet_page_01.webp' },
-  { page: 2, title: 'How to win and choose helpers', image: 'assets/booklet/small_booklet_page_02.webp' },
-  { page: 3, title: 'What is in the box', image: 'assets/booklet/small_booklet_page_03.webp' },
-  { page: 4, title: 'Setup (Cooperative mode)', image: 'assets/booklet/small_booklet_page_04.webp' },
-  { page: 5, title: 'Table layout diagram', image: 'assets/booklet/small_booklet_page_05.webp' },
-  { page: 6, title: 'Your turn', image: 'assets/booklet/small_booklet_page_06.webp' },
-  { page: 7, title: 'The four actions', image: 'assets/booklet/small_booklet_page_07.webp' },
-  { page: 8, title: 'Events and end of round', image: 'assets/booklet/small_booklet_page_08.webp' },
-  { page: 9, title: 'Meet the Cooper helpers', image: 'assets/booklet/small_booklet_page_09.webp' },
-  { page: 10, title: 'Room states and difficulty', image: 'assets/booklet/small_booklet_page_10.webp' },
-  { page: 11, title: 'One-round example', image: 'assets/booklet/small_booklet_page_11.webp' },
-  { page: 12, title: 'Bonus: The Friday Balagan Gremlin', image: 'assets/booklet/small_booklet_page_12.webp' },
-  { page: 13, title: 'Gremlin rules and skill dial', image: 'assets/booklet/small_booklet_page_13.webp' },
-  { page: 14, title: "Kid's first-game guide (6+)", image: 'assets/booklet/small_booklet_page_14.webp' },
-  { page: 15, title: 'Complete 72-card inventory', image: 'assets/booklet/small_booklet_page_15.webp' },
-  { page: 16, title: 'Tabletop quick reference', image: 'assets/booklet/small_booklet_page_16.webp' },
+  { page: 1, title: 'Cover', image: 'assets/booklet/coop_booklet_page_01.webp' },
+  { page: 2, title: 'How to win and choose helpers', image: 'assets/booklet/coop_booklet_page_02.webp' },
+  { page: 3, title: 'What is in the box', image: 'assets/booklet/coop_booklet_page_03.webp' },
+  { page: 4, title: 'Setup (Cooperative mode)', image: 'assets/booklet/coop_booklet_page_04.webp' },
+  { page: 5, title: 'Table layout diagram', image: 'assets/booklet/coop_booklet_page_05.webp' },
+  { page: 6, title: 'Your turn: Step 1 (2 Actions)', image: 'assets/booklet/coop_booklet_page_06.webp' },
+  { page: 7, title: 'Step 2: Events and end of round', image: 'assets/booklet/coop_booklet_page_07.webp' },
+  { page: 8, title: 'Meet the Cooper helpers', image: 'assets/booklet/coop_booklet_page_08.webp' },
+  { page: 9, title: 'Room states and difficulty', image: 'assets/booklet/coop_booklet_page_09.webp' },
+  { page: 10, title: 'One-round example', image: 'assets/booklet/coop_booklet_page_10.webp' },
+  { page: 11, title: "Kid's first-game guide (6+)", image: 'assets/booklet/coop_booklet_page_11.webp' },
+  { page: 12, title: 'Tabletop quick reference', image: 'assets/booklet/coop_booklet_page_12.webp' },
+];
+
+export const GREMLIN_BOOKLET_PAGES: readonly { page: number; title: string; image: string }[] = [
+  { page: 1, title: 'Bonus: The Friday Balagan Gremlin', image: 'assets/booklet/gremlin_booklet_page_01.webp' },
+  { page: 2, title: 'Gremlin rules and skill dial', image: 'assets/booklet/gremlin_booklet_page_02.webp' },
 ];
 
 export const ZONE_META: Record<ZoneId, ZoneMeta> = {

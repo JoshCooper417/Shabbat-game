@@ -1,0 +1,2166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preparing for Shabbat — Cooperative Variant Mind Map (Waves 1 to 6)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Lora:wght@600;700&display=swap" />
+  <style>
+    :root {
+      --paper: #FBFAF7;
+      --surface: #FFFFFF;
+      --canvas: #F3F0E9;
+      --ink: #1C1B19;
+      --muted: #5C5853;
+      --rule: rgba(92, 88, 83, 0.26);
+      --rule-strong: rgba(92, 88, 83, 0.48);
+      --accent: #28578A;
+      --accent-tint: rgba(40, 87, 138, 0.08);
+      --win: #1E6F4E;
+      --win-tint: rgba(30, 111, 78, 0.09);
+      --warn: #8F4F0F;
+      --warn-tint: rgba(143, 79, 15, 0.09);
+      --fail: #A62C2B;
+      --fail-tint: rgba(166, 44, 43, 0.08);
+      --muted-tint: rgba(92, 88, 83, 0.09);
+      --cat-1: #28578A;
+      --cat-2: #B34B16;
+      --cat-3: #1E7278;
+      --cat-4: #6A3D82;
+      --cat-5: #8F4F0F;
+      --cat-6: #5C5853;
+      --serif: 'Lora', 'Bitstream Charter', Georgia, serif;
+      --sans: 'DM Sans', 'Liberation Sans', system-ui, -apple-system, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius: 3px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { font-size: 16px; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    a:hover { color: var(--ink); }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: 0.875rem;
+      color: var(--ink);
+    }
+
+    .shell {
+      max-width: 1640px;
+      margin: 0 auto;
+      padding: 1.25rem 1.25rem 2.5rem;
+    }
+
+    /* Flat editorial publication header (zero cards inside cards) */
+    .doc-header {
+      border-bottom: 1px solid var(--rule-strong);
+      padding-bottom: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+    }
+    .header-copy {
+      max-width: 68ch;
+      min-width: 0;
+    }
+    .back-link {
+      display: inline-block;
+      font-size: 0.875rem;
+      margin-bottom: 0.4rem;
+    }
+    h1 {
+      font-family: var(--serif);
+      font-size: clamp(1.45rem, 2.4vw, 2rem);
+      font-weight: 700;
+      line-height: 1.15;
+      margin: 0 0 0.45rem;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+    .header-deck {
+      margin: 0;
+      font-size: 0.9375rem;
+      color: var(--muted);
+      line-height: 1.5;
+      text-wrap: pretty;
+    }
+    .header-deck strong { color: var(--ink); font-weight: 600; }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .seg-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 0.45rem 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      color: var(--muted);
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .seg-btn + .seg-btn { border-left: 1px solid var(--rule); }
+    .seg-btn:hover { color: var(--ink); background: var(--canvas); }
+    .seg-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--rule-strong);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: var(--radius);
+      padding: 0.42rem 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .btn:hover { background: var(--canvas); border-color: var(--ink); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover { background: #1F456E; border-color: #1F456E; color: #FFFFFF; }
+    .btn-sm {
+      font-size: 0.8125rem;
+      padding: 0.28rem 0.55rem;
+    }
+    .btn-active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--paper);
+    }
+    .btn-active:hover {
+      background: #33312E;
+      border-color: #33312E;
+      color: var(--paper);
+    }
+    .link-btn {
+      appearance: none;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .link-btn:hover { color: var(--ink); }
+
+    /* Flat hairline-separated KPI figure strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0;
+      margin: 1rem 0 0;
+      padding: 0.75rem 0 0;
+      border-top: 1px solid var(--rule);
+    }
+    .kpi-item {
+      padding: 0 0.85rem 0 0;
+      min-width: 0;
+    }
+    .kpi-item + .kpi-item {
+      border-left: 1px solid var(--rule);
+      padding-left: 0.85rem;
+    }
+    .kpi-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin: 0 0 0.15rem;
+    }
+    .kpi-val {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+    .kpi-sub {
+      font-weight: 400;
+      color: var(--muted);
+      font-size: 0.8125rem;
+    }
+
+    /* Main two-column workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    .main-pane { min-width: 0; }
+    .hidden { display: none !important; }
+
+    /* Pane frames — single flat border, zero shadow */
+    .pane-frame {
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--rule);
+      background: var(--paper);
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .zoom-readout {
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      min-width: 3rem;
+      text-align: center;
+    }
+
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.5rem 0.85rem;
+      border-bottom: 1px solid var(--rule);
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    /* Editorial square status labels (always paired with explicit words) */
+    .status-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.12rem 0.42rem;
+      border-radius: 2px;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      line-height: 1.3;
+    }
+    .badge-winner { background: var(--win-tint); color: var(--win); border-color: rgba(30, 111, 78, 0.38); }
+    .badge-pass { background: var(--accent-tint); color: var(--accent); border-color: rgba(40, 87, 138, 0.35); }
+    .badge-nearmiss { background: var(--warn-tint); color: var(--warn); border-color: rgba(143, 79, 15, 0.35); }
+    .badge-fail { background: var(--fail-tint); color: var(--fail); border-color: rgba(166, 44, 43, 0.32); }
+    .badge-muted { background: var(--muted-tint); color: var(--muted); border-color: rgba(92, 88, 83, 0.28); }
+
+    /* Plain canvas (zero dot-grid) */
+    .mm-viewport {
+      position: relative;
+      width: 100%;
+      height: 680px;
+      background: var(--canvas);
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+    }
+    .mm-viewport:active { cursor: grabbing; }
+    .mm-stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+    .mm-stage-animate {
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #mm-edges {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      overflow: visible;
+    }
+    #mm-nodes {
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+
+    /* Flat editorial nodes — hairline border + clean top rule (zero left edge-stripe, zero glow shadow) */
+    .mm-node {
+      position: absolute;
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius);
+      color: var(--ink);
+      padding: 0.65rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    .mm-node:hover {
+      border-color: var(--ink);
+      background: #FEFEFC;
+    }
+    .mm-node-selected {
+      border: 2px solid var(--accent) !important;
+      background: #FFFFFF;
+    }
+    .mm-node-winner {
+      background: #F4F9F6;
+      border-color: var(--win);
+    }
+    .mm-node-more {
+      flex-direction: row;
+      align-items: center;
+      border-style: dashed;
+      background: var(--paper);
+    }
+    .node-title-serif {
+      font-family: var(--serif);
+      font-size: 0.95rem;
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    .node-title {
+      font-size: 0.8125rem;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--ink);
+    }
+    .node-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+    }
+    .node-meta {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .node-metrics {
+      font-size: 0.76rem;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .root-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.25rem 0.6rem;
+      font-size: 0.78rem;
+      border-top: 1px solid var(--rule);
+      padding-top: 0.4rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .node-quote {
+      font-size: 0.77rem;
+      line-height: 1.3;
+      color: var(--ink);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .node-pc {
+      font-size: 0.73rem;
+      line-height: 1.28;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .node-btns {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding-top: 0.2rem;
+    }
+
+    /* Explorer / Table view */
+    .filter-panel {
+      padding: 0.85rem;
+      border-bottom: 1px solid var(--rule);
+      background: var(--paper);
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) 220px 230px;
+      gap: 0.65rem;
+      align-items: end;
+    }
+    .field-label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .field-control {
+      width: 100%;
+      padding: 0.42rem 0.6rem;
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius);
+      color: var(--ink);
+    }
+    .filter-status-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+    .table-wrap {
+      overflow: auto;
+      max-height: 620px;
+    }
+    table.exp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    table.exp-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--paper);
+      border-bottom: 1px solid var(--rule-strong);
+      padding: 0.55rem 0.65rem;
+      text-align: left;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    table.exp-table thead th.num,
+    table.exp-table tbody td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    table.exp-table tbody tr {
+      border-bottom: 1px solid var(--rule);
+      cursor: pointer;
+      transition: background-color 120ms ease;
+    }
+    table.exp-table tbody tr:hover { background: var(--canvas); }
+    table.exp-table tbody tr.row-selected { background: var(--accent-tint); }
+    table.exp-table tbody td {
+      padding: 0.55rem 0.65rem;
+      vertical-align: top;
+    }
+    .row-name { font-weight: 600; color: var(--ink); }
+    .row-sub { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .mono-num { font-family: var(--mono); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+
+    .mobile-list { display: none; }
+    .mobile-row {
+      width: 100%;
+      text-align: left;
+      appearance: none;
+      border: 0;
+      border-bottom: 1px solid var(--rule);
+      background: var(--surface);
+      padding: 0.8rem 0.85rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .mobile-row:hover { background: var(--canvas); }
+
+    /* Right Inspector — flat hairline-separated sections, zero nested card boxes */
+    .inspector-aside {
+      position: sticky;
+      top: 1rem;
+      min-width: 0;
+    }
+    .inspector-panel {
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 2rem);
+    }
+    .inspector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.65rem 0.9rem;
+      border-bottom: 1px solid var(--rule);
+      background: var(--paper);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .inspector-body {
+      padding: 0.95rem 1rem 1.2rem;
+      overflow-y: auto;
+      font-size: 0.875rem;
+      line-height: 1.5;
+    }
+    .ins-section {
+      padding-top: 0.85rem;
+      margin-top: 0.85rem;
+      border-top: 1px solid var(--rule);
+    }
+    .ins-title {
+      font-family: var(--serif);
+      font-size: 1.12rem;
+      font-weight: 700;
+      line-height: 1.25;
+      margin: 0.35rem 0 0.2rem;
+      color: var(--ink);
+    }
+    .ins-h3 {
+      font-family: var(--serif);
+      font-size: 0.94rem;
+      font-weight: 700;
+      margin: 0 0 0.45rem;
+      color: var(--ink);
+    }
+    .ins-id {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .ins-tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .ins-kv-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.55rem 0.75rem;
+      margin: 0;
+    }
+    .ins-kv-grid dt {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .ins-kv-grid dd {
+      margin: 0;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+    .ins-two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.35rem 0.75rem;
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+      margin-top: 0.65rem;
+      padding-top: 0.55rem;
+      border-top: 1px solid var(--rule);
+    }
+    .ins-list {
+      margin: 0;
+      padding-left: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      font-size: 0.85rem;
+    }
+    .ins-quote {
+      margin: 0.45rem 0 0;
+      padding: 0.1rem 0 0.1rem 0.75rem;
+      border-left: 2px solid var(--rule-strong);
+      font-style: italic;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+    .fam-var-list {
+      border-top: 1px solid var(--rule);
+    }
+    .fam-var-btn {
+      width: 100%;
+      appearance: none;
+      border: 0;
+      border-bottom: 1px solid var(--rule);
+      background: transparent;
+      padding: 0.55rem 0.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      text-align: left;
+      cursor: pointer;
+    }
+    .fam-var-btn:hover { background: var(--canvas); }
+
+    /* Flat target-band metric bars */
+    .metric-row { margin-bottom: 0.55rem; }
+    .metric-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      margin-bottom: 0.18rem;
+    }
+    .bar-track {
+      position: relative;
+      height: 7px;
+      background: var(--canvas);
+      border: 1px solid var(--rule);
+      border-radius: 1px;
+      overflow: hidden;
+    }
+    .bar-target {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(30, 111, 78, 0.2);
+    }
+    .bar-fill {
+      position: relative;
+      height: 100%;
+    }
+
+    /* Mobile drawer */
+    .mobile-only { display: none; }
+    .drawer-open {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(28, 27, 25, 0.45);
+      padding: 1rem;
+      display: flex !important;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .drawer-open .inspector-panel {
+      width: 100%;
+      max-width: 560px;
+      max-height: 86vh;
+    }
+
+    /* Companion markdown footer link */
+    .doc-footer {
+      margin-top: 1.25rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    /* Responsive breakpoints */
+    @media (max-width: 1120px) {
+      .workspace { grid-template-columns: 1fr; }
+      .inspector-aside { display: none; position: static; }
+      .mobile-only { display: inline-block; }
+      .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 0; }
+      .kpi-item:nth-child(4) { border-left: 0; padding-left: 0; }
+    }
+    @media (max-width: 780px) {
+      .shell { padding: 0.9rem 0.75rem 2rem; }
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-item:nth-child(odd) { border-left: 0; padding-left: 0; }
+      .kpi-item:nth-child(4) { border-left: 1px solid var(--rule); padding-left: 0.85rem; }
+      .filter-grid { grid-template-columns: 1fr; }
+      .table-wrap { display: none; }
+      .mobile-list { display: block; max-height: 600px; overflow-y: auto; }
+      .mm-viewport { height: 520px; }
+      .drawer-open { align-items: center; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mm-stage-animate, .btn, .seg-btn, .mm-node, table.exp-table tbody tr {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="shell">
+  <header class="doc-header">
+    <div class="header-top">
+      <div class="header-copy">
+        <a class="back-link" href="./">Back to Preparing for Shabbat app</a>
+        <h1>Cooperative Variant Mind Map (Waves 1 to 6)</h1>
+        <p class="header-deck">
+          All <strong>84 verified ledger runs</strong> and <strong>17 key Wave 5/6 and cut mechanics</strong>
+          (<strong>9,384+ screened setups</strong>, <strong>10 500-seed Champions</strong>,
+          <strong>34 blind playtest games</strong>; Ombudsman <strong>330/330 pass</strong>,
+          <strong>35/35 mutants killed</strong>). Selected winner: <strong>Clean House, Zero Crunch</strong> (5/5/5/5 simplicity).
+        </p>
+      </div>
+      <div class="header-actions">
+        <div class="segmented" role="group" aria-label="View mode">
+          <button id="tab-map" type="button" class="seg-btn" aria-pressed="true">Mind map</button>
+          <button id="tab-explorer" type="button" class="seg-btn" aria-pressed="false">Table (101)</button>
+        </div>
+        <button id="btn-jump-winner" type="button" class="btn btn-primary">Inspect winner</button>
+      </div>
+    </div>
+
+    <dl class="kpi-strip">
+      <div class="kpi-item">
+        <dt class="kpi-label">Rule families</dt>
+        <dd class="kpi-val">8 families</dd>
+      </div>
+      <div class="kpi-item">
+        <dt class="kpi-label">Verified ledger runs</dt>
+        <dd class="kpi-val">84 <span class="kpi-sub">(18 passed)</span></dd>
+      </div>
+      <div class="kpi-item">
+        <dt class="kpi-label">500-seed Champions</dt>
+        <dd class="kpi-val">3 of 10 <span class="kpi-sub">passed</span></dd>
+      </div>
+      <div class="kpi-item">
+        <dt class="kpi-label">Winner Champion score</dt>
+        <dd class="kpi-val" style="color:var(--win);">0.301 <span class="kpi-sub">vs 0.342</span></dd>
+      </div>
+      <div class="kpi-item">
+        <dt class="kpi-label">Blind playtest games</dt>
+        <dd class="kpi-val">34 <span class="kpi-sub">(5 editions)</span></dd>
+      </div>
+      <div class="kpi-item">
+        <dt class="kpi-label">Printed-card fidelity</dt>
+        <dd class="kpi-val">100% <span class="kpi-sub">(72 cards)</span></dd>
+      </div>
+    </dl>
+  </header>
+
+  <div class="workspace">
+    <main class="main-pane">
+      <!-- MIND MAP VIEW -->
+      <section id="view-map" class="pane-frame" aria-label="Interactive variant mind map">
+        <div class="toolbar">
+          <div class="btn-group" role="group" aria-label="Map presets">
+            <button id="preset-exec" type="button" class="btn btn-sm">Overview</button>
+            <button id="preset-all" type="button" class="btn btn-sm">Expand all (101)</button>
+            <button id="preset-fams" type="button" class="btn btn-sm">Families only</button>
+          </div>
+          <div class="btn-group" role="group" aria-label="Zoom controls">
+            <button id="btn-zoom-out" type="button" class="btn btn-sm" aria-label="Zoom out">Zoom out</button>
+            <span id="zoom-readout" class="zoom-readout" aria-live="polite">100%</span>
+            <button id="btn-zoom-in" type="button" class="btn btn-sm" aria-label="Zoom in">Zoom in</button>
+            <button id="btn-fit" type="button" class="btn btn-sm">Fit view</button>
+          </div>
+        </div>
+
+        <div class="legend-bar">
+          <div class="legend-items">
+            <span class="status-tag badge-winner">Winner</span>
+            <span class="status-tag badge-pass">Passed</span>
+            <span class="status-tag badge-nearmiss">Near-miss (1 gate)</span>
+            <span class="status-tag badge-fail">Failed</span>
+            <span class="status-tag badge-muted">Cut</span>
+          </div>
+          <span>Drag canvas to pan. Scroll to zoom. Click or press Enter on any node to inspect details.</span>
+        </div>
+
+        <div id="mm-viewport" class="mm-viewport">
+          <div id="mm-stage" class="mm-stage">
+            <svg id="mm-edges" aria-hidden="true"></svg>
+            <div id="mm-nodes"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TABLE EXPLORER VIEW -->
+      <section id="view-explorer" class="pane-frame hidden" aria-label="Filterable table of 101 variants">
+        <div class="filter-panel">
+          <div class="filter-grid">
+            <label class="field-label" for="exp-search">
+              Search variants
+              <input id="exp-search" type="search" class="field-control" placeholder="ID, family, setup, failed gate, playtest note" />
+            </label>
+            <label class="field-label" for="exp-fam">
+              Rule family
+              <select id="exp-fam" class="field-control">
+                <option value="ALL">All 8 families (101)</option>
+              </select>
+            </label>
+            <label class="field-label" for="exp-sort">
+              Sort order
+              <select id="exp-sort" class="field-control">
+                <option value="loss">Overall score (lowest first)</option>
+                <option value="fm">Family (Mixed) win rate</option>
+                <option value="ma">Master win rate</option>
+                <option value="tr">Obvious turns (lowest first)</option>
+                <option value="dil">Meaningful choices (highest first)</option>
+                <option value="row">Ledger order</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="exp-chips" class="btn-group" role="group" aria-label="Filter by status">
+            <button data-filter="ALL" type="button" class="btn btn-sm btn-active">All (101)</button>
+            <button data-filter="PLAYTESTED" type="button" class="btn btn-sm">Playtested (5)</button>
+            <button data-filter="PASS" type="button" class="btn btn-sm">Stage 4 pass (18)</button>
+            <button data-filter="CHAMP" type="button" class="btn btn-sm">Champions (10)</button>
+            <button data-filter="NEARMISS" type="button" class="btn btn-sm">Near-miss (1 gate)</button>
+            <button data-filter="REJECTED" type="button" class="btn btn-sm">Rejected / cut (12)</button>
+          </div>
+
+          <div class="filter-status-row">
+            <span id="exp-count">Showing 101 of 101 variants</span>
+            <span>Select a row to inspect full metrics, Champion, Vault, and playtest notes.</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="exp-table">
+            <thead>
+              <tr>
+                <th>Rule idea and setup</th>
+                <th>Status</th>
+                <th class="num">Overall score</th>
+                <th class="num">Child / Family / Master</th>
+                <th class="num">Choices</th>
+                <th class="num">Obvious turns</th>
+                <th class="num">Close finishes</th>
+                <th class="num">Unused helper</th>
+                <th>Vault / playtest</th>
+              </tr>
+            </thead>
+            <tbody id="exp-tbody"></tbody>
+          </table>
+        </div>
+        <div id="exp-mobile-list" class="mobile-list"></div>
+      </section>
+    </main>
+
+    <aside id="inspector-backdrop" class="inspector-aside" aria-label="Node inspector">
+      <div id="inspector-panel" class="inspector-panel">
+        <div class="inspector-head">
+          <span id="ins-crumb">Inspector</span>
+          <div class="btn-group">
+            <button id="btn-locate-map" type="button" class="btn btn-sm hidden">Locate on map</button>
+            <button id="btn-close-sheet" type="button" class="btn btn-sm mobile-only">Close</button>
+          </div>
+        </div>
+        <div id="ins-body" class="inspector-body"></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="doc-footer">
+    <span>Preparing for Shabbat: Cooper Family Edition. Grounded in <code>ledger.jsonl</code> (84 verified rows).</span>
+    <span><a href="https://github.com/JoshCooper417/Shabbat-game/blob/main/docs/coop_variant_mindmap.md">Read companion Markdown summary on GitHub</a></span>
+  </footer>
+</div>
+
+<script>
+// ===================== VERIFIED DATA (WAVES 1-6) =====================
+const FAMILIES = [
+  {
+    idx: 0,
+    key: "F1_baseline",
+    short: "1. Shipped Baseline & Pure Setup",
+    title: "1. Shipped Baseline & Pure Setup Tweaks",
+    color: "var(--cat-1)",
+    tag: "VAULT PASS (SHIPPED)",
+    tagClass: "badge-pass",
+    rule: "When 3 or fewer Clock cards remain, flip 2 Event cards per turn; finish all Chores to win (red Blocked rooms ignored at victory).",
+    simplicity: "Printed Baseline (Cost 0.0) | Pure setup tweaks cost 0.0–1.0 (zero new mid-game rules).",
+    sweepScale: "78 Stage 0 setups in Iter 1/5/6 (54 in pure_tier0) + Wave 10 baselines (incl. Hard & 1v3 Gremlin reference).",
+    pros: [
+      "wave10_coop_std passed Stage 4 (0.151), 500-seed Champion (0.342), AND Sealed Holdout Vault (both gameplay & calibration).",
+      "Snappy 6-round pacing (5.92 avg rounds), strong Meaningful Choices (32.6%), and 76.5% Close Finishes.",
+      "Zero extra teaching load; pure_tier0 (4 clutter, 2+5 tools) cut Unused Helper from 30.0% to 19.5%."
+    ],
+    cons: [
+      "Trashed-House Loophole: blind playtesters won 5–0 leaving an average of 7.0 out of 9 rooms red-blocked!",
+      "Even a 6-year-old asked: 'Wait, Mommy, why is almost the whole house still red? Did we actually clean up?'",
+      "coop_i5_pure_tier0 failed calibration on 500-seed Champion (stale_net); cl=3 spiked Obvious Turns to 50.7%."
+    ]
+  },
+  {
+    idx: 1,
+    key: "F2_clean_nocrunch",
+    short: "2. Clean House + Zero Crunch",
+    title: "2. Clean House + Zero Crunch (WINNER)",
+    color: "var(--win)",
+    tag: "WINNER (5/5/5/5)",
+    tagClass: "badge-winner",
+    rule: "Finish every chore with zero red rooms left, and always flip just one Event card per turn (no Friday Crunch at all!).",
+    simplicity: "5 / 5 / 5 / 5 PASS (Explain 5, Bookkeeping 5, Exceptions 5, Theme 5) | Cost 2.0 — literally simpler than the printed rules!",
+    sweepScale: "413 Stage 0 setups across fam_a/fam_b (136), cleanhouse_deep Sweeps 1/2/5 (269), & Wave 6 Path A Harder (8).",
+    pros: [
+      "Passed Stage 4 (0.122) AND 500-seed Champion with ZERO flags (0.301 — beating Shipped 0.342!; Fam 66.6%, Master 91.8%, Obvious 29.0%, Unused Helper 21.4%).",
+      "Sealed Holdout Vault (9001..9100): PASSED EVERY SINGLE GAMEPLAY GATE (Master 95.0%); failed only 1-gen calibration (stale_net).",
+      "Unanimous Blind Playtest Winner vs Shipped Game (10 games): Strategist HIGH confidence + Family narrow win; 5/5 reached Clock 1/6 photo-finishes with all 9 rooms sparkling clean!"
+    ],
+    cons: [
+      "Sharper AI checkpoint (ft_c2, #84) pushed Master to 97.0% (over 95% cap), though Obvious Turns stayed 38.1% and Unused Helper hit record-low 13.5%.",
+      "Nudging clutter +1 (Wave 6 cl3 neighbor) dropped Family (Mixed) too hard (49.2%), showing 14M/6C, 2+5 Tools, 2 Clutter sits on a crisp sweet spot.",
+      "Family caveat: strict 0 red rooms can create a 4–8 turn cleanup tail after 14/14 chores if not framed early."
+    ]
+  },
+  {
+    idx: 2,
+    key: "F3_clean_crunch",
+    short: "3. Clean House + Crunch (≤1–≤3)",
+    title: "3. Clean House + Later/Standard Crunch (NO_BLOCKED & MAX_1)",
+    color: "var(--cat-2)",
+    tag: "ED. B: 0–7 BLIND TRAP",
+    tagClass: "badge-fail",
+    rule: "Finish all Chores with zero (or at most one) red room left while Friday Crunch still flips 2 Event cards late in the game.",
+    simplicity: "Cost 1.0–2.0 (1 extra end-of-game rule on top of Crunch). Sounds intuitive, but breaks human play math!",
+    sweepScale: "Tier 3 curriculum AI + fam_c/fam_d (128 S0) + cleanhouse_deep Waves 1–4 (incl. 8,400-grid lightcrunch sweep).",
+    pros: [
+      "Solved the trashed-house theme on paper; 5 variants passed Stage 4 (#40, #61, #63, #64, #70).",
+      "Wave 4 Champion Edition B (#63) cut 500-seed loss 33% below Shipped (0.230 vs 0.342) and Master AI won 4–0 on blind seeds."
+    ],
+    cons: [
+      "Catastrophic Ring 3 Blind Playtest Discovery: BOTH blind human teams went 0–7 on Edition B despite finishing 12–13/13 chores every single game!",
+      "Double Event flips (ev=2) replenish red rooms faster than 2-action turns can clear them, turning Ice Coffee into dead cardboard.",
+      "0 of 5 Champion runs passed all 500-seed gates (failing r_fam, triv, or w_master)."
+    ]
+  },
+  {
+    idx: 3,
+    key: "F4_max2",
+    short: "4. Clean House + ≤2 Red (Pure)",
+    title: "4. Clean House + At Most 2 Red Rooms (MAX_2 Pure Controls)",
+    color: "var(--cat-3)",
+    tag: "0/4 PASS (CONTROLS)",
+    tagClass: "badge-nearmiss",
+    rule: "Finish every chore with no more than two red Blocked rooms left (standard Crunch ≤3, no Event Peek or Calm Cleanup).",
+    simplicity: "Cost 1.0 (single clean-house threshold relaxation; 100% faithful to printed cards).",
+    sweepScale: "2,430 Stage 0 setups screened across cleanhouse_v5 (1,620 S0) & cleanhouse_v5_cardsafe (810 S0).",
+    pros: [
+      "Softened Edition B's punishing ≤1 red-room wall without contradicting printed Ice Coffee text.",
+      "Very strong Helper activation (Unused Helper as low as 16.0%–16.5% on 3-clutter setups)."
+    ],
+    cons: [
+      "0 of 4 Stage 4 finalists passed: without Event Peek or removing Crunch, pure MAX_2 failed Obvious Turns (43%–48%), Decision Breadth (1.77), or Family/Master Ratio (0.618).",
+      "Direct A/B control (#80 vs #79 Edition X) proved Event Peek lifted Family (Mixed) from 57.5% → 66.0% (+8.5%)."
+    ]
+  },
+  {
+    idx: 4,
+    key: "F5_peek",
+    short: "5. Event Peek (FaceUpEv:)",
+    title: "5. Event Peek (FaceUpEv: Top Event Card Visible)",
+    color: "var(--cat-4)",
+    tag: "ED. X CHAMP PASS",
+    tagClass: "badge-pass",
+    rule: "Keep the top Slow-Down Event card face-up so everyone can plan around what is coming next.",
+    simplicity: "Standalone Cost 1.0 | Ed. X (MAX_2+Peek) 4/4/4/4 (Cost 3.0) | Track 1A 4/4/4/4 (Cost 4.0) | Path B1 4/5/5/4 (Cost 4.0).",
+    sweepScale: "2,842 setups screened across Iter 2–6 (16), Wave 5 F5_peek (972), Wave 6 Track 1A (1,406), Path B1 (432), Path C (16).",
+    pros: [
+      "Most exciting tactical hook in live playtesting! Sparked superhero saves like guarding Kitchen against face-up Time Flies.",
+      "Edition X (#79) achieved 0.113 Stage 4 loss and PASSED 500-seed Champion (0.511, zero flags); standalone Peek also passed Stage 4 (#11, #25)."
+    ],
+    cons: [
+      "Wave 6 Autopilot Law: pairing Event Peek with calm pacing (Crunch ≤2 in Track 1A or Zero Crunch in Path B1) broke balance — Master hit 94%–98.1% and Obvious Turns exploded to 48.6%–71.1% (ECE=0.024)!",
+      "Edition X failed Sealed Holdout Vault (w_mix, r_fam) and lost Wave 5 blind preference to Edition Y due to early ≤3 Crunch double-hits."
+    ]
+  },
+  {
+    idx: 5,
+    key: "F6_calm",
+    short: "6. Calm Cleanup (Crunch Stops)",
+    title: "6. Calm Cleanup (Crunch Stops After All Chores Done)",
+    color: "var(--cat-5)",
+    tag: "ED. Y BLIND WINNER",
+    tagClass: "badge-nearmiss",
+    rule: "Finish every chore with no more than two red rooms left; once all chores are done, Friday Crunch stops (flip only 1 Event per turn).",
+    simplicity: "Wave 5 Calm Cleanup PASS (Cost 3.0) | Stacking with Event Peek (Track 1B) rejected by simplicity_critic (3/4/3/4 SIMPLIFY).",
+    sweepScale: "1,098 Stage 0 setups screened across cleanhouse_v5 F3_calm (288 S0) & cleanhouse_v5_cardsafe F3_calm (810 S0).",
+    pros: [
+      "Edition Y (#73) WON BOTH Wave 5 Blind A/B Playtests vs Edition X (Strategist + Family) with 100% chore completion (5/5 games, 75/75 chores!).",
+      "Kids cheered 'Yay, only ONE card now!' when Crunch turned off — directly inspiring Wave 6's Zero-Crunch breakthrough!"
+    ],
+    cons: [
+      "0 of 4 Stage 4 finalists passed automated checks: Edition Y narrowly failed Obvious Turns (42.3% Stage 4, 44.2% 500-seed Champion vs ≤40% cap).",
+      "Phase-switch rule is strictly more complex than Family 2's Zero Crunch (cost 3.0 vs 2.0), which delivered the same calm joy AND passed Champion!"
+    ]
+  },
+  {
+    idx: 6,
+    key: "F7_pacing",
+    short: "7. Pacing & Crunch Timing",
+    title: "7. Pacing & Crunch Timing Variants (No Clean House)",
+    color: "var(--cat-6)",
+    tag: "3 STAGE 4 PASSES",
+    tagClass: "badge-pass",
+    rule: "Tune Crunch timing (≤2 or ≤4 Clocks), add +1 Event on Mekimi's turn, tax 4+ Blocked rooms with -1 Clock, or start with 1 red room.",
+    simplicity: "Cost 1.0 each (single pacing tweak; mekimi2 adds a character exception; btax4 adds an end-of-round threshold).",
+    sweepScale: "50 Stage 0 runs across Iter 1–6 + 127 Stage 0 runs in cleanhouse_deep Sweeps 3a & 6.",
+    pros: [
+      "coop_i2_mekimi2 posted the single lowest Stage 4 loss in the ledger (0.110, Unused Helper 20.0%).",
+      "coop_i5_crunch2 passed Stage 4 (0.179) with high Drama (0.287 Suspense, 82.5% Close Finishes)."
+    ],
+    cons: [
+      "None require cleaning up red rooms — leaving the same trashed-house ending loophole as Shipped.",
+      "coop_i2_mekimi2 hugged the upper cap (75.0% Family / 94.5% Master) and failed the Sealed Holdout Vault.",
+      "Blocked Tax ≥4 (btax4) caused abrupt early Clock-wipe losses (Close Finishes collapsed to 30.5%–52.0%)."
+    ]
+  },
+  {
+    idx: 7,
+    key: "F8_rejected",
+    short: "8. Discarded & Card-Cut",
+    title: "8. Discarded, Rejected & Card-Incompatible Mechanics",
+    color: "var(--fail)",
+    tag: "0 PASS | 6 CUT",
+    tagClass: "badge-fail",
+    rule: "Mechanics cut for contradicting printed card text (Ice Coffee on red), causing autopilot action inflation, or exceeding ages 6+ simplicity.",
+    simplicity: "Failed Printed-Card Guardrail, Simplicity Critic (SIMPLIFY), or Complexity Cap (5.0 > 4.0).",
+    sweepScale: "1,466+ Stage 0 screened (1,080 Ice Coffee + 360 Wave 5 Buddy Tidy + 26 Iter 2–4 runs) + 4 pre-eval complexity cuts.",
+    pros: [
+      "Cleanly proved two iron laws: action-inflation mechanics destroy agency (47%–80% Obvious Turns), and card-text fidelity forces cleaner core rules.",
+      "Cutting Ice Coffee on red rooms led directly to Zero Crunch, solving red-room pileups at the source!"
+    ],
+    cons: [
+      "Ice Coffee Downgrades Blocked (F2_ic_blk) passed Stage 3 (70.0% Fam / 94.2% Master), but was HARD CUT because the printed card explicitly says \"(doesn't work on Blocked rooms)\".",
+      "One More Thing (99.5% Master, 80.4% Obvious), Final Sprint (47%–65% Obvious), and Buddy Tidy Free (48%–61% Obvious) all collapsed decision tension.",
+      "Baton Pass, Priority Chore, Path B2, Track 1B (3 rules), and 4-Rule Stack (cost 5.0) failed ages 6+ simplicity."
+    ]
+  }
+];
+
+const V_ROWS = [
+  ["wave10_coop_std","#1",0,"Shipped Game (Standard Co-op)","CHAMP_PASS",1,15,6,"\u22643","2+4",2,0,"",0.151,8.5,68.0,90.5,0.751,32.6,32.7,2.06,0.171,76.5,5.92,30.0,0.0773,0.228,1,""],
+  ["wave10_coop_hard","#2",0,"Shipped Hard Mode (17 Chores)","PASS",0,17,6,"\u22643","2+4",2,0,"",0.128,3.0,35.5,66.5,0.534,33.5,21.2,2.0,0.486,75.0,6.47,18.5,0.0978,0.243,1,""],
+  ["wave10_grem_10m","#3",0,"1v3 Balagan Gremlin (Ref Baseline)","FAIL",0,10,6,"Off","2+0",2,0,"",1.119,2.0,21.5,77.5,0.277,50.3,7.7,3.27,0.437,75.5,5.82,68.7,0.0965,0.153,0,"b_1v3,d_grem,asym_agency,ambush,dead_helper,subset_gap"],
+  ["coop_i1_crunch4","#4",6,"coop_i1_crunch4","PASS",0,14,6,"\u22644","2+4",2,0,"",0.382,13.5,73.0,94.0,0.777,31.2,35.5,2.07,0.106,75.5,5.83,24.5,0.0925,0.068,1,""],
+  ["coop_i1_btax4","#5",6,"coop_i1_btax4","FAIL",0,14,7,"\u22643","2+4",2,0,"BlkTax\u22654",0.441,15.0,53.5,87.0,0.615,36.7,22.4,1.83,0.251,52.0,5.63,22.0,0.1269,0.056,0,"w_mix,r_fam"],
+  ["coop_i1_btax4_1ce64c","#6",6,"coop_i1_btax4_1ce64c","FAIL",0,13,7,"\u22643","2+4",2,0,"BlkTax\u22654",1.061,23.0,71.0,97.5,0.728,31.9,29.0,1.81,0.323,43.5,5.38,27.5,0.128,-1.06,0,"stale_net,w_master"],
+  ["coop_i1_startblk1","#7",6,"coop_i1_startblk1","NEAR_MISS",0,14,6,"\u22643","2+4",2,0,"StartBlk=1",0.269,13.0,75.5,95.0,0.795,29.0,38.4,2.04,0.091,76.5,5.74,25.5,0.0772,0.072,0,"w_mix"],
+  ["coop_i1_row3","#8",0,"coop_i1_row3","PASS",0,14,6,"\u22643","2+4",2,0,"Row=3",0.29,8.5,64.0,92.0,0.696,30.7,34.8,2.04,0.172,77.5,5.9,31.5,0.0612,0.163,1,""],
+  ["coop_i2_btax4_t3","#9",6,"coop_i2_btax4_t3","FAIL",0,13,7,"\u22643","3+4",2,0,"BlkTax\u22654",0.575,31.5,79.5,95.5,0.832,19.1,51.1,1.99,0.138,30.5,5.51,26.0,0.0194,0.128,0,"w_mix,w_master,triv"],
+  ["coop_i2_onemore","#10",7,"One More Thing (+1 AP for +1 Event)","REJECTED",1,17,6,"\u22643","2+4",2,0,"OneMoreThing",0.635,3.0,72.5,99.5,0.729,5.9,80.4,2.14,0.049,67.5,5.6,25.0,0.0194,0.023,0,"w_master,triv"],
+  ["coop_i2_telegraph","#11",4,"coop_i2_telegraph","PASS",0,15,6,"\u22643","2+4",2,0,"Peek",0.2,8.5,64.0,89.5,0.715,37.9,28.5,2.1,0.196,78.0,5.99,28.0,0.1021,0.128,1,""],
+  ["coop_i2_cleanwin","#12",2,"coop_i2_cleanwin","FAIL",0,14,7,"\u22643","2+4",2,0,"NO_BLOCKED",1.169,0,0,0,0.0,0,100.0,2.13,0.0,98.5,7.76,28.0,0.0001,0,0,"w_mix,w_master,skill_gap,triv,zombie_loss,r_fam"],
+  ["coop_i2_mekimi2","#13",6,"Mekimi +1 Event (Lowest S4 Loss)","PASS",1,14,6,"\u22643","2+4",2,0,"Mekimi+1Ev",0.11,12.5,75.0,94.5,0.794,28.5,39.1,2.08,0.119,67.0,5.8,20.0,0.0665,0.059,1,""],
+  ["coop_i3_telegraph_ft","#14",4,"coop_i3_telegraph_ft","NEAR_MISS",0,15,6,"\u22643","2+4",2,0,"Peek",0.111,8.5,66.5,92.5,0.719,27.9,40.4,2.07,0.152,78.0,6.0,28.0,0.067,0.163,0,"triv"],
+  ["coop_i3_mekimi2_15m","#15",6,"coop_i3_mekimi2_15m","NEAR_MISS",0,15,6,"\u22643","2+4",2,0,"Mekimi+1Ev",0.244,8.0,61.0,89.0,0.685,27.2,41.5,2.04,0.263,80.0,6.12,19.0,0.0311,0.247,0,"triv"],
+  ["coop_i3_sprint","#16",7,"Final Sprint Boost (3 AP Last Clock)","REJECTED",0,16,6,"\u22643","2+4",2,0,"FinalSprint",0.506,10.5,71.5,93.5,0.765,12.6,65.2,2.19,0.128,90.5,6.16,21.0,0.0127,0.259,0,"triv"],
+  ["coop_i3_buddytidy","#17",7,"Buddy Tidy Free (Free Shared Tidy)","REJECTED",0,16,6,"\u22643","1+4",2,0,"BuddyTidyFree",0.218,12.5,72.0,94.5,0.762,16.3,61.0,2.03,0.138,82.0,5.58,32.5,0.0221,0.219,0,"triv"],
+  ["coop_i4_telegraph_16m2","#18",4,"coop_i4_telegraph_16m2","NEAR_MISS",0,15,6,"\u22643","2+4",2,0,"Peek",0.292,8.5,63.0,89.5,0.704,26.0,44.3,2.01,0.235,79.0,5.98,31.5,0.0298,0.274,0,"triv"],
+  ["coop_i4_telegraph_16_1b6181","#19",4,"coop_i4_telegraph_16_1b6181","FAIL",0,16,6,"\u22643","2+4",2,0,"Peek",0.443,6.0,47.5,77.5,0.613,32.5,34.4,1.95,0.331,80.0,6.25,21.5,0.027,0.321,0,"w_mix,w_master,r_fam"],
+  ["coop_i4_telegraph_15m1","#20",4,"coop_i4_telegraph_15m1","NEAR_MISS",0,15,6,"\u22643","1+4",2,0,"Peek",0.224,8.5,54.0,83.0,0.651,39.1,24.7,2.06,0.295,79.5,5.96,23.5,0.093,0.215,0,"w_mix"],
+  ["coop_i4_buddytidy_hard","#21",7,"coop_i4_buddytidy_hard","REJECTED",0,17,6,"\u22643","1+4",2,0,"BuddyTidyFree",0.371,3.0,59.5,89.0,0.669,23.5,48.4,1.96,0.191,86.5,5.83,32.0,0.0434,0.297,0,"triv"],
+  ["coop_i4_sprint_hard","#22",7,"coop_i4_sprint_hard","REJECTED",0,17,6,"\u22643","2+4",2,0,"FinalSprint",0.39,5.0,58.0,93.0,0.624,23.2,47.3,2.1,0.139,88.5,6.41,23.5,0.0598,0.172,0,"triv,r_fam"],
+  ["coop_i4_sprint_hard_f30b4b","#23",7,"coop_i4_sprint_hard_f30b4b","REJECTED",0,18,6,"\u22643","2+4",2,0,"FinalSprint",0.852,2.0,41.0,84.0,0.488,30.4,35.1,2.06,0.31,92.5,6.63,19.0,0.0688,0.185,0,"w_mix,unwin,r_fam"],
+  ["coop_i4_mekimi2_t1","#24",6,"coop_i4_mekimi2_t1","FAIL",0,15,6,"\u22643","1+4",2,0,"Mekimi+1Ev",0.609,5.5,45.5,79.0,0.576,31.8,34.3,1.94,0.267,82.5,6.03,21.5,0.042,0.407,0,"w_mix,w_master,r_fam"],
+  ["coop_i5_telegraph_half","#25",4,"coop_i5_telegraph_half","PASS",0,15,6,"\u22643","2+4",4,0,"Peek",0.163,10.0,60.0,87.5,0.686,29.6,35.9,2.02,0.255,81.5,6.12,24.5,0.0684,0.16,1,""],
+  ["coop_i5_pure_tier0","#26",0,"Pure Setup Opt (4 Clutter, 2+5 Tools)","PASS",1,15,6,"\u22643","2+5",4,0,"",0.15,13.0,72.5,92.5,0.784,33.7,33.2,2.11,0.169,75.0,6.15,19.5,0.0967,0.026,1,""],
+  ["coop_i5_together","#27",0,"coop_i5_together","FAIL",0,15,6,"\u22643","2+4",2,0,"Together(s4)",0.94,11.5,78.0,96.0,0.812,29.0,38.3,2.13,0.246,76.0,5.79,27.0,0.08,-0.161,0,"stale_net,w_mix,w_master"],
+  ["coop_i5_row5","#28",0,"coop_i5_row5","PASS",0,15,6,"\u22643","1+4",2,0,"Row=5",0.447,15.0,69.0,86.5,0.798,30.2,35.8,2.04,0.29,79.0,5.72,22.0,0.029,0.277,1,""],
+  ["coop_i5_setupflip","#29",0,"coop_i5_setupflip","PASS",0,15,6,"\u22643","2+4",2,0,"SetupFlip=1",0.359,11.0,65.5,87.5,0.749,34.9,30.6,2.04,0.264,81.0,6.02,23.5,0.0728,0.139,1,""],
+  ["coop_i5_crunch2","#30",6,"Delayed Crunch \u22642 (15M, 1+4 Tools)","PASS",1,15,6,"\u22642","1+4",2,0,"",0.179,7.5,58.5,86.5,0.676,29.1,35.8,2.02,0.287,82.5,5.8,30.0,0.024,0.233,1,""],
+  ["coop_i6_telegraph_dt5","#31",4,"coop_i6_telegraph_dt5","NEAR_MISS",0,15,6,"\u22643","2+5",3,0,"Peek",0.12,13.5,70.5,93.5,0.754,24.2,46.9,2.07,0.147,80.0,6.2,30.5,0.0568,0.118,0,"triv"],
+  ["coop_i6_crunch2_t1_dt5","#32",6,"coop_i6_crunch2_t1_dt5","NEAR_MISS",0,15,6,"\u22642","1+5",2,0,"",0.467,14.5,68.5,92.0,0.745,24.8,42.6,2.08,0.226,71.0,5.78,28.0,0.0329,0.293,0,"triv"],
+  ["coop_i6_crunch2_t2_cl","#33",6,"coop_i6_crunch2_t2_cl","NEAR_MISS",0,16,6,"\u22642","2+5",3,0,"",0.149,8.0,61.5,88.5,0.695,23.9,46.6,2.02,0.223,78.0,6.26,32.5,0.0133,0.275,0,"triv"],
+  ["coop_i6_pure_tier0_cl3","#34",0,"coop_i6_pure_tier0_cl3","NEAR_MISS",0,15,6,"\u22643","2+5",3,0,"",0.172,13.5,72.0,93.5,0.77,20.2,50.7,2.12,0.169,72.5,6.0,27.5,0.0219,0.332,0,"triv"],
+  ["coop_i6_cleanwin_max1","#35",2,"coop_i6_cleanwin_max1","FAIL",0,14,6,"\u22643","2+5",2,0,"MAX_1_BLOCKED",1.171,0.5,0.5,0,null,0.2,98.1,2.43,0.006,88.5,7.04,32.5,0.0021,0,0,"w_mix,w_master,skill_gap,triv,zombie_loss,r_fam"],
+  ["coop_t3_cleanwin_max1","#36",2,"coop_t3_cleanwin_max1","NEAR_MISS",0,11,6,"\u22643","3+5",2,0,"MAX_1_BLOCKED",0.324,9.5,55.5,87.5,0.634,30.1,31.5,1.89,0.3,54.0,5.88,30.5,0.0299,0.215,0,"r_fam"],
+  ["coop_t1_noblk_nocrunch","#37",1,"Clean House, Zero Crunch (13M Precursor)","FAIL",0,13,6,"Off","2+5",2,1,"NO_BLOCKED",1.044,20.0,73.0,95.0,0.768,30.9,20.4,1.88,0.441,57.0,6.62,22.5,0.1309,-0.245,0,"stale_net"],
+  ["coop_t1_max1_softcrunch","#38",1,"coop_t1_max1_softcrunch","NEAR_MISS",0,14,6,"Off","1+5",2,1,"MAX_1_BLOCKED",0.294,23.5,74.5,96.0,0.776,22.6,39.4,1.82,0.113,63.5,6.58,29.0,0.0573,-0.018,0,"w_master"],
+  ["coop_t1_max1_1rule","#39",2,"coop_t1_max1_1rule","NEAR_MISS",0,10,6,"\u22643","2+6",4,0,"MAX_1_BLOCKED",0.454,14.0,57.5,93.5,0.615,29.1,30.5,1.85,0.203,54.5,5.62,31.5,0.0633,0.099,0,"r_fam"],
+  ["coop_t1_noblk_1rule","#40",2,"coop_t1_noblk_1rule","PASS",0,13,7,"\u22643","4+4",2,1,"NO_BLOCKED",0.75,10.5,61.0,93.5,0.652,25.3,31.0,1.95,0.202,23.5,6.93,25.0,0.0502,0.209,1,""],
+  ["coop_t1_noblk_nocrunch_14m","#41",1,"Clean House, Zero Crunch (14M Winner)","WINNER",1,14,6,"Off","2+5",2,1,"NO_BLOCKED",0.122,11.5,65.5,92.5,0.708,30.4,27.5,1.93,0.197,68.5,6.91,25.0,0.0885,0.054,1,""],
+  ["coop_t1_max1_nocrunch_cl4","#42",1,"coop_t1_max1_nocrunch_cl4","NEAR_MISS",0,14,6,"Off","1+5",4,1,"MAX_1_BLOCKED",0.489,18.0,63.0,94.0,0.67,22.3,43.0,1.8,0.147,68.5,6.7,26.5,0.0424,0.073,0,"triv"],
+  ["coop_ch_noblk_15m_t2dt6cl4","#43",1,"coop_ch_noblk_15m_t2dt6cl4","FAIL",0,15,6,"Off","2+6",4,1,"NO_BLOCKED",1.064,9.5,57.5,97.5,0.59,25.9,38.0,1.85,0.243,73.5,7.22,25.0,0.0773,-0.215,0,"stale_net,w_master,r_fam"],
+  ["coop_ch_noblk_15m_t3dt5cl2","#44",1,"coop_ch_noblk_15m_t3dt5cl2","FAIL",0,15,6,"Off","3+5",2,1,"NO_BLOCKED",0.578,12.5,69.0,98.0,0.704,17.0,50.2,1.9,0.066,67.5,7.13,21.5,0.0464,-0.215,0,"w_master,triv"],
+  ["coop_ch_noblk_14m_c7_btf0","#45",1,"coop_ch_noblk_14m_c7_btf0","NEAR_MISS",0,14,7,"Off","2+5",2,0,"NO_BLOCKED",0.245,11.0,60.5,92.5,0.654,23.3,41.8,1.86,0.227,66.0,6.84,32.5,0.0255,0.238,0,"triv"],
+  ["coop_ch_noblk_13m_c6_btf0","#46",1,"coop_ch_noblk_13m_c6_btf0","FAIL",0,13,6,"Off","3+5",2,0,"NO_BLOCKED",0.73,13.5,64.5,95.0,0.679,24.7,39.8,1.77,0.216,74.5,6.21,35.0,0.0469,0.028,0,"stale_net,b_eff"],
+  ["coop_ch_noblk_13m_c5_t2dt5","#47",1,"coop_ch_noblk_13m_c5_t2dt5","FAIL",0,13,5,"Off","2+5",2,1,"NO_BLOCKED",0.66,9.0,48.5,86.5,0.561,29.8,30.6,1.75,0.325,83.0,6.15,24.0,0.0134,0.219,0,"w_mix,b_eff,r_fam"],
+  ["coop_ch_max1_16m_t3dt4","#48",1,"coop_ch_max1_16m_t3dt4","FAIL",0,16,6,"Off","3+4",2,1,"MAX_1_BLOCKED",1.034,15.5,70.0,97.5,0.718,21.8,47.1,1.86,0.203,77.5,7.08,23.0,0.0583,-0.424,0,"stale_net,w_master,triv"],
+  ["coop_ch_noblk_cr1_13m","#49",2,"coop_ch_noblk_cr1_13m","NEAR_MISS",0,13,6,"\u22641","2+5",2,1,"NO_BLOCKED",0.297,14.5,63.5,93.5,0.679,19.2,48.3,1.84,0.181,49.5,6.39,25.0,0.0186,0.35,0,"triv"],
+  ["coop_ch_noblk_13m_c5_t3dt5","#50",1,"coop_ch_noblk_13m_c5_t3dt5","FAIL",0,13,5,"Off","3+5",2,1,"NO_BLOCKED",1.007,12.5,71.5,97.5,0.733,19.5,46.2,1.78,0.196,72.0,6.11,22.5,0.054,-0.239,0,"stale_net,w_master,triv,b_eff"],
+  ["coop_ch_noblk_14m_c7_t3cl4_btf0","#51",1,"coop_ch_noblk_14m_c7_t3cl4_btf0","NEAR_MISS",0,14,7,"Off","3+5",4,0,"NO_BLOCKED",0.144,13.0,63.0,90.5,0.696,24.6,42.2,1.88,0.22,73.0,7.32,31.5,0.0338,0.164,0,"triv"],
+  ["coop_ch_noblk_13m_c6_cl4_btf0","#52",1,"coop_ch_noblk_13m_c6_cl4_btf0","FAIL",0,13,6,"Off","3+5",4,0,"NO_BLOCKED",1.045,6.5,49.0,92.5,0.53,29.6,34.8,1.81,0.298,87.0,6.5,42.5,0.0766,-0.147,0,"stale_net,w_mix,dead_helper,r_fam"],
+  ["coop_ch_max1_14m_c6_btf0","#53",1,"coop_ch_max1_14m_c6_btf0","NEAR_MISS",0,14,6,"Off","2+5",2,0,"MAX_1_BLOCKED",0.155,11.5,62.0,90.0,0.689,27.2,36.2,1.73,0.271,78.5,6.12,23.0,0.0325,0.265,0,"b_eff"],
+  ["coop_ch2_noblk_16m_t3dt6cl4","#54",1,"coop_ch2_noblk_16m_t3dt6cl4","FAIL",0,16,6,"Off","3+6",4,1,"NO_BLOCKED",0.244,10.5,59.5,92.0,0.647,22.6,45.0,1.91,0.218,70.0,7.62,23.5,0.0195,0.202,0,"triv,r_fam"],
+  ["coop_ch2_noblk_16m_t3dt5cl2","#55",1,"coop_ch2_noblk_16m_t3dt5cl2","FAIL",0,16,6,"Off","3+5",2,1,"NO_BLOCKED",0.285,7.0,58.0,90.5,0.641,21.6,44.3,1.86,0.234,74.0,7.34,20.5,0.0162,0.208,0,"triv,r_fam"],
+  ["coop_ch2_max1_cr2_14m_t3dt5","#56",2,"coop_ch2_max1_cr2_14m_t3dt5","FAIL",0,14,6,"\u22642","3+5",2,1,"MAX_1_BLOCKED",0.838,22.0,77.5,96.0,0.807,16.6,50.9,1.89,0.175,36.5,6.39,30.0,0.0283,0.103,0,"w_mix,w_master,triv"],
+  ["coop_ch2_max1_14m_c6_t3cl4_btf0","#57",1,"coop_ch2_max1_14m_c6_t3cl4_btf0","FAIL",0,14,6,"Off","3+5",4,0,"MAX_1_BLOCKED",0.629,13.5,64.5,95.0,0.679,20.8,44.4,1.86,0.192,83.0,6.39,26.5,0.0306,0.049,0,"stale_net,triv"],
+  ["coop_ch2_max1_cr3_13m_t3dt5","#58",2,"coop_ch2_max1_cr3_13m_t3dt5","FAIL",0,13,6,"\u22643","3+5",2,1,"MAX_1_BLOCKED",0.96,10.5,67.0,96.5,0.694,19.8,47.7,1.87,0.19,27.5,6.15,35.0,0.0347,0.069,0,"w_master,triv"],
+  ["coop_ch2_max1_cr2_15m_t3dt5","#59",2,"coop_ch2_max1_cr2_15m_t3dt5","NEAR_MISS",0,15,6,"\u22642","3+5",2,1,"MAX_1_BLOCKED",0.515,13.5,62.5,92.5,0.676,23.5,41.4,1.82,0.233,40.0,6.72,29.5,0.0175,0.248,0,"triv"],
+  ["coop_ch2_max1_cr3_14m_t3dt6","#60",2,"coop_ch2_max1_cr3_14m_t3dt6","FAIL",0,14,6,"\u22643","3+6",2,1,"MAX_1_BLOCKED",0.548,15.0,76.5,94.0,0.814,15.9,54.5,2.0,0.167,31.0,6.74,28.5,0.0148,0.353,0,"w_mix,triv"],
+  ["coop_ch3_max1_cr3_12m_t3dt6_btf0","#61",2,"coop_ch3_max1_cr3_12m_t3dt6_btf0","PASS",0,12,6,"\u22643","3+6",2,0,"MAX_1_BLOCKED",0.689,9.5,64.5,93.5,0.69,22.5,39.7,1.85,0.262,49.0,6.02,23.0,0.0349,0.226,1,""],
+  ["coop_ch3_max1_off_15m_t3dt5cl4_btf0","#62",1,"coop_ch3_max1_off_15m_t3dt5cl4_btf0","FAIL",0,15,6,"Off","3+5",4,0,"MAX_1_BLOCKED",0.613,10.0,56.5,92.5,0.611,30.5,30.8,1.79,0.194,90.0,6.62,24.5,0.0819,-0.004,0,"b_eff,r_fam"],
+  ["coop_ch3_max1_cr2_13m_t3dt6cl4_btf0","#63",2,"Edition B (Wave 4 Champion \u2014 0\u20137 Blind)","PASS",1,13,6,"\u22642","3+6",4,0,"MAX_1_BLOCKED",0.166,7.5,66.5,93.5,0.711,25.1,32.2,1.84,0.175,54.5,6.2,30.5,0.0532,0.166,1,""],
+  ["coop_ch3_max1_cr3_12m_t4dt5_btf0","#64",2,"coop_ch3_max1_cr3_12m_t4dt5_btf0","PASS",0,12,6,"\u22643","4+5",2,0,"MAX_1_BLOCKED",0.671,8.0,67.0,93.5,0.717,23.9,37.1,1.87,0.237,46.0,5.92,32.0,0.0361,0.298,1,""],
+  ["coop_ch3_max1_cr2_14m_t3dt6cl2_btf0","#65",2,"coop_ch3_max1_cr2_14m_t3dt6cl2_btf0","NEAR_MISS",0,14,6,"\u22642","3+6",2,0,"MAX_1_BLOCKED",0.237,11.0,63.0,92.0,0.685,18.0,45.0,1.87,0.239,65.5,6.43,29.5,0.0186,0.132,0,"triv"],
+  ["coop_ch3_max1_cr3_13m_t3dt6cl2_btf0","#66",2,"coop_ch3_max1_cr3_13m_t3dt6cl2_btf0","FAIL",0,13,6,"\u22643","3+6",2,0,"MAX_1_BLOCKED",0.743,9.5,52.5,89.5,0.587,27.3,31.3,1.78,0.349,59.5,6.38,24.5,0.0395,0.173,0,"w_mix,b_eff,r_fam"],
+  ["coop_ch3_noblk_cr2_12m_t4dt5_btf0","#67",2,"coop_ch3_noblk_cr2_12m_t4dt5_btf0","FAIL",0,12,6,"\u22642","4+5",2,0,"NO_BLOCKED",0.544,8.5,53.0,89.5,0.592,28.2,30.3,1.86,0.306,49.0,6.12,31.0,0.0298,0.256,0,"w_mix,r_fam"],
+  ["coop_ch4_max1_cr3_12m_t4dt5cl4_btf0","#68",2,"coop_ch4_max1_cr3_12m_t4dt5cl4_btf0","FAIL",0,12,6,"\u22643","4+5",4,0,"MAX_1_BLOCKED",0.709,7.5,48.5,89.5,0.542,32.3,26.4,1.78,0.263,58.5,6.32,34.0,0.0491,0.244,0,"w_mix,b_eff,r_fam"],
+  ["coop_ch4_max1_cr3_12m_t3dt6cl4_btf0","#69",2,"coop_ch4_max1_cr3_12m_t3dt6cl4_btf0","FAIL",0,12,6,"\u22643","3+6",4,0,"MAX_1_BLOCKED",0.448,7.0,56.5,89.0,0.635,30.2,28.4,1.78,0.331,52.5,6.11,30.5,0.0251,0.214,0,"b_eff,r_fam"],
+  ["coop_ch4_max1_cr2_13m_t4dt5cl4_btf0","#70",2,"coop_ch4_max1_cr2_13m_t4dt5cl4_btf0","PASS",0,13,6,"\u22642","4+5",4,0,"MAX_1_BLOCKED",0.537,14.5,63.5,93.0,0.683,23.4,37.9,1.87,0.252,51.0,6.15,28.0,0.0394,0.266,1,""],
+  ["coop_ch4_max1_cr2_14m_t4dt6cl4_btf0","#71",2,"coop_ch4_max1_cr2_14m_t4dt6cl4_btf0","FAIL",0,14,6,"\u22642","4+6",4,0,"MAX_1_BLOCKED",0.612,12.5,65.5,99.0,0.662,15.5,48.1,1.86,0.078,55.5,6.5,25.5,0.06,-0.831,0,"w_master,triv"],
+  ["coop_ch5_calm_max1_m13c6_cr2_t3d5cl3","#72",5,"coop_ch5_calm_max1_m13c6_cr2_t3d5cl3","FAIL",0,13,6,"\u22642","3+5",3,0,"MAX_1_BLOCKED,CalmCleanup",0.391,12.0,66.0,94.5,0.698,20.3,43.9,1.75,0.121,60.5,5.96,23.0,0.0491,0.264,0,"triv,b_eff"],
+  ["coop_ch5_calm_max2_m15c6_cr2_t3d6cl3","#73",5,"Edition Y (Calm Cleanup + \u22642 Red Rooms)","NEAR_MISS",1,15,6,"\u22642","3+6",3,0,"MAX_2_BLOCKED,CalmCleanup",0.403,14.0,67.0,93.5,0.717,22.9,42.3,1.85,0.227,71.5,6.52,20.5,0.0329,0.197,0,"triv"],
+  ["coop_ch5_calm_max1_m15c6_cr3_t4d6cl2","#74",5,"coop_ch5_calm_max1_m15c6_cr3_t4d6cl2","FAIL",0,15,6,"\u22643","4+6",2,0,"MAX_1_BLOCKED,CalmCleanup",0.583,5.5,55.5,95.5,0.581,26.1,34.3,1.8,0.122,68.5,6.87,26.5,0.0774,0.056,0,"w_master,b_eff,r_fam"],
+  ["coop_ch5_max2_m14c6_cr3_t4d5cl2","#75",3,"coop_ch5_max2_m14c6_cr3_t4d5cl2","NEAR_MISS",0,14,6,"\u22643","4+5",2,0,"MAX_2_BLOCKED",0.402,10.0,64.0,94.5,0.677,18.5,48.4,1.85,0.189,60.0,6.36,20.5,0.021,0.16,0,"triv"],
+  ["coop_ch5_max2_m13c6_cr3_t3d5cl2","#76",3,"coop_ch5_max2_m13c6_cr3_t3d5cl2","NEAR_MISS",0,13,6,"\u22643","3+5",2,0,"MAX_2_BLOCKED",0.395,9.5,64.5,94.0,0.686,23.2,39.6,1.77,0.168,55.5,5.86,24.0,0.051,0.137,0,"b_eff"],
+  ["coop_ch5_calm_max2_m15c6_cr2_t3d6cl4","#77",5,"coop_ch5_calm_max2_m15c6_cr2_t3d6cl4","NEAR_MISS",0,15,6,"\u22642","3+6",4,0,"MAX_2_BLOCKED,CalmCleanup",0.609,11.5,65.0,94.5,0.688,23.2,41.6,1.83,0.224,76.0,6.54,22.0,0.0374,0.063,0,"triv"],
+  ["coop_ch5_max2_m14c6_cr3_t3d6cl3","#78",3,"coop_ch5_max2_m14c6_cr3_t3d6cl3","FAIL",0,14,6,"\u22643","3+6",3,0,"MAX_2_BLOCKED",0.644,8.5,60.5,95.0,0.637,19.5,43.4,1.82,0.21,68.0,6.38,16.0,0.0291,0.13,0,"triv,r_fam"],
+  ["coop_ch5_peek_max2_m14c6_cr3_t4d5cl3","#79",4,"Edition X (Event Peek + \u22642 Red Rooms)","CHAMP_PASS",1,14,6,"\u22643","4+5",3,0,"MAX_2_BLOCKED,Peek",0.113,9.5,66.0,92.5,0.714,27.5,37.2,1.89,0.186,62.0,6.42,18.5,0.0524,0.183,1,""],
+  ["coop_ch5_max2_m14c6_cr3_t4d5cl3","#80",3,"Edition X Control (No Peek, \u22642 Red)","NEAR_MISS",1,14,6,"\u22643","4+5",3,0,"MAX_2_BLOCKED",0.42,9.5,57.5,93.0,0.618,24.3,38.2,1.86,0.164,54.0,6.26,16.5,0.0537,0.273,0,"r_fam"],
+  ["coop_ch5_peek_max1_m14c6_cr3_t4d6cl2","#81",4,"coop_ch5_peek_max1_m14c6_cr3_t4d6cl2","FAIL",0,14,6,"\u22643","4+6",2,0,"MAX_1_BLOCKED,Peek",0.797,5.0,63.0,96.0,0.656,18.1,48.7,1.84,0.18,46.0,6.38,17.5,0.03,0.225,0,"w_master,triv"],
+  ["coop_ch5_peek_max2_m14c6_cr3_t4d5cl4","#82",4,"coop_ch5_peek_max2_m14c6_cr3_t4d5cl4","FAIL",0,14,6,"\u22643","4+5",4,0,"MAX_2_BLOCKED,Peek",0.65,8.5,53.0,94.0,0.564,25.5,38.4,1.83,0.169,66.0,6.52,28.5,0.0533,0.072,0,"w_mix,r_fam"],
+  ["coop_ch6_peek_max2_m14c5_cr2_t4d6cl2","#83",4,"Wave 6 Track 1A Finalist (Peek + Cr\u22642)","FAIL",1,14,5,"\u22642","4+6",2,0,"MAX_2_BLOCKED,Peek",1.029,6.5,63.0,97.5,0.646,17.1,48.6,1.88,0.197,76.5,5.96,23.5,0.0481,-0.072,0,"stale_net,w_master,triv,r_fam"],
+  ["coop_ch6_noblk_nocr_m14c6_t2d5cl2_btf1_c2","#84",1,"Clean House, Zero Crunch (ft_c2 Sharper AI)","NEAR_MISS",1,14,6,"Off","2+5",2,1,"NO_BLOCKED",0.209,11.5,64.0,97.0,0.66,20.8,38.1,1.93,0.08,62.5,6.72,13.5,0.0637,0.009,0,"w_master"],
+  ["w6_pa_cl3_a47b6c","W6-S3",1,"Wave 6 Path A Harder Neighbor (3 Clutter)","FAIL",1,14,6,"Off","2+5",3,1,"NO_BLOCKED,ft_c2",1.012,11.7,49.2,95.0,0.518,21.0,36.7,2.01,0.283,72.5,null,14.2,0.0598,-0.153,0,"stale_net,w_mix,r_fam"],
+  ["w6_t1a_m15c6_cl3","W6-1A",4,"Track 1A: Ed. Y Twin + Event Peek (Autopilot!)","FAIL",1,15,6,"\u22642","3+6",3,0,"MAX_2_BLOCKED,Peek",0.474,11.7,65.8,95.8,0.687,6.4,71.1,1.95,0.096,73.3,null,18.3,0.0243,0.105,0,"w_master,triv"],
+  ["w6_t1a_m15c5_cl2","W6-1A",4,"Track 1A Hard: 15M/5C + Peek + Cr\u22642","NEAR_MISS",0,15,5,"\u22642","3+6",2,1,"MAX_2_BLOCKED,Peek",0.633,13.3,68.3,94.2,0.726,7.8,66.4,1.99,0.107,66.7,null,20.0,0.0284,0.226,0,"triv"],
+  ["w6_t1a_m15c5_cl4","W6-1A",4,"Track 1A Hard: 15M/5C, 4 Clutter + Peek","FAIL",0,15,5,"\u22642","3+6",4,1,"MAX_2_BLOCKED,Peek",0.396,4.2,57.5,92.5,0.622,13.9,55.2,1.95,0.178,75.0,null,20.0,0.0287,0.111,0,"triv,r_fam"],
+  ["w6_t1a_m18c7_cl2","W6-1A",4,"Track 1A Hard: 18M/7C + Peek + Cr\u22642","NEAR_MISS",0,18,7,"\u22642","3+6",2,0,"MAX_2_BLOCKED,Peek",0.333,6.7,70.8,93.3,0.759,11.3,60.8,1.97,0.149,53.3,null,13.3,0.0242,0.137,0,"triv"],
+  ["w6_pc_m14c6_cl2","W6-PC",4,"Path C: Ed. X Re-Center (2 Clutter)","FAIL",0,14,6,"\u22643","4+5",2,0,"MAX_2_BLOCKED,Peek",0.646,12.5,60.0,97.5,0.615,22.1,42.8,1.99,0.08,64.2,null,23.3,0.0754,-0.325,0,"w_master,triv,r_fam"],
+  ["w6_pc_m13c6_cl4","W6-PC",4,"Path C: Ed. X Re-Center (13M, 4 Clutter)","FAIL",0,13,6,"\u22643","4+5",4,0,"MAX_2_BLOCKED,Peek",0.654,10.8,57.5,95.8,0.6,19.6,45.5,2.02,0.145,59.2,null,25.0,0.0406,0.061,0,"w_master,triv,r_fam"],
+  ["w6_pc_m15c7_cl3","W6-PC",4,"Path C: Ed. X Re-Center (15M/7C)","FAIL",0,15,7,"\u22643","3+5",3,0,"MAX_2_BLOCKED,Peek",0.851,10.0,69.2,95.8,0.722,20.5,45.0,1.98,0.207,46.7,null,16.7,0.0365,-0.054,0,"stale_net,w_master,triv"],
+  ["w6_pb_m14c5_cl3","W6-PB",4,"Path B1: Clean+Peek+0Cr (14M/5C)","FAIL",0,14,5,"Off","3+6",3,1,"NO_BLOCKED,Peek",1.062,12.5,69.2,96.7,0.716,37.0,15.4,1.83,0.608,85.8,null,24.2,0.2729,-2.879,0,"stale_net,w_master"],
+  ["w6_pb_m15c6_cl2","W6-PB",4,"Path B1: Clean+Peek+0Cr (15M/6C, 2Cl)","FAIL",0,15,6,"Off","4+6",2,0,"NO_BLOCKED,Peek",1.06,20.8,70.0,93.3,0.75,38.7,14.6,1.87,0.626,85.8,null,19.2,0.2718,-1.045,0,"stale_net"],
+  ["w6_pb_m15c6_cl3","W6-PB",4,"Path B1 Top: Clean+Peek+0Cr (98.1% FT!)","FAIL",1,15,6,"Off","4+6",3,0,"NO_BLOCKED,Peek",1.06,6.7,69.2,91.7,0.755,39.9,13.1,1.91,0.667,90.8,null,15.0,0.2937,-1.048,0,"stale_net"],
+  ["cut_v5_ic_blk","W5-CUT",7,"Ice Coffee Downgrades Blocked (CARD CONFLICT!)","CUT",1,12,6,"\u22643","3+6",4,0,"NO_BLOCKED,IceCoffee\u2192Blk",0.511,19.2,70.0,94.2,0.743,24.0,32.0,1.98,0.19,62.5,null,25.8,0.0538,0.088,0,"printed_card_conflict"],
+  ["cut_i2_baton","I2-CUT",7,"Baton Pass (Dynamic Turn Order)","CUT",0,16,6,"\u22643","2+4",2,0,"BatonPass",null,null,null,70.0,null,null,null,null,null,null,null,null,null,null,0,"complexity_cut"],
+  ["cut_i2_prio_ev","I2-CUT",7,"Priority Leftmost Chore (+1 Event Penalty)","CUT",0,14,6,"\u22643","2+4",2,0,"PriorityChore",null,null,null,null,null,null,null,null,null,null,null,null,null,null,0,"simplicity_rejected"],
+  ["cut_w6_path_b2","W6-CUT",7,"Wave 6 Path B2: \u22641 Red + Peek + Zero Crunch","CUT",0,14,6,"Off","2+5",2,0,"MAX_1_BLOCKED,Peek,Cost=4.0",null,null,null,null,null,null,null,null,null,null,null,null,null,null,0,"simplicity_rejected"],
+  ["cut_w6_track_1b","W6-CUT",7,"Wave 6 Track 1B: Peek + Calm Cleanup + \u22642 Red","CUT",1,15,6,"\u22642","3+6",3,0,"MAX_2_BLOCKED,Peek,CalmCleanup",null,null,null,null,null,null,null,null,null,null,null,null,null,null,0,"simplicity_rejected"],
+  ["cut_w6_4rule","W6-CUT",7,"Wave 6 4-Rule Stack (Cost 5.0 > 4.0 Cap)","CUT",0,15,6,"\u22642","3+6",3,0,"MAX_2,Peek,Calm,Cr\u22642,Cost=5.0",null,null,null,null,null,null,null,null,null,null,null,null,null,null,0,"fiddliness_budget"]
+];
+
+const CHAMPS = {
+  "wave10_coop_std": {n:500, passed:true, failed:[], tcheb:0.342, ch:7.6, fm:66.4, ma:90.8, rf:0.731, dil:32.5, tr:32.6, be:2.13, sp:0.191, nl:79.2, mr:5.98, dh:24.4, ec:0.0778, bs:0.154},
+  "coop_t1_noblk_nocrunch_14m": {n:500, passed:true, failed:[], tcheb:0.301, ch:12.4, fm:66.6, ma:91.8, rf:0.725, dil:28.0, tr:29.0, be:2.0, sp:0.225, nl:69.2, mr:6.97, dh:21.4, ec:0.0698, bs:0.074, mcnemar:"McNemar vs Shipped: +1.0% (n10=38, n01=33, CI [-2.6%, +4.4%], p=0.635), 0 flags!"},
+  "coop_ch5_peek_max2_m14c6_cr3_t4d5cl3": {n:500, passed:true, failed:[], tcheb:0.511, ch:7.4, fm:60.6, ma:91.2, rf:0.664, dil:27.3, tr:35.4, be:1.93, sp:0.288, nl:57.8, mr:6.45, dh:21.4, ec:0.0339, bs:0.099},
+  "coop_ch5_calm_max2_m15c6_cr2_t3d6cl3": {n:500, passed:false, failed:["triv"], tcheb:0.493, ch:14.4, fm:65.6, ma:94.4, rf:0.695, dil:20.5, tr:44.2, be:1.91, sp:0.207, nl:68.6, mr:6.53, dh:20.6, ec:0.0314, bs:0.194},
+  "coop_ch3_max1_cr2_13m_t3dt6cl4_btf0": {n:500, passed:false, failed:["r_fam"], tcheb:0.23, ch:7.6, fm:60.4, ma:93.0, rf:0.649, dil:24.1, tr:33.1, be:1.9, sp:0.201, nl:56.8, mr:6.34, dh:29.0, ec:0.0424, bs:0.156},
+  "coop_ch3_max1_cr3_12m_t3dt6_btf0": {n:500, passed:false, failed:["triv"], tcheb:0.751, ch:14.2, fm:66.2, ma:94.4, rf:0.701, dil:20.3, tr:41.0, be:1.91, sp:0.241, nl:47.0, mr:6.08, dh:32.0, ec:0.0267, bs:0.159},
+  "coop_ch3_max1_cr3_12m_t4dt5_btf0": {n:500, passed:false, failed:["w_master"], tcheb:0.882, ch:10.6, fm:66.6, ma:95.4, rf:0.698, dil:22.4, tr:39.1, be:1.91, sp:0.23, nl:41.6, mr:5.96, dh:27.4, ec:0.0381, bs:0.145},
+  "coop_ch4_max1_cr2_13m_t4dt5cl4_btf0": {n:500, passed:false, failed:["r_fam"], tcheb:0.598, ch:10.6, fm:59.2, ma:93.4, rf:0.634, dil:22.3, tr:37.6, be:1.93, sp:0.253, nl:57.4, mr:6.34, dh:23.6, ec:0.0352, bs:0.178},
+  "coop_ch4_max1_cr3_12m_t3dt6cl4_btf0": {n:500, passed:false, failed:["w_mix","r_fam"], tcheb:0.597, ch:7.0, fm:54.4, ma:92.8, rf:0.586, dil:28.8, tr:28.7, be:1.87, sp:0.23, nl:52.0, mr:6.18, dh:28.2, ec:0.0549, bs:0.086},
+  "coop_i5_pure_tier0": {n:500, passed:false, failed:["stale_net"], tcheb:1.018, ch:13.8, fm:72.2, ma:94.0, rf:0.768, dil:33.7, tr:31.6, be:2.17, sp:0.313, nl:80.6, mr:6.22, dh:21.8, ec:0.1014, bs:-0.108}
+};
+
+const VAULTS = {
+  "wave10_coop_std": {status:"PASS", badge:"Vault PASS (Full)", text:"Passed ALL gameplay gates AND calibration health on the sealed holdout Vault (9001..9100). Remains the sole variant passing both gameplay and calibration on Vault."},
+  "coop_t1_noblk_nocrunch_14m": {status:"GAMEPLAY_PASS", badge:"Vault Gameplay PASS", text:"Sealed Holdout Vault Run #1 (9001..9100, ft_model.bin): PASSED EVERY SINGLE GAMEPLAY GATE (Master 95.0%, hygiene=[], seed_ok=True). Failed ONLY calibration health (stale_net: bss=-0.207, ece=0.090, auc=0.783, auc_late=0.958) on its 1-gen checkpoint. Vault Run #2 skipped rather than fishing."},
+  "coop_ch5_peek_max2_m14c6_cr3_t4d5cl3": {status:"FAIL", badge:"Vault FAIL", text:"Failed Sealed Holdout Vault (9001..9100) on Family Win Rate (w_mix) and Family/Master Ratio (r_fam), despite passing 500-seed Champion (0.511)."},
+  "coop_i2_mekimi2": {status:"FAIL", badge:"Vault FAIL", text:"Failed Sealed Holdout Vault after hugging the Stage 4 upper ceiling (75.0% Family, 94.5% Master)."},
+  "coop_i5_pure_tier0": {status:"TESTED", badge:"Vault Config Saved", text:"Vault config prepared in Iter 5; 500-seed Champion later failed calibration health (stale_net: ece=0.101, bss=-0.108)."},
+  "coop_i5_telegraph_half": {status:"TESTED", badge:"Vault Config Saved", text:"Vault config prepared in Iter 6 as Iter 5's strongest standalone Event Peek setup (4 starting clutter)."}
+};
+
+const PLAYTESTS = {
+  "wave10_coop_std": {
+    badge:"Blind: 5–0 (7.0 Red Avg)",
+    verdict:"Lost preference to Clean House, Zero Crunch; beat Edition B",
+    record:"Wave 6 vs Ed. Q: 5–0 (3–0 Strat, 2–0 Fam) | Wave 4 vs Ed. B: 2–0 | Wave 10 dry-run: 4–0",
+    summary:"Fast, snappy wins, yet every single victory left 5 to 8 out of 9 rooms red-blocked (avg 7.0 red rooms!) because optimal play abandons finished zones.",
+    quote:"Mekimi (6yo, p_7301): \"SHABBAT SHALOM! WE WON!! ...Wait, Mommy, why is almost the whole house still red? Did we actually clean up for Shabbat?\""
+  },
+  "coop_t1_noblk_nocrunch_14m": {
+    badge:"Blind Playtest Winner",
+    verdict:"UNANIMOUS WINNER vs Shipped Game (Strategist HIGH conf + Family narrow win)",
+    record:"Wave 6 Paired A/B (10 games, 731 moves): 3–2 overall (2–1 Strat, 1–1 Fam); 5/5 finished all 14 chores AND reached Clock 1/6!",
+    summary:"Removing Friday Crunch made the game calmer, cleaner, AND more tense — every game went down to Clock 1/6 and victories left all 9 rooms sparkling clean (Blk:0). Caveat: strict Blk:0 can occasionally create a 4–8 turn cleanup tail after 14/14 chores.",
+    quote:"Mekimi (6yo, q_7301 R9, Clock 1/6): \"YES!! I got the last red room!! ZERO RED ROOMS!! Look at the board — the whole house is shiny clean for Shabbat!\""
+  },
+  "coop_ch3_max1_cr2_13m_t3dt6cl4_btf0": {
+    badge:"Blind: 0–7 Collapse",
+    verdict:"0–7 HUMAN COLLAPSE (Master AI went 4–0 on exact same seeds!)",
+    record:"Wave 4 Blind (7 games): 0–4 Strategist, 0–3 Family (Parent + 6yo) — despite finishing 12–13/13 chores every single game!",
+    summary:"Textbook Ring 3 discovery: humans chase visible chores first, then drown in ev=2 red-room spikes (4–6 red rooms) that turn Ice Coffee into dead cardboard and trap families in Whac-A-Mole cleanup.",
+    quote:"6yo Child (7102 R7 T3): \"Wait — we finished all 13 chores AND cleaned so much, and another room turned red RIGHT THEN?!\""
+  },
+  "coop_ch5_peek_max2_m14c6_cr3_t4d5cl3": {
+    badge:"Blind: 2–3 (Lost to Ed. Y)",
+    verdict:"Lost narrow edge to Edition Y (both Strategist & Family)",
+    record:"Wave 5 Paired A/B (10 games, 837 moves): 2–3 overall (1–2 Strat, 1–1 Fam), 4/5 games finished chores (66/70).",
+    summary:"FaceUpEv: preview created the single most electric tactical saves (dodging Turn-1 Time Flies!), but early ≤3 Crunch repeatedly slammed clean rooms CLR→CLU→BLK in a single turn.",
+    quote:"Nael (6yo, x_7202): \"IT DID IT AGAIN?! How did a clean room turn RED before it was even my turn?!\""
+  },
+  "coop_ch5_calm_max2_m15c6_cr2_t3d6cl3": {
+    badge:"Won Wave 5 Blind A/B",
+    verdict:"WON Wave 5 Blind A/B vs Edition X (Strategist LOW conf + Family clear edge)",
+    record:"Wave 5 Paired A/B: 2–3 overall (1–2 Strat, 1–1 Fam), 100% CHORE COMPLETION (5/5 games, 75/75 chores!).",
+    summary:"Kids cheered when finishing the 15th chore turned Friday Crunch off (1 Event/turn). Failed automated Obvious Turns gate (42.3% S4 / 44.2% Champ), directly inspiring Wave 6's Zero-Crunch breakthrough!",
+    quote:"Family Report (y_7202): \"Both kids got an actual sigh of relief and yelled 'Yay, only ONE card now!' when the chore row cleared.\""
+  }
+};
+
+const NOTES = {
+  "w6_pa_cl3_a47b6c": "Best of 8 harder Path A neighbors tested with ft_c2.bin (120 seeds): adding +1 starting clutter [1,4,7] dropped Family (Mixed) too hard (49.2%).",
+  "w6_t1a_m15c6_cl3": "120-seed Stage 3 with sharp ft_c1.bin: ECE=0.024 proves 71.1% Obvious Turns is genuine autopilot, not neural noise!",
+  "w6_t1a_m15c5_cl2": "Even cutting Clocks to 5 left 66.4% Obvious Turns (ECE=0.028).",
+  "w6_t1a_m15c5_cl4": "Even 4 starting clutter + 5 Clocks still yielded 55.2% Obvious Turns.",
+  "w6_t1a_m18c7_cl2": "Even maxing out all 18 Chores in the deck still hit 60.8% Obvious Turns.",
+  "w6_pc_m14c6_cl2": "Wave 6 Path C neighbor of Edition X (120 seeds); Master hit 97.5%.",
+  "w6_pc_m13c6_cl4": "Wave 6 Path C neighbor of Edition X (120 seeds); Obvious Turns 45.5%.",
+  "w6_pc_m15c7_cl3": "Wave 6 Path C 7-Clock neighbor of Edition X (120 seeds).",
+  "w6_pb_m14c5_cl3": "Path B1 backbone Stage 3 (432 S0 screened); Master already 96.7% pre-FT.",
+  "w6_pb_m15c6_cl2": "Path B1 backbone Stage 3 before fine-tuning.",
+  "w6_pb_m15c6_cl3": "Early-stopped after 1 FT cycle: jumped immediately to 96.9% selfplay / 98.1% val WR (val_brier=0.0194), confirming Peek + Zero Crunch breaks Master difficulty even with 0 red rooms!",
+  "cut_v5_ic_blk": "Screened 1,080 Stage 0 configs; cbd87ef6 passed Stage 3 (70.0% Family / 94.2% Master / 32.0% Obvious). PERMANENTLY CUT because printed Ice Coffee Boost literally says \"(doesn't work on Blocked rooms)\".",
+  "cut_i2_baton": "Iter 2: 6 Stage 0 / 2 Stage 3 evaluated (68.3%–70.0% base WR). Dropped pre-Stage 4 due to high turn-order bookkeeping and complexity for ages 6+.",
+  "cut_i2_prio_ev": "Iter 2: Rejected before simulation by the Ages 6+ Simplicity Gate (extra end-of-round conditional exception).",
+  "cut_w6_path_b2": "Dropped by simplicity_critic in Wave 6 (3/5/5/4 SIMPLIFY): awkward 'at most one' + peek + never-two phrasing.",
+  "cut_w6_track_1b": "Dropped by simplicity_critic in Wave 6 (3/4/3/4 SIMPLIFY): stacking 3 separate rules (Peek + ≤2 Red + Calm Cleanup) is too heavy for ages 6+.",
+  "cut_w6_4rule": "Excluded up front: stacking MAX_2_BLOCKED + Event Peek + Calm Cleanup + Crunch ≤2 costs 5.0, exceeding the sealed Vault's 4.0 complexity budget."
+};
+
+const GATE_LABELS = {
+  "w_mix": "Family (Mixed) Win Rate outside 55%–75%",
+  "w_master": "Master Win Rate outside 80%–95%",
+  "r_fam": "Family/Master Ratio outside 0.65–0.90",
+  "triv": "Obvious Turns exceeded 40% cap",
+  "b_eff": "Decision Breadth below 1.80",
+  "dead_helper": "Unused Helper Rate exceeded 35%",
+  "unwin": "Unwinnable Rate exceeded 3%",
+  "stale_net": "Calibration Health (stale_net / noisy value head)",
+  "skill_gap": "Master − Child skill gap below 12%",
+  "zombie_loss": "Extended hopeless-loss tail",
+  "printed_card_conflict": "Violated printed 72-card deck text!",
+  "simplicity_rejected": "Rejected by Ages 6+ Simplicity Critic",
+  "complexity_cut": "Cut for turn-order bookkeeping / fiddliness",
+  "fiddliness_budget": "Exceeded 4.0 complexity budget (cost 5.0)",
+  "b_1v3": "1v3 win balance outside 42%–58%",
+  "d_grem": "Gremlin skill gap too narrow",
+  "asym_agency": "Asymmetric agency gap",
+  "ambush": "1v3 ambush rate too high",
+  "subset_gap": "Helper subset balance gap"
+};
+
+// Parse compact rows into rich objects
+const VARIANTS = V_ROWS.map((r, i) => ({
+  idx: i,
+  id: r[0],
+  row: r[1],
+  famIdx: r[2],
+  fam: FAMILIES[r[2]],
+  name: r[3],
+  status: r[4],
+  hl: !!r[5],
+  m: r[6],
+  c: r[7],
+  cr: r[8],
+  t: r[9],
+  cl: r[10],
+  btf: !!r[11],
+  ex: r[12] ? r[12].split(",") : [],
+  loss: r[13],
+  ch: r[14],
+  fm: r[15],
+  ma: r[16],
+  rf: r[17],
+  dil: r[18],
+  tr: r[19],
+  be: r[20],
+  sp: r[21],
+  nl: r[22],
+  mr: r[23],
+  dh: r[24],
+  ec: r[25],
+  bs: r[26],
+  ok: !!r[27],
+  fl: r[28] ? r[28].split(",") : [],
+  champ: CHAMPS[r[0]] || null,
+  vault: VAULTS[r[0]] || null,
+  play: PLAYTESTS[r[0]] || null,
+  note: NOTES[r[0]] || null,
+  isLedger: r[1].startsWith("#")
+}));
+
+const VARIANT_BY_ID = Object.fromEntries(VARIANTS.map(v => [v.id, v]));
+const VARIANTS_BY_FAM = FAMILIES.map(f => VARIANTS.filter(v => v.famIdx === f.idx));
+
+
+// ===================== STATE =====================
+const state = {
+  view: "map",
+  selected: { type: "variant", id: "coop_t1_noblk_nocrunch_14m" },
+  preset: "exec",
+  openRules: new Set([0, 1, 2, 3, 4, 5, 6, 7]),
+  varMode: { 0: "highlights", 1: "highlights", 2: "highlights", 3: "highlights", 4: "highlights", 5: "highlights", 6: "highlights", 7: "highlights" },
+  tx: 24,
+  ty: 24,
+  zoom: 0.68,
+  expFilter: "ALL",
+  expFam: "ALL",
+  expSort: "loss",
+  expQuery: ""
+};
+
+// ===================== HELPERS =====================
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function fmtPct(v) { return v == null ? "n/a" : v.toFixed(1) + "%"; }
+function fmtNum(v, d) { return v == null ? "n/a" : v.toFixed(d); }
+function statusMeta(st) {
+  switch (st) {
+    case "WINNER": return { label: "Winner", cls: "badge-winner" };
+    case "CHAMP_PASS": return { label: "Champ pass", cls: "badge-pass" };
+    case "PASS": return { label: "Passed", cls: "badge-pass" };
+    case "NEAR_MISS": return { label: "Near-miss", cls: "badge-nearmiss" };
+    case "CUT": return { label: "Cut", cls: "badge-muted" };
+    case "REJECTED": return { label: "Rejected", cls: "badge-fail" };
+    default: return { label: "Failed", cls: "badge-fail" };
+  }
+}
+
+// ===================== MIND MAP LAYOUT ENGINE =====================
+let lastNodes = [];
+let lastBounds = { width: 1200, height: 800 };
+
+function computeMindMap() {
+  const nodes = [];
+  const edges = [];
+
+  const COL0_X = 36, W0 = 268, H0 = 158;
+  const COL1_X = 374, W1 = 300, H1 = 114;
+  const COL2_X = 744, W2 = 320, H2 = 138;
+  const COL3_X = 1134, W3 = 326, H3 = 88;
+  const GAP_V = 12;
+  const GAP_FAM = 24;
+
+  let curY = 28;
+  const famNodes = [];
+
+  for (const fam of FAMILIES) {
+    const fVars = VARIANTS_BY_FAM[fam.idx];
+    const showRule = state.openRules.has(fam.idx);
+    const mode = state.varMode[fam.idx] || "none";
+    const shownVars = mode === "all" ? fVars : (mode === "highlights" ? fVars.filter(v => v.hl) : []);
+    const hiddenCount = fVars.length - shownVars.length;
+
+    const varRows = shownVars.length + (mode === "highlights" && hiddenCount > 0 ? 1 : 0);
+    const hCol3 = varRows > 0 ? (varRows * H3 + Math.max(0, varRows - 1) * GAP_V) : 0;
+    const hCol2 = showRule ? H2 : 0;
+    const blockH = Math.max(H1, hCol2, hCol3);
+
+    const famY = curY + (blockH - H1) / 2;
+    const famNode = {
+      key: "fam:" + fam.idx, type: "family", famIdx: fam.idx, fam,
+      x: COL1_X, y: famY, w: W1, h: H1,
+      totalVars: fVars.length, passVars: fVars.filter(v => v.ok).length, showRule, mode
+    };
+    nodes.push(famNode);
+    famNodes.push(famNode);
+
+    let parentForVars = famNode;
+    if (showRule) {
+      const ruleY = curY + (blockH - H2) / 2;
+      const ruleNode = {
+        key: "rule:" + fam.idx, type: "rule", famIdx: fam.idx, fam,
+        x: COL2_X, y: ruleY, w: W2, h: H2
+      };
+      nodes.push(ruleNode);
+      edges.push({
+        from: famNode, to: ruleNode, color: fam.color,
+        active: state.selected.type === "family" && state.selected.id === fam.idx
+      });
+      parentForVars = ruleNode;
+    }
+
+    if (varRows > 0) {
+      const varX = showRule ? COL3_X : COL2_X;
+      let vy = curY + (blockH - hCol3) / 2;
+      for (const v of shownVars) {
+        const vn = { key: "var:" + v.id, type: "variant", v, fam, x: varX, y: vy, w: W3, h: H3 };
+        nodes.push(vn);
+        edges.push({
+          from: parentForVars, to: vn, color: fam.color,
+          active: state.selected.type === "variant" && state.selected.id === v.id
+        });
+        vy += H3 + GAP_V;
+      }
+      if (mode === "highlights" && hiddenCount > 0) {
+        const moreNode = {
+          key: "more:" + fam.idx, type: "more", famIdx: fam.idx, fam,
+          hiddenCount, totalVars: fVars.length, x: varX, y: vy, w: W3, h: 48
+        };
+        nodes.push(moreNode);
+        edges.push({ from: parentForVars, to: moreNode, color: fam.color, dashed: true });
+      }
+    }
+    curY += blockH + GAP_FAM;
+  }
+
+  const totalH = Math.max(540, curY + 24);
+  const rootY = (famNodes[0].y + famNodes[famNodes.length - 1].y + H1) / 2 - H0 / 2;
+  const rootNode = { key: "root", type: "root", x: COL0_X, y: Math.max(24, rootY), w: W0, h: H0 };
+  nodes.unshift(rootNode);
+
+  for (const fn of famNodes) {
+    edges.push({
+      from: rootNode, to: fn, color: fn.fam.color, thick: true,
+      active: (state.selected.type === "family" && state.selected.id === fn.famIdx) ||
+              (state.selected.type === "variant" && VARIANT_BY_ID[state.selected.id]?.famIdx === fn.famIdx)
+    });
+  }
+
+  const maxX = Math.max(...nodes.map(n => n.x + n.w)) + 60;
+  lastNodes = nodes;
+  lastBounds = { width: maxX, height: totalH };
+  return { nodes, edges, width: maxX, height: totalH };
+}
+
+function renderMindMap() {
+  const { nodes, edges, width, height } = computeMindMap();
+  const svg = document.getElementById("mm-edges");
+  const container = document.getElementById("mm-nodes");
+
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", height);
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+  let svgHtml = "";
+  for (const e of edges) {
+    const x1 = e.from.x + e.from.w;
+    const y1 = e.from.y + e.from.h / 2;
+    const x2 = e.to.x;
+    const y2 = e.to.y + e.to.h / 2;
+    const dx = Math.max(36, (x2 - x1) * 0.5);
+    const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+    const sw = e.active ? 2.6 : (e.thick ? 1.8 : 1.3);
+    const op = e.active ? 0.92 : (e.dashed ? 0.42 : 0.5);
+    const dash = e.dashed ? ' stroke-dasharray="4 4"' : "";
+    svgHtml += `<path d="${d}" fill="none" stroke="${e.color}" stroke-width="${sw}" stroke-opacity="${op}"${dash} />`;
+  }
+  svg.innerHTML = svgHtml;
+
+  let html = "";
+  for (const n of nodes) {
+    if (n.type === "root") {
+      const sel = state.selected.type === "root" ? " mm-node-selected" : "";
+      html += `
+        <div class="mm-node${sel}" role="button" tabindex="0" data-node-type="root"
+          style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; border-top: 2px solid var(--accent);">
+          <div>
+            <div class="node-meta" style="color:var(--accent); font-weight:600; margin-bottom:0.2rem;">Design space overview</div>
+            <div class="node-title-serif">Preparing for Shabbat Co-op (Waves 1 to 6)</div>
+          </div>
+          <div class="root-stats">
+            <div><strong>84</strong> <span style="color:var(--muted);">ledger</span></div>
+            <div><strong>9,384+</strong> <span style="color:var(--muted);">screened</span></div>
+            <div><strong>18</strong> <span style="color:var(--muted);">Stage 4 pass</span></div>
+            <div><strong style="color:var(--win);">1</strong> <span style="color:var(--muted);">winner</span></div>
+          </div>
+        </div>`;
+    } else if (n.type === "family") {
+      const sel = state.selected.type === "family" && state.selected.id === n.famIdx ? " mm-node-selected" : "";
+      const ruleCls = n.showRule ? "btn btn-sm btn-active" : "btn btn-sm";
+      const varCls = n.mode === "all" ? "btn btn-sm btn-active" : "btn btn-sm";
+      const varLabel = n.mode === "all" ? `Hide variants (${n.totalVars})` : `Show all (${n.totalVars})`;
+      html += `
+        <div class="mm-node${sel}" role="button" tabindex="0" data-node-type="family" data-fam="${n.famIdx}"
+          style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; border-top: 2px solid ${n.fam.color};">
+          <div>
+            <div class="node-row" style="margin-bottom:0.3rem;">
+              <span class="status-tag ${n.fam.tagClass}">${esc(n.fam.tag)}</span>
+              <span class="node-meta">${n.passVars}/${n.totalVars} pass</span>
+            </div>
+            <div class="node-title">${esc(n.fam.short)}</div>
+          </div>
+          <div class="node-btns">
+            <button type="button" data-action="toggle-rule" data-fam="${n.famIdx}" class="${ruleCls}">
+              ${n.showRule ? "Hide rule" : "Show rule"}
+            </button>
+            <button type="button" data-action="toggle-vars" data-fam="${n.famIdx}" class="${varCls}">
+              ${varLabel}
+            </button>
+          </div>
+        </div>`;
+    } else if (n.type === "rule") {
+      const sel = state.selected.type === "family" && state.selected.id === n.famIdx ? " mm-node-selected" : "";
+      html += `
+        <div class="mm-node${sel}" role="button" tabindex="0" data-node-type="family" data-fam="${n.famIdx}"
+          style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; border-top: 2px solid ${n.fam.color};">
+          <div class="node-quote">"${esc(n.fam.rule)}"</div>
+          <div>
+            <div class="node-pc" style="color:var(--win);"><strong>Pro:</strong> ${esc(n.fam.pros[0])}</div>
+            <div class="node-pc" style="color:var(--fail);"><strong>Con:</strong> ${esc(n.fam.cons[0])}</div>
+          </div>
+          <div class="node-meta">${esc(n.fam.simplicity)}</div>
+        </div>`;
+    } else if (n.type === "variant") {
+      const v = n.v;
+      const sel = state.selected.type === "variant" && state.selected.id === v.id ? " mm-node-selected" : "";
+      const winCls = v.status === "WINNER" ? " mm-node-winner" : "";
+      const sm = statusMeta(v.status);
+      const metricsLine = v.loss != null
+        ? `Score <strong>${fmtNum(v.loss, 3)}</strong> | Fam <strong>${fmtPct(v.fm)}</strong> | Ma <strong>${fmtPct(v.ma)}</strong> | Obv <strong>${fmtPct(v.tr)}</strong>`
+        : `<span style="color:var(--muted);">${esc(v.fl.map(f => GATE_LABELS[f] || f).join(", ") || "Cut before full eval")}</span>`;
+      html += `
+        <div class="mm-node${sel}${winCls}" role="button" tabindex="0" data-node-type="variant" data-id="${esc(v.id)}"
+          style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px;">
+          <div class="node-row">
+            <span class="node-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(v.name)}</span>
+            <span class="status-tag ${sm.cls}">${sm.label}</span>
+          </div>
+          <div class="node-meta">${esc(v.row)} | ${v.m}M/${v.c}C | Crunch: ${esc(v.cr)} | Tools: ${esc(v.t)} | Clutter: ${v.cl}</div>
+          <div class="node-metrics">${metricsLine}</div>
+        </div>`;
+    } else if (n.type === "more") {
+      html += `
+        <button type="button" class="mm-node mm-node-more" data-action="expand-fam-all" data-fam="${n.famIdx}"
+          style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; border-color:${n.fam.color};">
+          <span style="font-size:0.8rem; font-weight:600; color:${n.fam.color};">Show ${n.hiddenCount} more variants</span>
+          <span class="node-meta">(${n.totalVars} total)</span>
+        </button>`;
+    }
+  }
+
+  container.innerHTML = html;
+  applyTransform(false);
+}
+
+function applyTransform(animate) {
+  const stage = document.getElementById("mm-stage");
+  stage.classList.toggle("mm-stage-animate", animate);
+  stage.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.zoom})`;
+  document.getElementById("zoom-readout").textContent = Math.round(state.zoom * 100) + "%";
+}
+
+function fitView(animate = true) {
+  const vp = document.getElementById("mm-viewport");
+  const vw = vp.clientWidth || 900;
+  const vh = vp.clientHeight || 640;
+  const pad = 28;
+  const sx = (vw - pad * 2) / Math.max(1, lastBounds.width);
+  const sy = (vh - pad * 2) / Math.max(1, lastBounds.height);
+  state.zoom = Math.max(0.32, Math.min(1.0, Math.min(sx, sy)));
+  state.tx = Math.max(pad, (vw - lastBounds.width * state.zoom) / 2);
+  state.ty = Math.max(pad, (vh - lastBounds.height * state.zoom) / 2);
+  applyTransform(animate);
+}
+
+function focusNode(key, targetZoom = 0.92) {
+  const n = lastNodes.find(x => x.key === key);
+  if (!n) return;
+  const vp = document.getElementById("mm-viewport");
+  const vw = vp.clientWidth || 900;
+  const vh = vp.clientHeight || 640;
+  state.zoom = Math.max(0.45, Math.min(1.2, targetZoom));
+  state.tx = vw / 2 - (n.x + n.w / 2) * state.zoom;
+  state.ty = vh / 2 - (n.y + n.h / 2) * state.zoom;
+  applyTransform(true);
+}
+
+// ===================== INSPECTOR =====================
+function renderBar(label, val, maxVal, fmt, tLo, tHi, status) {
+  const pct = val == null ? 0 : Math.max(0, Math.min(100, (val / maxVal) * 100));
+  const loPct = tLo != null ? (tLo / maxVal) * 100 : null;
+  const hiPct = tHi != null ? (tHi / maxVal) * 100 : null;
+  const barColor = status === "ok" ? "var(--win)" : (status === "warn" ? "var(--warn)" : (status === "fail" ? "var(--fail)" : "var(--accent)"));
+  const targetSpan = (loPct != null && hiPct != null)
+    ? `<div class="bar-target" style="left:${loPct}%; width:${hiPct - loPct}%;"></div>`
+    : "";
+  return `
+    <div class="metric-row">
+      <div class="metric-head">
+        <span style="color:var(--muted);">${esc(label)}</span>
+        <span style="font-weight:700; font-variant-numeric:tabular-nums; color:${val == null ? 'var(--muted)' : barColor};">${esc(fmt)}</span>
+      </div>
+      <div class="bar-track">
+        ${targetSpan}
+        <div class="bar-fill" style="width:${pct}%; background:${barColor};"></div>
+      </div>
+    </div>`;
+}
+
+function renderInspector(openMobileSheet = false) {
+  const crumb = document.getElementById("ins-crumb");
+  const body = document.getElementById("ins-body");
+  const locateBtn = document.getElementById("btn-locate-map");
+  locateBtn.classList.toggle("hidden", state.view !== "explorer" || state.selected.type !== "variant");
+
+  if (state.selected.type === "root") {
+    crumb.textContent = "Overview";
+    body.innerHTML = `
+      <div>
+        <h2 class="ins-title">Preparing for Shabbat Co-op Exploration (Waves 1 to 6)</h2>
+        <p style="color:var(--muted); margin:0.4rem 0 0;">
+          Six iterative design waves exploring 8 rule families across 84 Stage 4 ledger evaluations, 9,384+ screened setup configurations, 10 500-seed Champions, and 34 manual blind playtest games, keeping 100% fidelity to the printed 72-card deck.
+        </p>
+      </div>
+      <section class="ins-section">
+        <h3 class="ins-h3">Five proven design laws</h3>
+        <ol class="ins-list">
+          <li><strong>Simpler beat stacked:</strong> Zero Crunch with 0 Red Rooms (5/5/5/5, cost 2.0) beat every 2- and 3-rule stack.</li>
+          <li><strong>AI solvability is not human fun:</strong> Edition B won 93% with Master AI yet went 0 to 7 in blind human play.</li>
+          <li><strong>Never pair Event Peek with calm pacing:</strong> Peek plus Crunch at 2 or Zero Crunch creates 49% to 71% obvious turns.</li>
+          <li><strong>Action inflation kills agency:</strong> One More Thing, Final Sprint, and Buddy Tidy spiked obvious turns to 47% to 80%.</li>
+          <li><strong>Honoring printed cards improved design:</strong> Cutting Ice Coffee on Blocked led directly to Zero Crunch.</li>
+        </ol>
+      </section>
+      <section class="ins-section">
+        <h3 class="ins-h3">Co-op Standard passing gate bands</h3>
+        <div class="ins-two-col" style="border-top:0; margin-top:0; padding-top:0;">
+          <div>Family (Mixed): <strong>55% to 75%</strong></div>
+          <div>Master win rate: <strong>80% to 95%</strong></div>
+          <div>Family/Master ratio: <strong>0.65 to 0.90</strong></div>
+          <div>Obvious turns: <strong>40.0% or less</strong></div>
+          <div>Decision breadth: <strong>1.80 to 4.00</strong></div>
+          <div>Unused helper: <strong>35.0% or less</strong></div>
+          <div>Unwinnable deals: <strong>3.0% or less</strong></div>
+          <div>Complexity cost: <strong>4.0 or less</strong></div>
+        </div>
+      </section>
+      <section class="ins-section">
+        <h3 class="ins-h3" style="color:var(--win);">Independent Ombudsman verification</h3>
+        <p style="margin:0;">Ombudsman <code>verify.py</code>: <strong>330/330 pass</strong> (0 fail). Mutant meta-tests: <strong>35/35 killed (100%)</strong>. Pytest: <strong>121 passed</strong>.</p>
+      </section>`;
+  } else if (state.selected.type === "family") {
+    const f = FAMILIES[state.selected.id];
+    const fVars = [...VARIANTS_BY_FAM[f.idx]].sort((a, b) => (a.loss ?? 99) - (b.loss ?? 99));
+    crumb.textContent = `Rule family ${f.idx + 1} of 8`;
+    body.innerHTML = `
+      <div>
+        <div class="ins-tags">
+          <span class="status-tag ${f.tagClass}">${esc(f.tag)}</span>
+          <span style="font-size:0.8rem; color:var(--muted);">${fVars.filter(v => v.ok).length} passed of ${fVars.length} tracked</span>
+        </div>
+        <h2 class="ins-title">${esc(f.title)}</h2>
+      </div>
+      <section class="ins-section">
+        <h3 class="ins-h3">One-sentence player rule</h3>
+        <p style="margin:0 0 0.5rem;">"${esc(f.rule)}"</p>
+        <p style="margin:0 0 0.25rem; font-size:0.82rem; color:var(--muted);"><strong style="color:var(--ink);">Simplicity and cost:</strong> ${esc(f.simplicity)}</p>
+        <p style="margin:0; font-size:0.82rem; color:var(--muted);"><strong style="color:var(--ink);">Sweep scale:</strong> ${esc(f.sweepScale)}</p>
+      </section>
+      <section class="ins-section">
+        <h3 class="ins-h3" style="color:var(--win);">Pros</h3>
+        <ul class="ins-list">${f.pros.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+      </section>
+      <section class="ins-section">
+        <h3 class="ins-h3" style="color:var(--fail);">Cons and limits</h3>
+        <ul class="ins-list">${f.cons.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
+      </section>
+      <section class="ins-section">
+        <div class="node-row" style="margin-bottom:0.45rem;">
+          <h3 class="ins-h3" style="margin:0;">Variants in family (${fVars.length})</h3>
+          <button type="button" class="link-btn" data-action="expand-fam-all" data-fam="${f.idx}">Show all on map</button>
+        </div>
+        <div class="fam-var-list">
+          ${fVars.map(v => {
+            const sm = statusMeta(v.status);
+            return `
+              <button type="button" class="fam-var-btn" data-inspect-var="${esc(v.id)}">
+                <div style="min-width:0;">
+                  <div style="font-size:0.82rem; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(v.name)}</div>
+                  <div style="font-size:0.75rem; color:var(--muted); font-variant-numeric:tabular-nums;">${esc(v.row)} | ${v.m}M/${v.c}C | Crunch: ${esc(v.cr)} | Clutter: ${v.cl}</div>
+                </div>
+                <div style="text-align:right; flex-shrink:0;">
+                  <span class="status-tag ${sm.cls}">${sm.label}</span>
+                  <div style="font-size:0.75rem; color:var(--muted); font-variant-numeric:tabular-nums;">${v.loss != null ? "Score " + fmtNum(v.loss, 3) : "n/a"}</div>
+                </div>
+              </button>`;
+          }).join("")}
+        </div>
+      </section>`;
+  } else {
+    const v = VARIANT_BY_ID[state.selected.id];
+    if (!v) return;
+    const sm = statusMeta(v.status);
+    crumb.textContent = `${v.fam.short} | ${v.row}`;
+
+    const isHard = v.id === "wave10_coop_hard";
+    const isGrem = v.id === "wave10_grem_10m";
+    const fmSt = v.fm == null ? "info" : (isHard || isGrem ? "info" : (v.fm >= 55 && v.fm <= 75 ? "ok" : "fail"));
+    const maSt = v.ma == null ? "info" : (isHard ? (v.ma >= 60 && v.ma <= 80 ? "ok" : "fail") : (isGrem ? "info" : (v.ma >= 80 && v.ma <= 95 ? "ok" : "fail")));
+    const rfSt = v.rf == null ? "info" : (isHard || isGrem ? "info" : (v.rf >= 0.65 && v.rf <= 0.90 ? "ok" : "fail"));
+    const trSt = v.tr == null ? "info" : (v.tr <= 40 ? "ok" : "fail");
+    const beSt = v.be == null ? "info" : (v.be >= 1.8 && v.be <= 4.0 ? "ok" : "fail");
+    const dhSt = v.dh == null ? "info" : (v.dh <= 35 ? "ok" : "fail");
+
+    const champHtml = v.champ ? `
+      <section class="ins-section">
+        <div class="node-row" style="margin-bottom:0.45rem;">
+          <h3 class="ins-h3" style="margin:0;">500-seed Champion (4001 to 4500)</h3>
+          <span class="status-tag ${v.champ.passed ? 'badge-winner' : 'badge-nearmiss'}">${v.champ.passed ? 'Passed (0 flags)' : 'Failed: ' + esc(v.champ.failed.join(', '))}</span>
+        </div>
+        <div class="ins-two-col" style="border-top:0; margin-top:0; padding-top:0;">
+          <div>Overall score: <strong>${fmtNum(v.champ.tcheb, 3)}</strong></div>
+          <div>Child win: <strong>${fmtPct(v.champ.ch)}</strong></div>
+          <div>Family (Mixed): <strong>${fmtPct(v.champ.fm)}</strong></div>
+          <div>Master win: <strong>${fmtPct(v.champ.ma)}</strong></div>
+          <div>Obvious turns: <strong>${fmtPct(v.champ.tr)}</strong></div>
+          <div>Meaningful choices: <strong>${fmtPct(v.champ.dil)}</strong></div>
+          <div>Close finishes: <strong>${fmtPct(v.champ.nl)}</strong></div>
+          <div>Unused helper: <strong>${fmtPct(v.champ.dh)}</strong></div>
+          <div>Calibration ECE: <strong>${fmtNum(v.champ.ec, 4)}</strong></div>
+          <div>Avg rounds: <strong>${fmtNum(v.champ.mr, 2)}</strong></div>
+        </div>
+        ${v.champ.mcnemar ? `<p style="margin:0.45rem 0 0; font-size:0.8rem; color:var(--muted);">${esc(v.champ.mcnemar)}</p>` : ""}
+      </section>` : "";
+
+    const vaultHtml = v.vault ? `
+      <section class="ins-section">
+        <div class="node-row" style="margin-bottom:0.35rem;">
+          <h3 class="ins-h3" style="margin:0;">Sealed Holdout Vault (9001 to 9100)</h3>
+          <span class="status-tag ${v.vault.status === 'PASS' ? 'badge-winner' : (v.vault.status === 'GAMEPLAY_PASS' ? 'badge-pass' : 'badge-fail')}">${esc(v.vault.badge)}</span>
+        </div>
+        <p style="margin:0; font-size:0.84rem;">${esc(v.vault.text)}</p>
+      </section>` : "";
+
+    const playHtml = v.play ? `
+      <section class="ins-section">
+        <div class="node-row" style="margin-bottom:0.35rem;">
+          <h3 class="ins-h3" style="margin:0;">Blind human-style playtest</h3>
+          <span class="status-tag badge-pass">${esc(v.play.badge)}</span>
+        </div>
+        <div style="font-weight:600; font-size:0.84rem;">${esc(v.play.verdict)}</div>
+        <div style="color:var(--muted); font-size:0.8rem; margin-bottom:0.35rem;">${esc(v.play.record)}</div>
+        <p style="margin:0; font-size:0.84rem;">${esc(v.play.summary)}</p>
+        <blockquote class="ins-quote">${esc(v.play.quote)}</blockquote>
+      </section>` : "";
+
+    const failHtml = v.fl.length > 0 ? `
+      <section class="ins-section">
+        <h3 class="ins-h3" style="color:var(--fail);">Failed or cut reasons</h3>
+        <ul class="ins-list">${v.fl.map(f => `<li><strong>${esc(f)}:</strong> ${esc(GATE_LABELS[f] || f)}</li>`).join("")}</ul>
+      </section>` : "";
+
+    body.innerHTML = `
+      <div>
+        <div class="ins-tags">
+          <span class="status-tag ${sm.cls}">${sm.label}</span>
+          <span class="status-tag badge-muted">${esc(v.row)}</span>
+          <button type="button" class="link-btn" data-inspect-fam="${v.famIdx}">${esc(v.fam.short)}</button>
+        </div>
+        <h2 class="ins-title">${esc(v.name)}</h2>
+        <div class="ins-id">${esc(v.id)}</div>
+      </div>
+
+      <section class="ins-section">
+        <h3 class="ins-h3">Exact setup recipe</h3>
+        <dl class="ins-kv-grid">
+          <div><dt>Chores</dt><dd>${v.m}</dd></div>
+          <div><dt>Clocks</dt><dd>${v.c}</dd></div>
+          <div><dt>Crunch</dt><dd>${esc(v.cr)}</dd></div>
+          <div><dt>Tools</dt><dd>${esc(v.t)}</dd></div>
+          <div><dt>Clutter</dt><dd>${v.cl}</dd></div>
+          <div><dt>Time Flies</dt><dd>${v.btf ? "Boxed" : "In deck"}</dd></div>
+        </dl>
+        ${v.ex.length ? `<div class="ins-tags" style="margin-top:0.55rem;">${v.ex.map(x => `<span class="status-tag badge-pass">${esc(x)}</span>`).join("")}</div>` : ""}
+      </section>
+
+      ${v.note ? `<section class="ins-section"><p style="margin:0; font-size:0.84rem;">${esc(v.note)}</p></section>` : ""}
+
+      ${v.loss != null ? `
+      <section class="ins-section">
+        <div class="node-row" style="margin-bottom:0.55rem;">
+          <h3 class="ins-h3" style="margin:0;">${v.isLedger ? "Stage 4 scorecard (200 seeds)" : "Stage 3 screening (120 seeds)"}</h3>
+          <span style="font-size:0.82rem; font-weight:700; font-variant-numeric:tabular-nums; color:${v.ok ? 'var(--win)' : 'var(--ink)'};">Score: ${fmtNum(v.loss, 3)}</span>
+        </div>
+        ${renderBar("Family (Mixed) win rate (target 55% to 75%)", v.fm, 100, fmtPct(v.fm), 55, 75, fmSt)}
+        ${renderBar("Master win rate (target 80% to 95%)", v.ma, 100, fmtPct(v.ma), 80, 95, maSt)}
+        ${renderBar("Child win rate", v.ch, 100, fmtPct(v.ch), null, null, "info")}
+        ${renderBar("Family/Master ratio (target 0.65 to 0.90)", v.rf != null ? v.rf * 100 : null, 100, fmtNum(v.rf, 3), 65, 90, rfSt)}
+        ${renderBar("Meaningful choices", v.dil, 60, fmtPct(v.dil), null, null, "info")}
+        ${renderBar("Obvious turns (40% or less)", v.tr, 100, fmtPct(v.tr), 0, 40, trSt)}
+        ${renderBar("Close finishes", v.nl, 100, fmtPct(v.nl), null, null, "info")}
+        ${renderBar("Unused helper rate (35% or less)", v.dh, 70, fmtPct(v.dh), 0, 35, dhSt)}
+        <div class="ins-two-col">
+          <div>Decision breadth: <strong style="color:${beSt === 'fail' ? 'var(--fail)' : 'var(--ink)'};">${fmtNum(v.be, 2)}</strong></div>
+          <div>Suspense and drama: <strong>${fmtNum(v.sp, 3)}</strong></div>
+          <div>Avg rounds: <strong>${fmtNum(v.mr, 2)}</strong></div>
+          <div>Calibration ECE: <strong>${fmtNum(v.ec, 4)}</strong></div>
+        </div>
+      </section>` : ""}
+
+      ${failHtml}
+      ${champHtml}
+      ${vaultHtml}
+      ${playHtml}`;
+  }
+
+  if (openMobileSheet && window.innerWidth <= 1120) {
+    openMobileDrawer();
+  }
+}
+
+function openMobileDrawer() {
+  document.getElementById("inspector-backdrop").classList.add("drawer-open");
+  document.getElementById("btn-close-sheet").focus();
+}
+function closeMobileDrawer() {
+  document.getElementById("inspector-backdrop").classList.remove("drawer-open");
+}
+
+// ===================== TABLE EXPLORER =====================
+function getFilteredVariants() {
+  const q = state.expQuery.trim().toLowerCase();
+  const list = VARIANTS.filter(v => {
+    if (state.expFam !== "ALL" && String(v.famIdx) !== state.expFam) return false;
+    if (state.expFilter === "PLAYTESTED" && !v.play) return false;
+    if (state.expFilter === "PASS" && !v.ok) return false;
+    if (state.expFilter === "CHAMP" && !v.champ) return false;
+    if (state.expFilter === "NEARMISS" && v.status !== "NEAR_MISS") return false;
+    if (state.expFilter === "REJECTED" && v.famIdx !== 7) return false;
+    if (q) {
+      const hay = [
+        v.id, v.name, v.row, v.fam.title, v.fam.rule,
+        `${v.m}m/${v.c}c`, `cr:${v.cr}`, v.t, `${v.cl}cl`,
+        v.ex.join(" "), v.fl.join(" "), v.note || "",
+        v.play ? (v.play.verdict + " " + v.play.summary + " " + v.play.quote) : "",
+        v.vault ? v.vault.text : ""
+      ].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const s = state.expSort;
+  list.sort((a, b) => {
+    if (s === "loss") return (a.loss ?? 999) - (b.loss ?? 999);
+    if (s === "fm") return (b.fm ?? -1) - (a.fm ?? -1);
+    if (s === "ma") return (b.ma ?? -1) - (a.ma ?? -1);
+    if (s === "tr") return (a.tr ?? 999) - (b.tr ?? 999);
+    if (s === "dil") return (b.dil ?? -1) - (a.dil ?? -1);
+    return a.idx - b.idx;
+  });
+  return list;
+}
+
+function renderExplorer() {
+  const list = getFilteredVariants();
+  document.getElementById("exp-count").textContent = `Showing ${list.length} of ${VARIANTS.length} variants`;
+
+  document.getElementById("exp-tbody").innerHTML = list.map(v => {
+    const sm = statusMeta(v.status);
+    const sel = state.selected.type === "variant" && state.selected.id === v.id ? "row-selected" : "";
+    const vpTags = [];
+    if (v.champ) vpTags.push(`<span class="status-tag ${v.champ.passed ? 'badge-winner' : 'badge-nearmiss'}">Champ ${fmtNum(v.champ.tcheb, 2)}</span>`);
+    if (v.vault) vpTags.push(`<span class="status-tag ${v.vault.status === 'PASS' ? 'badge-winner' : (v.vault.status === 'GAMEPLAY_PASS' ? 'badge-pass' : 'badge-fail')}">${esc(v.vault.badge)}</span>`);
+    if (v.play) vpTags.push(`<span class="status-tag badge-pass">${esc(v.play.badge)}</span>`);
+    return `
+      <tr tabindex="0" data-inspect-var="${esc(v.id)}" class="${sel}">
+        <td>
+          <div class="row-name">${esc(v.name)}</div>
+          <div class="row-sub">${esc(v.row)} | ${esc(v.fam.short)} | ${v.m}M/${v.c}C | Crunch: ${esc(v.cr)} | Tools: ${esc(v.t)} | Clutter: ${v.cl}</div>
+        </td>
+        <td><span class="status-tag ${sm.cls}">${sm.label}</span></td>
+        <td class="num mono-num" style="font-weight:700;">${fmtNum(v.loss, 3)}</td>
+        <td class="num mono-num" style="white-space:nowrap;">${fmtPct(v.ch)} / <strong>${fmtPct(v.fm)}</strong> / <strong>${fmtPct(v.ma)}</strong></td>
+        <td class="num mono-num">${fmtPct(v.dil)}</td>
+        <td class="num mono-num" style="color:${v.tr != null && v.tr > 40 ? 'var(--fail)' : 'var(--ink)'};">${fmtPct(v.tr)}</td>
+        <td class="num mono-num">${fmtPct(v.nl)}</td>
+        <td class="num mono-num" style="color:${v.dh != null && v.dh > 35 ? 'var(--fail)' : 'var(--ink)'};">${fmtPct(v.dh)}</td>
+        <td><div class="ins-tags">${vpTags.join("") || '<span style="color:var(--muted);">None</span>'}</div></td>
+      </tr>`;
+  }).join("");
+
+  document.getElementById("exp-mobile-list").innerHTML = list.map(v => {
+    const sm = statusMeta(v.status);
+    return `
+      <button type="button" class="mobile-row" data-inspect-var="${esc(v.id)}">
+        <div class="node-row">
+          <strong style="font-size:0.88rem;">${esc(v.name)}</strong>
+          <span class="status-tag ${sm.cls}">${sm.label}</span>
+        </div>
+        <div class="row-sub">${esc(v.row)} | ${esc(v.fam.short)} | ${v.m}M/${v.c}C | Score <strong>${fmtNum(v.loss, 3)}</strong></div>
+        <div style="font-size:0.8rem; font-variant-numeric:tabular-nums;">Family <strong>${fmtPct(v.fm)}</strong> | Master <strong>${fmtPct(v.ma)}</strong> | Obvious <strong>${fmtPct(v.tr)}</strong> | Choices <strong>${fmtPct(v.dil)}</strong></div>
+      </button>`;
+  }).join("");
+}
+
+// ===================== PRESETS & VIEW SWITCHING =====================
+function setPreset(p) {
+  state.preset = p;
+  for (const id of ["preset-exec", "preset-all", "preset-fams"]) {
+    document.getElementById(id).classList.toggle("btn-active", id === "preset-" + p);
+  }
+  if (p === "exec") {
+    state.openRules = new Set([0, 1, 2, 3, 4, 5, 6, 7]);
+    for (let i = 0; i < 8; i++) state.varMode[i] = "highlights";
+  } else if (p === "all") {
+    state.openRules = new Set([0, 1, 2, 3, 4, 5, 6, 7]);
+    for (let i = 0; i < 8; i++) state.varMode[i] = "all";
+  } else if (p === "fams") {
+    state.openRules = new Set();
+    for (let i = 0; i < 8; i++) state.varMode[i] = "none";
+  }
+  renderMindMap();
+  fitView(true);
+}
+
+function setView(v) {
+  state.view = v;
+  const isMap = v === "map";
+  document.getElementById("view-map").classList.toggle("hidden", !isMap);
+  document.getElementById("view-explorer").classList.toggle("hidden", isMap);
+  document.getElementById("tab-map").setAttribute("aria-pressed", String(isMap));
+  document.getElementById("tab-explorer").setAttribute("aria-pressed", String(!isMap));
+  if (!isMap) renderExplorer();
+  else renderMindMap();
+  renderInspector(false);
+}
+
+function locateVariantOnMap(vid) {
+  const v = VARIANT_BY_ID[vid];
+  if (!v) return;
+  state.selected = { type: "variant", id: vid };
+  state.openRules.add(v.famIdx);
+  if (!v.hl || state.varMode[v.famIdx] === "none") {
+    state.varMode[v.famIdx] = v.hl ? "highlights" : "all";
+  }
+  closeMobileDrawer();
+  setView("map");
+  renderMindMap();
+  focusNode("var:" + vid, 0.92);
+  renderInspector(false);
+}
+
+function selectNodeEl(nodeEl) {
+  const nt = nodeEl.dataset.nodeType;
+  if (nt === "root") state.selected = { type: "root", id: "root" };
+  else if (nt === "family") state.selected = { type: "family", id: Number(nodeEl.dataset.fam) };
+  else if (nt === "variant") state.selected = { type: "variant", id: nodeEl.dataset.id };
+  renderMindMap();
+  renderInspector(true);
+}
+
+// ===================== EVENTS =====================
+function initEvents() {
+  const famSel = document.getElementById("exp-fam");
+  for (const f of FAMILIES) {
+    const opt = document.createElement("option");
+    opt.value = String(f.idx);
+    opt.textContent = `${f.short} (${VARIANTS_BY_FAM[f.idx].length})`;
+    famSel.appendChild(opt);
+  }
+
+  document.getElementById("tab-map").addEventListener("click", () => setView("map"));
+  document.getElementById("tab-explorer").addEventListener("click", () => setView("explorer"));
+  document.getElementById("preset-exec").addEventListener("click", () => setPreset("exec"));
+  document.getElementById("preset-all").addEventListener("click", () => setPreset("all"));
+  document.getElementById("preset-fams").addEventListener("click", () => setPreset("fams"));
+  document.getElementById("btn-fit").addEventListener("click", () => fitView(true));
+  document.getElementById("btn-zoom-in").addEventListener("click", () => {
+    state.zoom = Math.min(1.5, state.zoom * 1.18);
+    applyTransform(true);
+  });
+  document.getElementById("btn-zoom-out").addEventListener("click", () => {
+    state.zoom = Math.max(0.28, state.zoom / 1.18);
+    applyTransform(true);
+  });
+  document.getElementById("btn-jump-winner").addEventListener("click", () => {
+    locateVariantOnMap("coop_t1_noblk_nocrunch_14m");
+    if (window.innerWidth <= 1120) openMobileDrawer();
+  });
+  document.getElementById("btn-locate-map").addEventListener("click", () => {
+    if (state.selected.type === "variant") locateVariantOnMap(state.selected.id);
+  });
+  document.getElementById("btn-close-sheet").addEventListener("click", closeMobileDrawer);
+  document.getElementById("inspector-backdrop").addEventListener("click", e => {
+    if (e.target.id === "inspector-backdrop" && window.innerWidth <= 1120) closeMobileDrawer();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") closeMobileDrawer();
+  });
+
+  document.getElementById("mm-nodes").addEventListener("click", e => {
+    const actBtn = e.target.closest("[data-action]");
+    if (actBtn) {
+      e.stopPropagation();
+      const act = actBtn.dataset.action;
+      const fi = Number(actBtn.dataset.fam);
+      if (act === "toggle-rule") {
+        if (state.openRules.has(fi)) state.openRules.delete(fi);
+        else state.openRules.add(fi);
+      } else if (act === "toggle-vars") {
+        state.varMode[fi] = state.varMode[fi] === "all" ? "none" : "all";
+      } else if (act === "expand-fam-all") {
+        state.openRules.add(fi);
+        state.varMode[fi] = "all";
+      }
+      state.preset = "custom";
+      renderMindMap();
+      return;
+    }
+    const nodeEl = e.target.closest("[data-node-type]");
+    if (nodeEl) selectNodeEl(nodeEl);
+  });
+
+  document.getElementById("mm-nodes").addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.target.closest("button")) return;
+    const nodeEl = e.target.closest("[data-node-type]");
+    if (nodeEl) {
+      e.preventDefault();
+      selectNodeEl(nodeEl);
+    }
+  });
+
+  document.body.addEventListener("click", e => {
+    const vBtn = e.target.closest("[data-inspect-var]");
+    if (vBtn) {
+      state.selected = { type: "variant", id: vBtn.dataset.inspectVar };
+      if (state.view === "explorer") renderExplorer();
+      else renderMindMap();
+      renderInspector(true);
+      return;
+    }
+    const fBtn = e.target.closest("[data-inspect-fam]");
+    if (fBtn) {
+      state.selected = { type: "family", id: Number(fBtn.dataset.inspectFam) };
+      if (state.view === "map") renderMindMap();
+      renderInspector(true);
+      return;
+    }
+    const expFamBtn = e.target.closest("#ins-body [data-action='expand-fam-all']");
+    if (expFamBtn) {
+      const fi = Number(expFamBtn.dataset.fam);
+      state.openRules.add(fi);
+      state.varMode[fi] = "all";
+      closeMobileDrawer();
+      setView("map");
+      renderMindMap();
+      focusNode("fam:" + fi, 0.82);
+    }
+  });
+
+  document.getElementById("exp-tbody").addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const row = e.target.closest("tr[data-inspect-var]");
+    if (row) {
+      e.preventDefault();
+      state.selected = { type: "variant", id: row.dataset.inspectVar };
+      renderExplorer();
+      renderInspector(true);
+    }
+  });
+
+  document.getElementById("exp-search").addEventListener("input", e => {
+    state.expQuery = e.target.value;
+    renderExplorer();
+  });
+  document.getElementById("exp-fam").addEventListener("change", e => {
+    state.expFam = e.target.value;
+    renderExplorer();
+  });
+  document.getElementById("exp-sort").addEventListener("change", e => {
+    state.expSort = e.target.value;
+    renderExplorer();
+  });
+  document.getElementById("exp-chips").addEventListener("click", e => {
+    const btn = e.target.closest("[data-filter]");
+    if (!btn) return;
+    state.expFilter = btn.dataset.filter;
+    for (const b of document.querySelectorAll("#exp-chips [data-filter]")) {
+      b.classList.toggle("btn-active", b === btn);
+    }
+    renderExplorer();
+  });
+
+  const vp = document.getElementById("mm-viewport");
+  let dragging = false, startX = 0, startY = 0, origTx = 0, origTy = 0;
+
+  vp.addEventListener("pointerdown", e => {
+    if (e.target.closest(".mm-node")) return;
+    dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    origTx = state.tx;
+    origTy = state.ty;
+    vp.setPointerCapture(e.pointerId);
+  });
+  vp.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    state.tx = origTx + (e.clientX - startX);
+    state.ty = origTy + (e.clientY - startY);
+    applyTransform(false);
+  });
+  vp.addEventListener("pointerup", () => { dragging = false; });
+  vp.addEventListener("pointercancel", () => { dragging = false; });
+
+  vp.addEventListener("wheel", e => {
+    e.preventDefault();
+    const rect = vp.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.1 : 0.91;
+    const nextZoom = Math.max(0.28, Math.min(1.6, state.zoom * factor));
+    const ratio = nextZoom / state.zoom;
+    state.tx = mx - (mx - state.tx) * ratio;
+    state.ty = my - (my - state.ty) * ratio;
+    state.zoom = nextZoom;
+    applyTransform(false);
+  }, { passive: false });
+
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 1120) closeMobileDrawer();
+  });
+}
+
+initEvents();
+setView("map");
+setPreset("exec");
+renderInspector(false);
+</script>
+</body>
+</html>

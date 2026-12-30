@@ -1,3 +1,5 @@
+> **HISTORICAL — SUPERSEDED BY `RULES.md` (Clean House, Zero Crunch).** Kept for design history only; do not use as current game rules.
+
 # Phase 0 Report (v2 — Post-Audit Hardened): Proof-of-Intelligence & Empirical Baseline Diagnosis (`v3_official`)
 
 > [!TIP]

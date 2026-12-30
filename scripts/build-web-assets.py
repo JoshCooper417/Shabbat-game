@@ -66,14 +66,21 @@ def main() -> None:
         im = im.crop(box).resize((240, 240), Image.Resampling.LANCZOS)
         im.save(os.path.join(avatars_out, f"{key}.webp"), "WEBP", quality=90, method=6)
 
-    # 4. Illustrated 16-page Small Booklet
+    # 4. Cooperative 12-page Rulebook + 2-page Gremlin Draft (all exact 750x1023 WebP)
+    for stale in glob.glob(os.path.join(booklet_out, "small_booklet_page_*.webp")):
+        os.remove(stale)
     booklet_count = 0
-    for src in sorted(glob.glob(os.path.join(PRINT_PACK, "04_Small_Booklet", "*.png"))):
-        stem = os.path.splitext(os.path.basename(src))[0]
-        im = Image.open(src).convert("RGB")
-        im = im.resize(BOOKLET_SIZE, Image.Resampling.LANCZOS)
-        im.save(os.path.join(booklet_out, f"{stem}.webp"), "WEBP", quality=88, method=6)
+    for i in range(1, 13):
+        src = os.path.join(PRINT_PACK, "04_Small_Booklet", f"coop_booklet_page_{i:02d}.png")
+        im = Image.open(src).convert("RGB").resize(BOOKLET_SIZE, Image.Resampling.LANCZOS)
+        im.save(os.path.join(booklet_out, f"coop_booklet_page_{i:02d}.webp"), "WEBP", quality=88, method=6)
         booklet_count += 1
+    for idx, src_num in enumerate((12, 13), start=1):
+        src = os.path.join(PRINT_PACK, "04_Small_Booklet", f"small_booklet_page_{src_num:02d}.png")
+        if os.path.exists(src):
+            im = Image.open(src).convert("RGB").resize(BOOKLET_SIZE, Image.Resampling.LANCZOS)
+            im.save(os.path.join(booklet_out, f"gremlin_booklet_page_{idx:02d}.webp"), "WEBP", quality=88, method=6)
+            booklet_count += 1
 
     # 5. Cover family illustration for Start Screen hero
     cover = Image.open(os.path.join(PRINT_PACK, "04_Small_Booklet", "small_booklet_page_01.png")).convert("RGB")

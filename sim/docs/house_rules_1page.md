@@ -1,3 +1,5 @@
+> **HISTORICAL — SUPERSEDED BY `RULES.md` (Clean House, Zero Crunch).** Kept for design history only; do not use as current game rules.
+
 # Preparing for Shabbat — Cooper Family House Rules
 *Version 3 Printed-Card Edition · 1–4 Players · Ages 6+ · Teach in Under 60 Seconds*
 

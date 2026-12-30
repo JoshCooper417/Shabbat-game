@@ -420,13 +420,13 @@ test.describe('03 · All Event Types, Abba Clutter Guard, Reshuffle, Undo, Modal
     await page.getByTestId('modal-close-btn').click();
     await expect(page.getByTestId('inspect-modal')).toHaveCount(0);
 
-    // Open 16-Page Rulebook -> flip to Page 2 -> close
+    // Open 12-Page Co-op Rulebook -> flip to Page 2 -> close
     await openNavMenuIfMobile(page);
     await page.getByTestId('nav-rulebook-btn').click();
     await expect(page.getByTestId('booklet-modal')).toBeVisible();
-    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 16');
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 12');
     await page.getByTestId('booklet-next-btn').click();
-    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 2 of 16');
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 2 of 12');
     await page.getByTestId('modal-close-btn').click();
 
     // Open 72-Card Gallery -> close

@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "updated_at": "2026-12-30T05:56:43Z",
+  "rules_version": "coop_clean_house_zero_crunch_12pp+gremlin_pending",
+  "base_commit": "71004b7",
+  "printed_deck_frozen": true,
+  "coop_pdfs": {
+    "pocket_2p75x3p75": {
+      "path": "print-pack/04_Small_Booklet/Preparing_for_Shabbat_Coop_Rulebook_12pp_Pocket_2.75x3.75.pdf",
+      "sha256": "7c6094fdd7d692d66dcaff1a3baf5c77b3d6e9227a7277db7b11839f9a44c29d",
+      "pages": 12,
+      "size_pt": [
+        198.0,
+        270.0
+      ]
+    },
+    "a4_fold_to_a5_duplex": {
+      "path": "print-pack/04_Small_Booklet/Preparing_for_Shabbat_Coop_Rulebook_12pp_A4_Fold_to_A5_Duplex.pdf",
+      "sha256": "25b1b65f323baa6a5f3f74ab8f4bc717a2bf4c6dfc7b647ad95ce9fc5b07604f",
+      "pages": 6,
+      "size_pt": [
+        841.9,
+        595.3
+      ]
+    },
+    "a4_cut_fold_to_a6_duplex": {
+      "path": "print-pack/04_Small_Booklet/Preparing_for_Shabbat_Coop_Rulebook_12pp_A4_Cut_and_Fold_to_A6_Duplex.pdf",
+      "sha256": "d244790b715e663e0696bf5a4969c3580a6e000b003afc1ea9575669e7af4893",
+      "pages": 6,
+      "size_pt": [
+        595.3,
+        841.9
+      ]
+    }
+  },
+  "ai_weights": {
+    "coop_int8_sha256": "d13a329b58cb157b20445d92396878307cd663fb0b686546deae586542f5781e",
+    "coop_float32_checkpoint": "ft_c2.bin",
+    "coop_float32_sha256": "f668dfb6d3a4572f2bf983f0402d7ee47118090464f85398a2ede64d4dc8087c",
+    "gremlin_int8_sha256": "9dc080a620fb89cac49a3bc69996a49f7dc34856e4c4073864eb193fa466fa1d",
+    "gremlin_float32_checkpoint": "gaz2_gen22_gremlin.bin",
+    "gremlin_float32_sha256": "1454c32da81b2deb417038355e1ad22f22538b897c07770f62d4f98d36ec5a18"
+  },
+  "drive_ids": {
+    "coop_checkpoint_folder_id": "1R6cDW2wRFMeLneDN2jC0zAgfthiHwVbj",
+    "coop_ft_c2_drive_id": "1IJzOHyAZx4mAja0me4CgMVkGn2WBX-Ec",
+    "gremlin_gaz2_drive_id": "1NrANC61fbtLDw5ydUG-yfVsPZCiGgTm9",
+    "final_prints_folder_id": "1j_qG4m1OH8dMNhXiQJgeSSUQkMpqDB1z",
+    "booklet_live_folder_id": "1YR-gDhUH4jWOgbvhOwCj3yDW4JZLWnKQ",
+    "archive_folder_id": "1ooFo9lVdupAuBrZLBtlbRovAVSs9OwKJ",
+    "a5_pdf_drive_id": "1cyG5dllTS3frhi4Ya8qG9tdlPT-pGpls",
+    "a6_pdf_drive_id": "1ig6K6hKLHo24DF_VuA8iI6h0oXJpoxk8",
+    "pocket_pdf_drive_id": "14avES3K4wpkBhxBAZo2O_KNVqaWLGJPf"
+  },
+  "coop_booklet_pages": {
+    "01": {
+      "png_sha256": "f6c5e52fd551f4949fe78d446d1b38b3eaacfda2c2b8370a3564c898a79ca282",
+      "webp_sha256": "7365344d1ae4369a9e31414f3bc1f9d0b5bd58bbfb91a7a294039b0820c7b3f9"
+    },
+    "02": {
+      "png_sha256": "fe9ce42c81f71ad500470a9e4cbd63ab8923d1a1d2b1481886d0627efbcaf8e6",
+      "webp_sha256": "897eb4f6925282ca7eff37524d682f5c617ccc3d18b135d07cc50eef269dd38a"
+    },
+    "03": {
+      "png_sha256": "299d746d648c046db1841e48117e9a9a35d7e2a6f3c398defc7d3e3620229516",
+      "webp_sha256": "5debc7527f1a24347ecaa0d2d6fd0b6f89ee65d04911f4abec7e1aa652e02f83"
+    },
+    "04": {
+      "png_sha256": "79a26033d0d8fb5703caffee3ededf2d3010aa187a189dc1a5dadc3997bb29dc",
+      "webp_sha256": "a1ae5c27c7b9e1fbbd3093306f0c5f03a273a2b4d2a546f675539244ab7d9e7e"
+    },
+    "05": {
+      "png_sha256": "e88bb1b4623010ac6897ef2619e819b053382f6d585ee778c0cebee4e61c71cc",
+      "webp_sha256": "50fe29437bf23fc52d554ff741f2ca602867657662de6874cb108144a7f2c4cf"
+    },
+    "06": {
+      "png_sha256": "f855d96120169181ff58f5f3c81b530d279c03c481491f415c2424ce500b7d76",
+      "webp_sha256": "365f7228cbad295b3ed333c77e06a5f1b302419e5e23d097fdc40fbac9eb7d45"
+    },
+    "07": {
+      "png_sha256": "182d8652dc5f5ec9a6ad1a8a62fddadef63302949e82eea9ecf46d896c520c2f",
+      "webp_sha256": "03fe570b454ecb406e402bff6674fcdab9019fa7177933b017d8127d2a174ff0"
+    },
+    "08": {
+      "png_sha256": "5eaa93633b44ebb06eeac08f0af74c7dd494003d92042133b1f4c0dce7ca1d69",
+      "webp_sha256": "e796af68d2cf0cd96b8295e499c4d9e960aa72e2f384d3a20c9076fe0d0c0616"
+    },
+    "09": {
+      "png_sha256": "5fb43de67ffd63a19ee14979be03151093c3da94eecd1deed927d58ca1db0bc5",
+      "webp_sha256": "b74bb46a457f5098d710d1915aa197aec51afbbcc0b57ad74d32d90547a4a77b"
+    },
+    "10": {
+      "png_sha256": "be81deecbe347adf65c243da297144e309b4e2e4c6757662ab7253e53db9dee6",
+      "webp_sha256": "25dba42525e3014d45cd2fb5cfb61d6fd4c7408d2007078127120000d5683c5e"
+    },
+    "11": {
+      "png_sha256": "5e40483b86dab7567e076048dfec6aae8d9fca3f101e7ed31d0225ee6850be96",
+      "webp_sha256": "dbb3b43c4341229b79c628131ee3adfbc0b16f71266f261eee42fe027610f526"
+    },
+    "12": {
+      "png_sha256": "4da692987b24c613d8d3ce5c1dcd6bad98ff3ffb2a2f2aa36d207e5d4603f01d",
+      "webp_sha256": "4d47e013718fcdee364ebde53cf925fdb0d09f98221f66d6e9c2a55f358382a2"
+    }
+  },
+  "gremlin_booklet_pages": {
+    "01": {
+      "webp_sha256": "2019ddc9f41ccaf0186313f1c364aa9a0d6e6117d690a0230d668b4b15507bb7",
+      "status": "DRAFT_PENDING_TUNING"
+    },
+    "02": {
+      "webp_sha256": "3b6b685d81251fedf4e4af72d6659b7269ed11685cd748e8ade20dd5696d21db",
+      "status": "DRAFT_PENDING_TUNING"
+    }
+  }
+}

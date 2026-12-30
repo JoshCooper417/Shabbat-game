@@ -33,7 +33,7 @@ interface GremlinBoardViewProps {
   onAcknowledgeCurtain: () => void;
   onNewGame: () => void;
   onBackToMenu: () => void;
-  onOpenBooklet: (page?: number) => void;
+  onOpenBooklet: (page?: number, section?: 'coop' | 'gremlin') => void;
 }
 
 export function GremlinBoardView({
@@ -190,7 +190,7 @@ export function GremlinBoardView({
           </span>
         </div>
         <div className="gremlin-topbar-actions">
-          <button type="button" className="btn btn-secondary btn-xs" onClick={() => onOpenBooklet(12)}>
+          <button type="button" className="btn btn-secondary btn-xs" onClick={() => onOpenBooklet(1, 'gremlin')}>
             Gremlin Rules
           </button>
           <button type="button" className="btn btn-secondary btn-xs" onClick={onNewGame}>
