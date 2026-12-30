@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the unslopped 12-page Cooperative-Only Rulebook (Clean House, Zero Crunch).
+"""Build the unslopped 12-page Cooperative Rulebook with real-card editorial visuals.
 
-Outputs directly from one canonical HTML/CSS source (unslop-anything.dev v2 editorial style):
+Outputs directly from one canonical HTML/CSS source (unslop-anything.dev editorial style):
   1. Pocket single-page PDF (2.75" x 3.75") + 12 PNGs (825x1125 px RGB @ 300 DPI)
   2. A4 Fold-to-A5 Duplex PDF (297 x 210 mm landscape, 3 sheets / 6 pages, Flip on Short Edge, ZERO cutting)
   3. A4 Cut-and-Fold-to-A6 Duplex PDF (210 x 297 mm portrait, 3 sheets / 6 pages, Flip on Long Edge, 1 cut -> 2x A6)
@@ -12,6 +12,7 @@ Also supports --update-manifest and --check for SSOT verification across GitHub,
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -36,6 +37,9 @@ PDF_POCKET = os.path.join(BOOKLET_DIR, "Preparing_for_Shabbat_Coop_Rulebook_12pp
 PDF_A5 = os.path.join(BOOKLET_DIR, "Preparing_for_Shabbat_Coop_Rulebook_12pp_A4_Fold_to_A5_Duplex.pdf")
 PDF_A6 = os.path.join(BOOKLET_DIR, "Preparing_for_Shabbat_Coop_Rulebook_12pp_A4_Cut_and_Fold_to_A6_Duplex.pdf")
 
+# TGC Poker Card (825x1125 @ 300 DPI) trim box removes 37.5px bleed on each edge -> 750x1050
+CARD_TRIM_BOX = (37, 37, 788, 1088)
+
 # 12-page saddle-stitch imposition: [Left | Right]
 # Sheet 1 Front [12|1], Back [2|11]; Sheet 2 Front [10|3], Back [4|9]; Sheet 3 Front [8|5], Back [6|7]
 IMPOSITION_12PP = [
@@ -47,6 +51,39 @@ IMPOSITION_12PP = [
     (6, 7),
 ]
 
+# Crisp inline Zone icons (flat single-color strokes/fills matching the printed cards)
+ICON_KITCHEN = (
+    '<svg viewBox="0 0 16 16" class="z-ico" aria-hidden="true">'
+    '<path fill="currentColor" d="M4.2 10.6V12.5c0 .4.3.7.7.7h6.2c.4 0 .7-.3.7-.7v-1.9H4.2z"/>'
+    '<path fill="currentColor" d="M12.3 9.7H3.7c-.7 0-1.3-.5-1.4-1.2-.1-.9.5-1.7 1.4-1.8.2-1.4 1.4-2.5 2.9-2.5.5 0 1 .1 1.4.4.4-.3.9-.4 1.4-.4 1.5 0 2.7 1.1 2.9 2.5.9.1 1.5.9 1.4 1.8-.1.7-.7 1.2-1.4 1.2z"/>'
+    '</svg>'
+)
+ICON_DOWNSTAIRS = (
+    '<svg viewBox="0 0 16 16" class="z-ico" aria-hidden="true">'
+    '<rect x="2" y="8.6" width="5.4" height="5.4" rx="1" fill="currentColor"/>'
+    '<rect x="8.6" y="8.6" width="5.4" height="5.4" rx="1" fill="currentColor"/>'
+    '<rect x="5.3" y="2" width="5.4" height="5.4" rx="1" fill="currentColor"/>'
+    '</svg>'
+)
+ICON_TABLE = (
+    '<svg viewBox="0 0 16 16" class="z-ico" aria-hidden="true">'
+    '<path fill="currentColor" d="M5.4 2.2c.7.9 1 1.6 1 2.2a1 1 0 1 1-2 0c0-.6.3-1.3 1-2.2zm5.2 0c.7.9 1 1.6 1 2.2a1 1 0 1 1-2 0c0-.6.3-1.3 1-2.2z"/>'
+    '<rect x="4.3" y="6.1" width="2.2" height="6.2" rx="0.6" fill="currentColor"/>'
+    '<rect x="9.5" y="6.1" width="2.2" height="6.2" rx="0.6" fill="currentColor"/>'
+    '<rect x="2.5" y="12.6" width="11" height="1.5" rx="0.7" fill="currentColor"/>'
+    '</svg>'
+)
+ICON_UPSTAIRS = (
+    '<svg viewBox="0 0 16 16" class="z-ico" aria-hidden="true">'
+    '<path fill="currentColor" d="M2 13.5v-2.4h3V8.7h3V6.3h3V4h3v9.5H2z"/>'
+    '<path fill="currentColor" d="M4.6 2l.55 1.35L6.6 3.5l-1.1.95.33 1.4-1.23-.76-1.23.76.33-1.4-1.1-.95 1.45-.15z"/>'
+    '</svg>'
+)
+
+# Master canvas is 2.75in x 3.75in (198pt x 270pt).
+# Scale factors: A5 = 2.126x (1pt -> 2.13pt), A6 = 1.503x (1pt -> 1.50pt), 300-DPI PNG = 4.167px/pt.
+# Body typography sits at 5.95pt-6.15pt (~25px em on 825x1125 -> ~9.0-9.3pt A6 / ~12.7-13.1pt A5).
+# Minimum diagram/caption text >= 5.3pt (~22px em -> >= 8.0pt A6 / >= 11.3pt A5).
 SHARED_CSS = """
   *, *::before, *::after {
     box-sizing: border-box;
@@ -57,13 +94,15 @@ SHARED_CSS = """
     background: #FBFAF7;
     color: #1C1B19;
     font-family: 'DM Sans', 'Liberation Sans', 'Noto Sans', system-ui, sans-serif;
+    letter-spacing: 0.012em;
+    text-rendering: geometricPrecision;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .page {
     width: 2.75in;
     height: 3.75in;
-    padding: 0.20in 0.22in 0.17in 0.22in;
+    padding: 0.14in 0.16in 0.12in 0.16in;
     position: relative;
     overflow: hidden;
     background: #FBFAF7;
@@ -90,156 +129,656 @@ SHARED_CSS = """
     font-family: 'Lora', 'Bitstream Charter', Georgia, serif;
     color: #1C1B19;
     margin: 0;
-    line-height: 1.12;
+    line-height: 1.1;
+    letter-spacing: 0;
     text-wrap: balance;
   }
   h1 {
-    font-size: 8.5pt;
+    font-size: 9.0pt;
     font-weight: 700;
-    padding-bottom: 1.9pt;
-    margin-bottom: 2.5pt;
+    padding-bottom: 1.5pt;
+    margin-bottom: 2.2pt;
     border-bottom: 0.75pt solid rgba(92, 88, 83, 0.28);
   }
   h2 {
-    font-size: 6.2pt;
+    font-size: 6.55pt;
     font-weight: 700;
-    margin-top: 2.8pt;
-    margin-bottom: 1.1pt;
+    margin-top: 2.4pt;
+    margin-bottom: 1.0pt;
   }
   p {
-    font-size: 5.3pt;
-    line-height: 1.23;
-    margin: 0 0 1.9pt 0;
+    font-size: 5.85pt;
+    line-height: 1.20;
+    margin: 0 0 1.8pt 0;
     color: #1C1B19;
   }
   .muted {
     color: #5C5853;
-    font-size: 4.9pt;
-    line-height: 1.18;
+    font-size: 5.35pt;
+    line-height: 1.16;
+  }
+  .lead {
+    color: #5C5853;
+    font-size: 5.45pt;
+    line-height: 1.16;
+    margin-bottom: 2.0pt;
   }
   .rule-box {
-    border-top: 0.75pt solid rgba(92, 88, 83, 0.35);
-    border-bottom: 0.75pt solid rgba(92, 88, 83, 0.35);
-    padding: 2.4pt 0;
-    margin: 2.6pt 0;
+    border-top: 0.75pt solid rgba(92, 88, 83, 0.38);
+    border-bottom: 0.75pt solid rgba(92, 88, 83, 0.38);
+    background: #F4F1EA;
+    padding: 2.1pt 3.2pt;
+    margin: 2.1pt 0;
   }
   .rule-box p {
     margin: 0 0 1.2pt 0;
-    font-size: 5.15pt;
-    line-height: 1.21;
+    font-size: 5.75pt;
+    line-height: 1.18;
   }
   .rule-box p:last-child {
     margin-bottom: 0;
   }
-  ul, ol {
-    margin: 0 0 2.1pt 0;
-    padding-left: 11pt;
+  ul {
+    margin: 0 0 1.8pt 0;
+    padding-left: 9pt;
   }
   li {
-    font-size: 5.05pt;
-    line-height: 1.19;
+    font-size: 5.75pt;
+    line-height: 1.18;
     margin-bottom: 1.05pt;
-  }
-  ol.steps li {
-    font-size: 5.18pt;
-    line-height: 1.2;
-    margin-bottom: 1.7pt;
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    margin: 2pt 0 2.4pt 0;
+    margin: 1.4pt 0 2.0pt 0;
   }
   th, td {
     text-align: left;
     vertical-align: top;
-    padding: 1.2pt 1.6pt;
-    font-size: 4.85pt;
-    line-height: 1.15;
+    padding: 1.15pt 1.6pt;
+    font-size: 5.4pt;
+    line-height: 1.14;
     border-bottom: 0.5pt solid rgba(92, 88, 83, 0.22);
   }
   th {
     font-weight: 700;
     color: #1C1B19;
     border-bottom: 0.75pt solid rgba(92, 88, 83, 0.45);
-    background: rgba(92, 88, 83, 0.06);
+    background: #EFECE4;
   }
-  .badge {
-    display: inline-block;
-    padding: 0.35pt 2.4pt;
+  .footer {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 5.25pt;
+    color: #5C5853;
+    border-top: 0.5pt solid rgba(92, 88, 83, 0.24);
+    padding-top: 1.3pt;
+    margin-top: 1.3pt;
+    letter-spacing: 0.01em;
+  }
+
+  /* Zone chips & icons */
+  .z-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.4pt;
+    padding: 0.45pt 2.4pt;
     border-radius: 1.5pt;
     color: #FFFFFF;
     font-weight: 700;
-    font-size: 4.95pt;
-    line-height: 1.2;
+    font-size: 5.3pt;
+    line-height: 1.18;
+    vertical-align: middle;
+  }
+  .z-ico {
+    width: 5.4pt;
+    height: 5.4pt;
+    display: inline-block;
+    flex: 0 0 auto;
   }
   .z-kitchen { background: #C45A1A; }
   .z-downstairs { background: #1E7278; }
   .z-table { background: #28578A; }
   .z-upstairs { background: #6A3D82; }
   .z-blocked { background: #A62C2B; }
-  .footer {
-    flex: 0 0 auto;
+  .z-clear { background: #2E6F4E; }
+  .z-clutter { background: #A86416; }
+
+  /* Visual 1 (p.2): 3-Step Turn Loop + Helper Portraits */
+  .loop-bar {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    font-size: 4.8pt;
-    color: #5C5853;
-    border-top: 0.5pt solid rgba(92, 88, 83, 0.24);
-    padding-top: 1.4pt;
-    margin-top: 1.5pt;
+    gap: 2pt;
+    margin: 2.2pt 0 2.5pt 0;
   }
-  .tight p, .tight li {
-    font-size: 4.82pt;
-    line-height: 1.15;
+  .loop-step {
+    flex: 1 1 0;
+    border: 0.65pt solid rgba(92, 88, 83, 0.35);
+    border-radius: 2pt;
+    background: #FFFFFF;
+    padding: 1.8pt 1.8pt;
+    text-align: center;
+  }
+  .loop-num {
+    font-size: 5.25pt;
+    font-weight: 700;
+    color: #28578A;
+    display: block;
+    line-height: 1.08;
+  }
+  .loop-txt {
+    font-size: 5.45pt;
+    font-weight: 700;
+    color: #1C1B19;
+    display: block;
+    line-height: 1.12;
+    margin-top: 0.4pt;
+  }
+  .loop-arr {
+    font-size: 6.2pt;
+    font-weight: 700;
+    color: #5C5853;
+    flex: 0 0 auto;
+  }
+  .turn-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.2pt;
+    margin: 1.6pt 0 1.4pt 0;
+  }
+  .turn-chip {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .turn-chip img {
+    width: 21pt;
+    height: 21pt;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    border: 1.1pt solid #1C1B19;
+  }
+  .turn-chip .t-name {
+    font-size: 5.4pt;
+    font-weight: 700;
+    margin-top: 1.1pt;
+    line-height: 1.08;
+  }
+  .turn-chip .t-corner {
+    font-size: 5.25pt;
+    color: #5C5853;
+    line-height: 1.08;
+  }
+
+  /* Visual 2 (p.3): 5 Card Backs + 4 Zones + 3 Room States */
+  .backs-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2.5pt;
+    margin: 1.4pt 0 2.0pt 0;
+  }
+  .back-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .back-item img {
+    width: 21.5pt;
+    height: 30.1pt;
+    border-radius: 1.8pt;
+    border: 0.5pt solid rgba(28, 27, 25, 0.25);
+    display: block;
+  }
+  .back-cnt {
+    font-size: 5.35pt;
+    font-weight: 700;
+    margin-top: 1.0pt;
+    line-height: 1.08;
+  }
+  .back-sub {
+    font-size: 5.25pt;
+    color: #5C5853;
+    line-height: 1.06;
+  }
+  .zones-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.8pt 3pt;
+    margin: 1.2pt 0 2.0pt 0;
+  }
+  .zone-item {
+    border-left: 2pt solid #5C5853;
+    padding: 0.4pt 0 0.4pt 2.6pt;
+  }
+  .zone-rooms {
+    font-size: 5.3pt;
+    color: #1C1B19;
+    line-height: 1.12;
+    margin-top: 0.7pt;
+  }
+  .states-strip {
+    display: grid;
+    grid-template-columns: 1fr 1.22fr 1fr;
+    gap: 2.5pt;
+    align-items: start;
+    border-top: 0.6pt solid rgba(92, 88, 83, 0.28);
+    padding-top: 2.0pt;
+    margin-top: 1.2pt;
+  }
+  .state-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .state-card .img-slot {
+    height: 32pt;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .state-card img.upright {
+    width: 22.5pt;
+    height: 31.5pt;
+    border-radius: 1.8pt;
+    border: 0.5pt solid rgba(28, 27, 25, 0.28);
+    display: block;
+  }
+  .state-card img.sideways {
+    width: 31.5pt;
+    height: 22.5pt;
+    border-radius: 1.8pt;
+    border: 0.5pt solid rgba(28, 27, 25, 0.28);
+    display: block;
+  }
+  .state-title {
+    font-size: 5.4pt;
+    font-weight: 700;
+    margin-top: 1.1pt;
+    line-height: 1.08;
+  }
+  .state-desc {
+    font-size: 5.25pt;
+    color: #5C5853;
+    line-height: 1.10;
+    margin-top: 0.3pt;
+  }
+
+  /* Page 4: Circled step badges & compact setup */
+  .step-list {
+    list-style: none;
+    padding: 0;
+    margin: 1.2pt 0 0 0;
+  }
+  .step-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 2.8pt;
+    font-size: 5.5pt;
+    line-height: 1.14;
+    margin-bottom: 1.65pt;
+  }
+  .step-num {
+    width: 8.8pt;
+    height: 8.8pt;
+    border-radius: 50%;
+    background: #1C1B19;
+    color: #FBFAF7;
+    font-size: 5.3pt;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    margin-top: 0.3pt;
+  }
+  .setup-diff th, .setup-diff td {
+    font-size: 5.3pt;
+    padding: 0.95pt 1.5pt;
+    line-height: 1.10;
+  }
+
+  /* Page 6: Card anatomy & Tool cycle */
+  .act-block p, .act-block li {
+    font-size: 5.55pt;
+    line-height: 1.14;
     margin-bottom: 0.95pt;
   }
-  .tight h2 {
-    font-size: 5.75pt;
-    margin-top: 2.1pt;
-    margin-bottom: 0.8pt;
+  .act-block h2 {
+    font-size: 6.25pt;
+    margin-top: 1.8pt;
+    margin-bottom: 0.6pt;
   }
+  .act-block ul {
+    margin-bottom: 1.1pt;
+    padding-left: 8pt;
+  }
+  .anatomy-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3pt;
+    margin: 1.2pt 0;
+    padding: 1.4pt 2.0pt;
+    background: #F4F1EA;
+    border-top: 0.6pt solid rgba(92, 88, 83, 0.3);
+    border-bottom: 0.6pt solid rgba(92, 88, 83, 0.3);
+  }
+  .anat-card {
+    display: flex;
+    align-items: center;
+    gap: 2.3pt;
+  }
+  .anat-card img {
+    width: 18.2pt;
+    height: 25.5pt;
+    border-radius: 1.5pt;
+    border: 0.5pt solid rgba(28, 27, 25, 0.25);
+    flex: 0 0 auto;
+    display: block;
+  }
+  .anat-txt {
+    font-size: 5.3pt;
+    line-height: 1.11;
+  }
+  .tool-cycle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2.5pt;
+    margin-top: 1.3pt;
+    padding-top: 1.3pt;
+    border-top: 0.5pt solid rgba(92, 88, 83, 0.28);
+  }
+  .cycle-pill {
+    font-size: 5.25pt;
+    line-height: 1.10;
+    color: #1C1B19;
+    background: #EFECE4;
+    padding: 1.2pt 2.2pt;
+    border-radius: 1.5pt;
+  }
+
+  /* Page 7: Slow-Down Visual + Events */
+  .ev-page p, .ev-page li {
+    font-size: 5.6pt;
+    line-height: 1.15;
+    margin-bottom: 1.05pt;
+  }
+  .ev-page h2 {
+    font-size: 6.35pt;
+    margin-top: 1.9pt;
+    margin-bottom: 0.7pt;
+  }
+  .scan-box {
+    display: grid;
+    grid-template-columns: 24pt 1fr 44pt;
+    gap: 2.6pt;
+    align-items: center;
+    background: #F4F1EA;
+    border-top: 0.65pt solid rgba(92, 88, 83, 0.34);
+    border-bottom: 0.65pt solid rgba(92, 88, 83, 0.34);
+    padding: 2.0pt 2.4pt;
+    margin: 1.8pt 0;
+  }
+  .scan-card img {
+    width: 23.5pt;
+    height: 32.9pt;
+    border-radius: 1.6pt;
+    border: 0.5pt solid rgba(28, 27, 25, 0.28);
+    display: block;
+  }
+  .abba-guard {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    border-left: 0.6pt solid rgba(92, 88, 83, 0.28);
+    padding-left: 2.4pt;
+  }
+  .abba-guard img {
+    width: 18pt;
+    height: 18pt;
+    border-radius: 50%;
+    border: 1pt solid #28578A;
+    display: block;
+    margin-bottom: 1.0pt;
+  }
+  .abba-guard span {
+    font-size: 5.25pt;
+    line-height: 1.10;
+  }
+
+  /* Page 8: Helper Showcase Rows */
+  .helper-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 4pt;
+    padding: 2.0pt 0 2.0pt 3.2pt;
+    border-bottom: 0.5pt solid rgba(92, 88, 83, 0.22);
+    border-left: 2.2pt solid #28578A;
+    margin-bottom: 1.8pt;
+  }
+  .helper-row:last-of-type {
+    border-bottom: none;
+    margin-bottom: 0;
+  }
+  .helper-avatar {
+    width: 25pt;
+    flex: 0 0 auto;
+    text-align: center;
+  }
+  .helper-avatar img {
+    width: 22pt;
+    height: 22pt;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    margin: 0 auto 1.0pt auto;
+    border: 1pt solid rgba(28, 27, 25, 0.25);
+  }
+  .helper-meta {
+    font-size: 5.25pt;
+    color: #5C5853;
+    line-height: 1.06;
+  }
+  .helper-copy {
+    flex: 1 1 auto;
+    font-size: 5.55pt;
+    line-height: 1.15;
+  }
+  .helper-name {
+    font-family: 'Lora', Georgia, serif;
+    font-size: 6.35pt;
+    font-weight: 700;
+    color: #1C1B19;
+    margin-bottom: 0.5pt;
+  }
+  .helper-ex {
+    color: #5C5853;
+    font-size: 5.3pt;
+    margin-top: 0.6pt;
+    display: block;
+  }
+
+  /* Page 9: Tricky moments Q&A */
+  .qa-list {
+    list-style: none;
+    padding: 0;
+    margin: 1.2pt 0 1.6pt 0;
+  }
+  .qa-list li {
+    font-size: 5.55pt;
+    line-height: 1.15;
+    margin-bottom: 1.55pt;
+    padding-left: 3.2pt;
+    border-left: 1.5pt solid rgba(92, 88, 83, 0.35);
+  }
+  .mini-states th, .mini-states td {
+    font-size: 5.3pt;
+    padding: 1.05pt 1.3pt;
+    line-height: 1.10;
+  }
+
+  /* Page 10: Visual example */
+  .ex-steps p {
+    display: flex;
+    align-items: flex-start;
+    gap: 2.6pt;
+    font-size: 5.5pt;
+    line-height: 1.15;
+    margin-bottom: 1.45pt;
+  }
+  .ex-steps p.ex-end {
+    display: block;
+    margin-bottom: 0;
+  }
+  .ex-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 8.6pt;
+    height: 8.6pt;
+    border-radius: 50%;
+    color: #FFFFFF;
+    font-size: 5.25pt;
+    font-weight: 700;
+    flex: 0 0 auto;
+    margin-top: 0.4pt;
+  }
+
+  /* Page 11: Kid's Guide (extra large & joyful) */
   .kid-page h1 {
-    font-size: 10.2pt;
+    font-size: 9.8pt;
+    margin-bottom: 3pt;
   }
   .kid-page h2 {
-    font-size: 7.5pt;
-    margin-top: 5.5pt;
+    font-size: 7.2pt;
+    margin-top: 3.4pt;
+    margin-bottom: 1.5pt;
   }
-  .kid-page p, .kid-page li {
-    font-size: 6.45pt;
-    line-height: 1.32;
-    margin-bottom: 2.6pt;
+  .kid-page p {
+    font-size: 6.3pt;
+    line-height: 1.24;
+    margin-bottom: 2.2pt;
   }
-  .kid-page ul {
-    padding-left: 12.5pt;
+  .kid-steps {
+    list-style: none;
+    padding: 0;
+    margin: 1.6pt 0 2.4pt 0;
+  }
+  .kid-steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 3.5pt;
+    font-size: 6.1pt;
+    line-height: 1.22;
+    margin-bottom: 2.0pt;
+  }
+  .kid-num {
+    width: 11pt;
+    height: 11pt;
+    border-radius: 50%;
+    background: #28578A;
+    color: #FFFFFF;
+    font-size: 6.0pt;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    margin-top: 0.4pt;
+  }
+  .kid-helpers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2.6pt;
+    margin-top: 1.8pt;
+  }
+  .kid-h-card {
+    display: flex;
+    align-items: center;
+    gap: 2.8pt;
+    background: #F4F1EA;
+    border: 0.55pt solid rgba(92, 88, 83, 0.28);
+    border-radius: 2pt;
+    padding: 2.2pt 2.5pt;
+  }
+  .kid-h-card img {
+    width: 20pt;
+    height: 20pt;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: 0 0 auto;
+    display: block;
+  }
+  .kid-h-card span {
+    font-size: 5.55pt;
+    line-height: 1.15;
+  }
+
+  /* Page 12: Back-Cover Quick Reference */
+  .ref-page h1 {
+    font-size: 9.2pt;
   }
   .ref-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 4.5pt;
-    margin: 2pt 0;
+    margin: 1.8pt 0;
   }
   .ref-block h2 {
     margin-top: 0;
-    font-size: 6.2pt;
+    font-size: 6.45pt;
+    margin-bottom: 1.1pt;
   }
-  .ref-block p, .ref-block li {
-    font-size: 4.85pt;
-    line-height: 1.15;
-    margin-bottom: 0.85pt;
+  .ref-block li {
+    font-size: 5.55pt;
+    line-height: 1.16;
+    margin-bottom: 1.05pt;
   }
   .ref-block ul {
-    padding-left: 10pt;
-    margin-bottom: 1.2pt;
+    padding-left: 8pt;
+    margin-bottom: 0.8pt;
   }
-  .diff-table th, .diff-table td {
-    font-size: 4.55pt;
-    padding: 1.25pt 1.3pt;
+  .ref-zones {
+    display: flex;
+    justify-content: space-between;
+    gap: 2pt;
+    margin: 2.0pt 0 3.2pt 0;
   }
-  .helper-table td {
-    font-size: 4.95pt;
-    line-height: 1.19;
-    padding: 2pt 1.6pt;
+  .ref-zones .z-tag {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 1.0pt 1.4pt;
+    font-size: 5.25pt;
+  }
+  .ref-helpers {
+    list-style: none;
+    padding: 0;
+    margin: 1.1pt 0 0 0;
+  }
+  .ref-helpers li {
+    display: flex;
+    align-items: center;
+    gap: 2.8pt;
+    font-size: 5.55pt;
+    line-height: 1.15;
+    margin-bottom: 1.35pt;
+  }
+  .ref-helpers img {
+    width: 12.5pt;
+    height: 12.5pt;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: 0 0 auto;
+    display: block;
   }
 """
 
@@ -250,317 +789,546 @@ FONT_LINKS = """
 """
 
 
+def _img_to_png_uri(im: Image.Image) -> str:
+    buf = io.BytesIO()
+    im.save(buf, format="PNG", optimize=True)
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{b64}"
+
+
 def encode_cover_data_uri() -> str:
     with open(COVER_SRC, "rb") as f:
         b64 = base64.b64encode(f.read()).decode("ascii")
     return f"data:image/png;base64,{b64}"
 
 
-def build_pages(cover_uri: str) -> dict[int, str]:
+def encode_trimmed_card_uri(rel_path: str, target_h: int = 320, rotate_cw: bool = False) -> str:
+    """Trim 37.5px TGC bleed from a print-pack card PNG and encode crisp miniature data URI."""
+    full_path = os.path.join(PRINT_PACK, rel_path)
+    im = Image.open(full_path).convert("RGB").crop(CARD_TRIM_BOX)
+    w, h = im.size
+    target_w = int(round(w * (target_h / h)))
+    im = im.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    if rotate_cw:
+        im = im.transpose(Image.Transpose.ROTATE_270)
+    return _img_to_png_uri(im)
+
+
+def encode_avatar_uri(name: str, size: int = 160) -> str:
+    full_path = os.path.join(PUBLIC_ASSETS, "avatars", f"{name}.webp")
+    im = Image.open(full_path).convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
+    return _img_to_png_uri(im)
+
+
+def load_visual_assets() -> dict[str, str]:
+    """Preload all real printed card thumbnails and Helper portraits as crisp data URIs."""
+    return {
+        "cover": encode_cover_data_uri(),
+        "av_abba": encode_avatar_uri("abba"),
+        "av_nael": encode_avatar_uri("nael"),
+        "av_mommy": encode_avatar_uri("mommy"),
+        "av_mekimi": encode_avatar_uri("mekimi"),
+        "back_helpers": encode_trimmed_card_uri("02_Cards_Backs/back_SHARED_helpers.png", 260),
+        "back_rooms": encode_trimmed_card_uri("02_Cards_Backs/back_room_05_giant_island_BLOCKED.png", 260),
+        "back_chores": encode_trimmed_card_uri("02_Cards_Backs/back_SHARED_chores.png", 260),
+        "back_events": encode_trimmed_card_uri("02_Cards_Backs/back_SHARED_events_and_tools.png", 260),
+        "back_clock": encode_trimmed_card_uri("02_Cards_Backs/back_SHARED_shabbat_clock.png", 260),
+        "room_clear": encode_trimmed_card_uri("01_Cards_Fronts/room_05_giant_island.png", 280),
+        "room_cluttered": encode_trimmed_card_uri("01_Cards_Fronts/room_05_giant_island.png", 280, rotate_cw=True),
+        "room_blocked": encode_trimmed_card_uri("02_Cards_Backs/back_room_05_giant_island_BLOCKED.png", 280),
+        "chore_team": encode_trimmed_card_uri("01_Cards_Fronts/chore_18_kumkum_plata.png", 280),
+        "chore_errand": encode_trimmed_card_uri("01_Cards_Fronts/chore_17_challah_oven.png", 280),
+        "slowdown_kitchen": encode_trimmed_card_uri("01_Cards_Fronts/slowdown_45_missing_ingredient.png", 280),
+    }
+
+
+def build_pages(assets: dict[str, str]) -> dict[int, str]:
     """Return mapping 1..12 -> complete <section class="page">...</section> HTML."""
     pages: dict[int, str] = {}
+    footer_brand = "Preparing for Shabbat: Cooper Family Edition"
 
     pages[1] = f"""<section class="page page-cover" data-page="1">
-  <img src="{cover_uri}" alt="Preparing for Shabbat Cover">
+  <img src="{assets['cover']}" alt="Preparing for Shabbat Cover">
 </section>"""
 
-    pages[2] = """<section class="page" data-page="2">
+    pages[2] = f"""<section class="page" data-page="2">
   <div class="page-body">
-    <h1>How to win and choose helpers</h1>
-    <p>Cooper Family Edition · Cooperative Mode. 1 to 4 players, ages 6 and up, about 15 to 20 minutes.</p>
-    <p>It is Friday afternoon in Givot Eden. Challah is rising, toys are spilling out of the Mamad, and winter sunset is coming fast. Work together as Abba, Nael, Mommy, and Mekimi to finish every Mission and clear every Red Blocked room before <em>Shabbat Begins!</em> flips face-up on the Shabbat Clock.</p>
+    <h1>Welcome and how to win</h1>
+    <p class="lead">1 to 4 players | Ages 6 and up | About 15 to 20 minutes</p>
+    <p>It is Friday afternoon in Givot Eden. Challah is rising, toys are spilling out of the Mamad, and winter sunset is coming fast. Work together as the Cooper family to get the house ready before <em>Shabbat Begins!</em> flips face-up.</p>
     <div class="rule-box">
-      <p><strong>Win or lose (Clean House):</strong> You win the moment <strong>all Missions</strong> are in the Done Pile <strong>AND zero rooms are Red Blocked</strong>. You lose if <em>Shabbat Begins!</em> flips face-up first (whether Missions or any Red Blocked room remains).</p>
-      <p><strong>In one sentence:</strong> Finish all Missions and clear every Red Blocked room before <em>Shabbat Begins!</em>, flipping 1 Event each turn.</p>
+      <p><strong>How to win:</strong> Finish <strong>all Missions</strong> in your game <strong>AND</strong> clear every <strong>Red Blocked room</strong> before <em>Shabbat Begins!</em> flips face-up.</p>
+      <p><strong>How you lose:</strong> <em>Shabbat Begins!</em> flips face-up while any Mission is unfinished or any Red Blocked room remains.</p>
     </div>
-    <p>Discuss plans freely around the table. The player taking the current turn makes the final call.</p>
-    <h2>Clockwise turn order</h2>
-    <p>Every round runs in the same order: <strong>Abba, Nael, Mommy, then Mekimi</strong>.</p>
+    <div class="loop-bar">
+      <div class="loop-step"><span class="loop-num">STEP 1</span><span class="loop-txt">Take 2 Actions</span></div>
+      <span class="loop-arr">&rarr;</span>
+      <div class="loop-step"><span class="loop-num">STEP 2</span><span class="loop-txt">Flip 1 Event</span></div>
+      <span class="loop-arr">&rarr;</span>
+      <div class="loop-step"><span class="loop-num">AFTER MEKIMI</span><span class="loop-txt">Flip 1 Clock</span></div>
+    </div>
+    <h2>Turn order around the house</h2>
+    <div class="turn-strip">
+      <div class="turn-chip">
+        <img src="{assets['av_abba']}" alt="Abba" style="border-color:#28578A;">
+        <span class="t-name">1. Abba</span>
+        <span class="t-corner">Top-Left</span>
+      </div>
+      <span class="loop-arr">&rarr;</span>
+      <div class="turn-chip">
+        <img src="{assets['av_nael']}" alt="Nael" style="border-color:#1E7278;">
+        <span class="t-name">2. Nael</span>
+        <span class="t-corner">Top-Right</span>
+      </div>
+      <span class="loop-arr">&rarr;</span>
+      <div class="turn-chip">
+        <img src="{assets['av_mommy']}" alt="Mommy" style="border-color:#9E2A5C;">
+        <span class="t-name">3. Mommy</span>
+        <span class="t-corner">Bottom-Right</span>
+      </div>
+      <span class="loop-arr">&rarr;</span>
+      <div class="turn-chip">
+        <img src="{assets['av_mekimi']}" alt="Mekimi" style="border-color:#6A3D82;">
+        <span class="t-name">4. Mekimi</span>
+        <span class="t-corner">Bottom-Left</span>
+      </div>
+    </div>
+    <p class="muted" style="text-align:center; margin-bottom:2.2pt;">Turns follow the four corner rooms clockwise on the board (powers on p.8).</p>
     <h2>Choosing helpers</h2>
-    <p>All four Helpers play in every game, no matter how many people sit down.</p>
+    <p style="margin-bottom:1.4pt;">All four Helpers play in every game. Discuss plans freely; the active player makes the final call.</p>
     <ul>
-      <li><strong>4 players:</strong> Each player controls 1 Helper.</li>
-      <li><strong>3 players:</strong> One player controls 2 Helpers; the others control 1 each.</li>
-      <li><strong>2 players:</strong> Player 1 takes Abba and Mommy (turns 1 and 3); Player 2 takes Nael and Mekimi (turns 2 and 4) so turns alternate.</li>
-      <li><strong>1 player:</strong> Control all 4 Helpers in order.</li>
+      <li><strong>4 players:</strong> 1 Helper each. <strong>3 players:</strong> One player takes 2; others take 1 each.</li>
+      <li><strong>2 players:</strong> Player 1 takes Abba &amp; Mommy; Player 2 takes Nael &amp; Mekimi so turns alternate. <strong>1 player:</strong> Play all 4 in order.</li>
     </ul>
   </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>2</span></div>
+  <div class="footer"><span>{footer_brand}</span><span>2</span></div>
 </section>"""
 
-    pages[3] = """<section class="page" data-page="3">
+    pages[3] = f"""<section class="page" data-page="3">
   <div class="page-body">
-    <h1>What is in the box</h1>
-    <p>The printed box holds <strong>72 poker-size cards</strong> and <strong>4 3D-printed family Helpers</strong> (Abba, Mommy, Nael, and Mekimi).</p>
-    <h2>The four House Zones (12 Rooms)</h2>
-    <p class="muted">Bright room art on front (Clear upright, Cluttered sideways); red-striped Blocked side on back.</p>
-    <table>
-      <tbody>
-        <tr>
-          <td style="width:35%"><span class="badge z-kitchen">Kitchen</span><br><span class="muted">Chef's Hat</span></td>
-          <td>The Giant Island, Mixer Counter (Plata &amp; Kumkum), The Fridge</td>
-        </tr>
-        <tr>
-          <td><span class="badge z-downstairs">Downstairs</span><br><span class="muted">Toy Blocks</span></td>
-          <td>The Mamad (Playroom), The Salon, Sink &amp; Dishwasher</td>
-        </tr>
-        <tr>
-          <td><span class="badge z-table">Table</span><br><span class="muted">Shabbat Candles</span></td>
-          <td>The Dining Table, Shabbat Candles Cabinet, Chairs</td>
-        </tr>
-        <tr>
-          <td><span class="badge z-upstairs">Upstairs</span><br><span class="muted">Stairs &amp; Star</span></td>
-          <td>The Bathtub, The Shower, The Bedrooms</td>
-        </tr>
-      </tbody>
-    </table>
-    <h2>Deck counts (72 cards total)</h2>
-    <ul>
-      <li><strong>4 Helper Power Cards (#01–#04):</strong> Abba, Mommy, Nael, Mekimi.</li>
-      <li><strong>12 Double-Sided Room Cards (#05–#16):</strong> 3 per House Zone (9 dealt each game, 3 boxed).</li>
-      <li><strong>18 Mission Cards (#17–#34):</strong> 10 Team Chores (2+ Helpers) and 8 Errands (Start → End).</li>
-      <li><strong>10 Household Tools (#35–#44):</strong> 4 Ice Coffee Boost, 3 Strategic Snack Summons, 3 Cousin Aviel Drops By!.</li>
-      <li><strong>18 Slow-Downs (#45–#62):</strong> 15 Single-Zone, 2 Double Trouble, 1 <em>Time Flies</em> (boxed in Cooperative mode).</li>
-      <li><strong>10 Shabbat Clock Cards (#63–#72):</strong> 9 Friday Afternoon, 1 <em>Shabbat Begins!</em>.</li>
-    </ul>
-    <p class="muted" style="margin-top:2pt;"><em>Note:</em> Cooperative mode uses only this booklet. A separate bonus pamphlet covers the 1-versus-3 Gremlin mode.</p>
+    <h1>Inside the box and room states</h1>
+    <p class="lead">72 poker-size cards sorted by 5 color-coded backs, plus 4 3D-printed Helper figures.</p>
+    <div class="backs-strip">
+      <div class="back-item">
+        <img src="{assets['back_helpers']}" alt="Helper cards back">
+        <span class="back-cnt">4 Helpers</span>
+        <span class="back-sub">Blue back</span>
+      </div>
+      <div class="back-item">
+        <img src="{assets['back_rooms']}" alt="Room card blocked back">
+        <span class="back-cnt">12 Rooms</span>
+        <span class="back-sub">Red back</span>
+      </div>
+      <div class="back-item">
+        <img src="{assets['back_chores']}" alt="Missions cards back">
+        <span class="back-cnt">18 Missions</span>
+        <span class="back-sub">10 Team, 8 Errand</span>
+      </div>
+      <div class="back-item">
+        <img src="{assets['back_events']}" alt="Friday Events back">
+        <span class="back-cnt">28 Events</span>
+        <span class="back-sub">Tools &amp; Slow-Downs</span>
+      </div>
+      <div class="back-item">
+        <img src="{assets['back_clock']}" alt="Shabbat Clock back">
+        <span class="back-cnt">10 Clocks</span>
+        <span class="back-sub">9 Fri, 1 Shabbat!</span>
+      </div>
+    </div>
+    <h2>The four House Zones (3 rooms each)</h2>
+    <div class="zones-grid">
+      <div class="zone-item" style="border-color:#C45A1A;">
+        <span class="z-tag z-kitchen">{ICON_KITCHEN}Kitchen</span>
+        <div class="zone-rooms">Giant Island, Mixer Counter, The Fridge</div>
+      </div>
+      <div class="zone-item" style="border-color:#1E7278;">
+        <span class="z-tag z-downstairs">{ICON_DOWNSTAIRS}Downstairs (Balagan)</span>
+        <div class="zone-rooms">The Mamad, The Salon, Sink &amp; Dishwasher</div>
+      </div>
+      <div class="zone-item" style="border-color:#28578A;">
+        <span class="z-tag z-table">{ICON_TABLE}Table</span>
+        <div class="zone-rooms">Dining Table, Candles Cabinet, Chairs</div>
+      </div>
+      <div class="zone-item" style="border-color:#6A3D82;">
+        <span class="z-tag z-upstairs">{ICON_UPSTAIRS}Upstairs</span>
+        <div class="zone-rooms">The Bathtub, The Shower, The Bedrooms</div>
+      </div>
+    </div>
+    <h2 style="margin-top:2.2pt;">Three room states</h2>
+    <div class="states-strip">
+      <div class="state-card">
+        <div class="img-slot"><img class="upright" src="{assets['room_clear']}" alt="Clear room upright"></div>
+        <span class="state-title" style="color:#2E6F4E;">Clear (upright)</span>
+        <span class="state-desc">Everything works.</span>
+      </div>
+      <div class="state-card">
+        <div class="img-slot"><img class="sideways" src="{assets['room_cluttered']}" alt="Cluttered room sideways"></div>
+        <span class="state-title" style="color:#A86416;">Cluttered (sideways)</span>
+        <span class="state-desc">Tidy alone; Nael &amp; Mommy can work here.</span>
+      </div>
+      <div class="state-card">
+        <div class="img-slot"><img class="upright" src="{assets['room_blocked']}" alt="Red Blocked room"></div>
+        <span class="state-title" style="color:#A62C2B;">Blocked (red back)</span>
+        <span class="state-desc">No Missions; 2+ Helpers or Abba unblock.</span>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:2.2pt;"><em>Note:</em> This booklet teaches the main family game. A separate bonus pamphlet covers the 1-versus-3 Gremlin game.</p>
   </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>3</span></div>
+  <div class="footer"><span>{footer_brand}</span><span>3</span></div>
 </section>"""
 
-    pages[4] = """<section class="page" data-page="4">
+    pages[4] = f"""<section class="page" data-page="4">
   <div class="page-body">
-    <h1>Setup (Cooperative mode)</h1>
-    <p class="muted">See the table diagram on page 5 and difficulty counts on page 9.</p>
-    <ol class="steps">
-      <li><strong>Build the 3×3 house:</strong> Shuffle all 12 Room cards and deal 9 upright (Clear) in a 3×3 grid with ~1 inch between cards so rooms turn sideways cleanly. Confirm all 4 Zones appear; if one is missing, swap the bottom-right room for a random set-aside room of that Zone. Box the 3 unused rooms.</li>
-      <li><strong>Starting clutter:</strong> In <strong>Beginner</strong>, turn the Center room sideways (Cluttered). In <strong>Standard and Hard</strong>, turn Top-Center and Bottom-Center sideways (Cluttered). Leave the other rooms upright (Clear).</li>
-      <li><strong>Place the 4 Helpers:</strong> Abba Top-Left, Nael Top-Right, Mommy Bottom-Right, Mekimi Bottom-Left. Keep each Helper Power Card face-up in front of its player to hold carried Errands.</li>
-      <li><strong>Deal Missions:</strong> Shuffle all 18 Missions. Deal your mode's count (<strong>10</strong> Beginner, <strong>14</strong> Standard, <strong>16</strong> Hard) and box the rest unseen. Flip 4 face-up into the Mission Row; stack the rest face-down as the Mission Deck. Leave space for the Done Pile.</li>
-      <li><strong>Build the Shabbat Clock:</strong> Put <em>Shabbat Begins!</em> face-down on the far right, with 5 <em>Friday Afternoon</em> cards face-down to its left in Standard and Hard (<strong>6 total</strong>) or 6 in Beginner (<strong>7 total</strong>). Box the remaining Clock cards.</li>
-      <li><strong>Tools and Event Deck:</strong> Shuffle all 10 Tools face-down. Place <strong>2</strong> face-up in the Family Toolbox, <strong>box 3 unseen</strong>, and box <em>Time Flies</em> (<em>"Wait—Shabbat Is at WHAT Time?!"</em>) in all three Cooperative modes. Shuffle the remaining <strong>5 Tools</strong> with the other <strong>17 Slow-Downs</strong> to form a <strong>22-card Event Deck</strong>. Leave space for the Event Discard Pile.</li>
-    </ol>
-  </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>4</span></div>
-</section>"""
-
-    pages[5] = """<section class="page" data-page="5">
-  <div class="page-body">
-    <h1>Table layout (Standard mode)</h1>
-    <p class="muted">Arrange the cards like this before Abba's first turn.</p>
-    <svg viewBox="0 0 212 240" width="100%" style="display:block; margin-top:2pt;">
-      <text x="2" y="9" font-size="6.1" font-weight="700" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">SHABBAT CLOCK (6 face-down, left to right)</text>
-      <g transform="translate(2, 13)">
-        <rect x="0" y="0" width="29" height="17" rx="1.5" fill="#EFECE4" stroke="#5C5853" stroke-width="0.7"/>
-        <text x="14.5" y="10.5" font-size="5.2" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Fri 1</text>
-        <rect x="33" y="0" width="29" height="17" rx="1.5" fill="#EFECE4" stroke="#5C5853" stroke-width="0.7"/>
-        <text x="47.5" y="10.5" font-size="5.2" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Fri 2</text>
-        <rect x="66" y="0" width="29" height="17" rx="1.5" fill="#EFECE4" stroke="#5C5853" stroke-width="0.7"/>
-        <text x="80.5" y="10.5" font-size="5.2" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Fri 3</text>
-        <rect x="99" y="0" width="29" height="17" rx="1.5" fill="#EFECE4" stroke="#5C5853" stroke-width="0.7"/>
-        <text x="113.5" y="10.5" font-size="5.2" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Fri 4</text>
-        <rect x="132" y="0" width="29" height="17" rx="1.5" fill="#EFECE4" stroke="#5C5853" stroke-width="0.7"/>
-        <text x="146.5" y="10.5" font-size="5.2" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Fri 5</text>
-        <rect x="165" y="0" width="42" height="17" rx="1.5" fill="#A62C2B" stroke="#7A1D1C" stroke-width="0.7"/>
-        <text x="186" y="10.5" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, Liberation Sans, sans-serif">SHABBAT!</text>
-      </g>
-      <text x="2" y="38.5" font-size="4.85" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Flip 1 Event card after every turn from start to finish · Flip 1 Clock after Mekimi.</text>
-
-      <text x="2" y="51" font-size="6.1" font-weight="700" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">THE 3×3 HOUSE (9 Rooms, 1 in. gaps)</text>
-      <g transform="translate(8, 56)">
-        <rect x="0" y="0" width="38" height="32" rx="1.5" fill="#FFFFFF" stroke="#C45A1A" stroke-width="1"/>
-        <text x="19" y="12" font-size="5.3" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Clear</text>
-        <rect x="5" y="17" width="28" height="10" rx="1.5" fill="#28578A"/>
-        <text x="19" y="24" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, Liberation Sans, sans-serif">ABBA</text>
-
-        <rect x="46" y="5" width="46" height="22" rx="1.5" fill="#F6EFE2" stroke="#C45A1A" stroke-width="1" stroke-dasharray="2.5,1.5"/>
-        <text x="69" y="15" font-size="5.2" font-weight="700" text-anchor="middle" fill="#C45A1A" font-family="DM Sans, Liberation Sans, sans-serif">CLUTTERED</text>
-        <text x="69" y="22" font-size="4.6" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">(sideways)</text>
-
-        <rect x="100" y="0" width="38" height="32" rx="1.5" fill="#FFFFFF" stroke="#1E7278" stroke-width="1"/>
-        <text x="119" y="12" font-size="5.3" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Clear</text>
-        <rect x="105" y="17" width="28" height="10" rx="1.5" fill="#1E7278"/>
-        <text x="119" y="24" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, Liberation Sans, sans-serif">NAEL</text>
-
-        <rect x="0" y="38" width="38" height="32" rx="1.5" fill="#FFFFFF" stroke="#28578A" stroke-width="1"/>
-        <text x="19" y="56" font-size="5.3" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Clear</text>
-
-        <rect x="50" y="38" width="38" height="32" rx="1.5" fill="#FFFFFF" stroke="#6A3D82" stroke-width="1"/>
-        <text x="69" y="53" font-size="5.3" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Center</text>
-        <text x="69" y="61" font-size="4.5" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">(Clear*)</text>
-
-        <rect x="100" y="38" width="38" height="32" rx="1.5" fill="#FFFFFF" stroke="#C45A1A" stroke-width="1"/>
-        <text x="119" y="56" font-size="5.3" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Clear</text>
-
-        <rect x="0" y="76" width="38" height="32" rx="1.5" fill="#FFFFFF" stroke="#6A3D82" stroke-width="1"/>
-        <text x="19" y="88" font-size="5.3" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Clear</text>
-        <rect x="3" y="93" width="32" height="10" rx="1.5" fill="#6A3D82"/>
-        <text x="19" y="100" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, Liberation Sans, sans-serif">MEKIMI</text>
-
-        <rect x="46" y="81" width="46" height="22" rx="1.5" fill="#F6EFE2" stroke="#1E7278" stroke-width="1" stroke-dasharray="2.5,1.5"/>
-        <text x="69" y="91" font-size="5.2" font-weight="700" text-anchor="middle" fill="#1E7278" font-family="DM Sans, Liberation Sans, sans-serif">CLUTTERED</text>
-        <text x="69" y="98" font-size="4.6" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">(sideways)</text>
-
-        <rect x="100" y="76" width="38" height="32" rx="1.5" fill="#FFFFFF" stroke="#28578A" stroke-width="1"/>
-        <text x="119" y="88" font-size="5.3" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Clear</text>
-        <rect x="103" y="93" width="32" height="10" rx="1.5" fill="#9E2A5C"/>
-        <text x="119" y="100" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, Liberation Sans, sans-serif">MOMMY</text>
-      </g>
-
-      <g transform="translate(154, 56)">
-        <rect x="0" y="0" width="52" height="28" rx="1.5" fill="#EFECE4" stroke="#5C5853" stroke-width="0.7"/>
-        <text x="26" y="12" font-size="5.2" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Event Deck</text>
-        <text x="26" y="20" font-size="4.5" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">(5 Tools + 17 SD)</text>
-
-        <rect x="0" y="34" width="52" height="24" rx="1.5" fill="#FBFAF7" stroke="#5C5853" stroke-width="0.7" stroke-dasharray="2,1.5"/>
-        <text x="26" y="48" font-size="5.0" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Event Discard</text>
-
-        <rect x="0" y="64" width="52" height="44" rx="1.5" fill="#FFFFFF" stroke="#28578A" stroke-width="0.8"/>
-        <text x="26" y="76" font-size="5.3" font-weight="700" text-anchor="middle" fill="#28578A" font-family="DM Sans, Liberation Sans, sans-serif">Family</text>
-        <text x="26" y="84" font-size="5.3" font-weight="700" text-anchor="middle" fill="#28578A" font-family="DM Sans, Liberation Sans, sans-serif">Toolbox</text>
-        <text x="26" y="95" font-size="4.6" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">(2 face-up start;</text>
-        <text x="26" y="102" font-size="4.6" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">3 Tools boxed)</text>
-      </g>
-
-      <text x="2" y="179" font-size="6.1" font-weight="700" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">MISSION ROW (4 face-up) + DECK + DONE PILE</text>
-      <g transform="translate(2, 184)">
-        <rect x="0" y="0" width="32" height="26" rx="1.5" fill="#FFFFFF" stroke="#1C1B19" stroke-width="0.7"/>
-        <text x="16" y="15" font-size="5.0" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Mission 1</text>
-        <rect x="35" y="0" width="32" height="26" rx="1.5" fill="#FFFFFF" stroke="#1C1B19" stroke-width="0.7"/>
-        <text x="51" y="15" font-size="5.0" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Mission 2</text>
-        <rect x="70" y="0" width="32" height="26" rx="1.5" fill="#FFFFFF" stroke="#1C1B19" stroke-width="0.7"/>
-        <text x="86" y="15" font-size="5.0" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Mission 3</text>
-        <rect x="105" y="0" width="32" height="26" rx="1.5" fill="#FFFFFF" stroke="#1C1B19" stroke-width="0.7"/>
-        <text x="121" y="15" font-size="5.0" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Mission 4</text>
-        <rect x="141" y="0" width="31" height="26" rx="1.5" fill="#EFECE4" stroke="#5C5853" stroke-width="0.7"/>
-        <text x="156.5" y="12" font-size="4.8" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, Liberation Sans, sans-serif">Deck</text>
-        <text x="156.5" y="19" font-size="4.5" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">(10)</text>
-        <rect x="175" y="0" width="31" height="26" rx="1.5" fill="#FBFAF7" stroke="#5C5853" stroke-width="0.7" stroke-dasharray="2,1.5"/>
-        <text x="190.5" y="15" font-size="4.8" text-anchor="middle" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Done</text>
-      </g>
-      <text x="2" y="222" font-size="4.9" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">*Beginner: only Center is Cluttered; 7 Clock cards; 10 Missions (Deck 6).</text>
-      <text x="2" y="232" font-size="4.9" fill="#5C5853" font-family="DM Sans, Liberation Sans, sans-serif">Always box Time Flies in Co-op · Win = all Missions done + 0 Red Blocked.</text>
-    </svg>
-  </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>5</span></div>
-</section>"""
-
-    pages[6] = """<section class="page tight" data-page="6">
-  <div class="page-body">
-    <h1>Your turn: Step 1 (2 Actions)</h1>
-    <p>Each turn has two steps: take up to <strong>2 Actions</strong> in any order, then flip <strong>1 Event card</strong> (page 7). You may repeat an action or stop early. Free bonuses may happen before, between, or after your 2 Actions.</p>
-    <h2>1. Move (1 Action)</h2>
-    <p>Walk 1 room up, down, left, or right (no diagonals). You can enter and leave Clear, Cluttered, and Blocked rooms.</p>
-    <h2>2. Tidy Room (1 Action)</h2>
-    <p>In a sideways Cluttered room, turn it upright to Clear (1 Helper). In a red Blocked room, flip it straight back to Clear (2+ Helpers in that room, or Abba alone).</p>
-    <h2>3. Do a Mission (1 Action)</h2>
-    <ul>
-      <li><strong>Team Chore:</strong> With 2+ Helpers in a Clear room matching the Zone (or Cluttered with Nael and a teammate), move the card to the Done Pile.</li>
-      <li><strong>Errand:</strong> Pick Up in a Clear room matching the Start Zone and place on your Helper card (no carry limit); Deliver in a Clear room matching the End Zone to move 1 carried Errand to the Done Pile. Both require a Clear room, except on Mommy's turn (Cluttered works too).</li>
-      <li><strong>Free Handoff (0 Actions):</strong> Anytime during Step 1, give or take any carried Errands with any teammate in your same room.</li>
-      <li><strong>Instant Refill:</strong> Whenever a Mission leaves the Row, immediately flip the top Mission Deck card so 4 remain face-up while cards remain.</li>
-    </ul>
-    <h2>4. Use a Household Tool (1 Action, any room)</h2>
-    <ul>
-      <li><strong>Ice Coffee Boost (reusable):</strong> Turn 1 or 2 Cluttered rooms anywhere upright to Clear. Cannot fix Red Blocked rooms. Discard.</li>
-      <li><strong>Strategic Snack Summons (reusable):</strong> Pull any 1 teammate from anywhere into your room (carried Errands travel with them). Discard.</li>
-      <li><strong>Cousin Aviel Drops By! (one-time shield):</strong> Place on the leftmost unshielded face-down Clock card. When it would flip, box Aviel instead.</li>
-    </ul>
-  </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>6</span></div>
-</section>"""
-
-    pages[7] = """<section class="page tight" data-page="7">
-  <div class="page-body">
-    <h1>Step 2: Events and end of round</h1>
-    <p>Always flip <strong>1 Event card</strong> at the end of every player's turn from start to finish (no double-event crunch). If the Event Deck is empty when you draw, shuffle the Event Discard Pile face-down first.</p>
-    <ul>
-      <li><strong>Household Tool:</strong> Place face-up in the Family Toolbox (no cap).</li>
-      <li><strong>Single-Zone Slow-Down:</strong> Scan matching Zone rooms left to right, top to bottom (skip Blocked). Flip the 1st Cluttered room to Red Blocked; else turn the 1st Clear room sideways to Cluttered. If all are Blocked, nothing happens. Discard.</li>
-      <li><strong>Double Trouble:</strong> Resolve a normal Slow-Down for the left Zone first, then the right Zone. Discard.</li>
-      <li><strong>Time Flies:</strong> Stays in the box in Cooperative mode.</li>
-    </ul>
-    <p class="muted">Slow-Downs always flip a Cluttered room to Blocked before touching a Clear room. Abba's Clutter Guard protects whichever Cluttered room he stands in.</p>
-    <h2>End of round</h2>
-    <p>Only after Mekimi finishes her turn, do 1 Clock Flip (or return a <em>Cousin Aviel</em> shield on that leftmost face-down Clock card to the box). If <em>Shabbat Begins!</em> flips face-up while any Mission or any Red Blocked room remains, the family loses. Otherwise start the next round with Abba.</p>
-    <h2>Key edge cases</h2>
-    <ul>
-      <li><strong>Cleanup Phase (all Missions done, Red room(s) left):</strong> Keep taking turns normally (still flipping 1 Event per turn and 1 Clock after Mekimi). The instant the last Red Blocked room flips Clear (via 2+ Helpers or Abba), <strong>you win immediately</strong> (skip Event &amp; Clock). <em>Ice Coffee Boost</em> cannot fix Blocked rooms.</li>
-      <li><strong>Empty Mission Deck:</strong> With fewer than 4 Missions left total, stop refilling past the deck running out.</li>
-      <li><strong>Multiple Cousin Aviel shields:</strong> Guard consecutive face-down Clock cards up to the number remaining. Each shield blocks 1 flip and returns to the box.</li>
-    </ul>
-  </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>7</span></div>
-</section>"""
-
-    pages[8] = """<section class="page" data-page="8">
-  <div class="page-body">
-    <h1>Meet the Cooper helpers</h1>
-    <p>Helper powers apply on top of the four standard actions.</p>
-    <table class="helper-table">
+    <h1>Setup (6 quick steps)</h1>
+    <table class="setup-diff">
       <thead>
         <tr>
-          <th style="width:23%">Helper</th>
-          <th>Power and example</th>
+          <th style="width:36%;">Difficulty</th>
+          <th style="width:16%;">Missions</th>
+          <th style="width:18%;">Clock</th>
+          <th>Starting Clutter</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td><strong>Abba</strong><br><span class="muted">Top-Left<br>Turn 1</span></td>
-          <td><strong>Solo Cleanup (your turn):</strong> Unblock a Red Blocked room alone (1 Action).<br><strong>Clutter Guard (always on):</strong> While Abba stands in a Cluttered room, Slow-Downs cannot flip it Blocked (only the hit on Abba's room cancels; on Double Trouble the other Zone's hit still resolves).<br><span class="muted">Ex: Standing in Cluttered Fridge stops a Kitchen Slow-Down.</span></td>
+          <td><strong>Beginner</strong> <span class="muted">(1st game, 6+)</span></td>
+          <td><strong>10</strong></td>
+          <td><strong>7</strong> <span class="muted">(6+1)</span></td>
+          <td>1 room (Center)</td>
         </tr>
         <tr>
-          <td><strong>Nael</strong><br><span class="muted">Top-Right<br>Turn 2</span></td>
-          <td><strong>Learning Tower Power (always on):</strong> While Nael shares a Cluttered room with a teammate, either one can finish a Team Chore there on either player's turn (not Blocked).<br><span class="muted">Ex: Nael and Abba finish Set the Shabbat Table in Cluttered Chairs.</span></td>
+          <td><strong>Standard</strong> <span class="muted">(Balanced)</span></td>
+          <td><strong>14</strong></td>
+          <td><strong>6</strong> <span class="muted">(5+1)</span></td>
+          <td>2 (Top &amp; Bottom Center)</td>
         </tr>
         <tr>
-          <td><strong>Mommy</strong><br><span class="muted">Bot-Right<br>Turn 3</span></td>
-          <td><strong>Errand Express (your turn):</strong> Once per turn, Pick Up or Deliver 1 Errand for free (before, between, or after your 2 Actions). Works in Cluttered rooms (not Blocked).<br><span class="muted">Ex: Enter Cluttered Kitchen, pick up Challah free, still have 1 Action.</span></td>
-        </tr>
-        <tr>
-          <td><strong>Mekimi</strong><br><span class="muted">Bot-Left<br>Turn 4</span></td>
-          <td><strong>Turbo Crawl (your turn):</strong> Whenever Mekimi spends 1 Action to Move, jump straight into any room on the board.<br><span class="muted">Ex: Jump from Bottom-Left straight to Top-Right in 1 Action.</span></td>
+          <td><strong>Hard</strong> <span class="muted">(Tough)</span></td>
+          <td><strong>16</strong></td>
+          <td><strong>6</strong> <span class="muted">(5+1)</span></td>
+          <td>2 (Top &amp; Bottom Center)</td>
         </tr>
       </tbody>
     </table>
-    <p class="muted" style="margin-top:2.5pt;">Tip: Leaving a key delivery room Cluttered with Abba standing inside keeps Slow-Downs from flipping it Blocked while Mommy and Nael can still work there.</p>
+    <ul class="step-list">
+      <li><span class="step-num">1</span><span><strong>Build the 3&times;3 house:</strong> Shuffle 12 Rooms and deal <strong>9 upright (Clear)</strong> with ~1 in. (2&ndash;3 cm) gaps. Confirm all 4 colors appear (swap a duplicate if one is missing). Return 3 unused rooms to the box.</span></li>
+      <li><span class="step-num">2</span><span><strong>Starting clutter:</strong> Turn your difficulty's starting room(s) sideways (<strong>Cluttered</strong>); leave the rest upright.</span></li>
+      <li><span class="step-num">3</span><span><strong>Place Helpers:</strong> Set <strong>Abba</strong> Top-Left, <strong>Nael</strong> Top-Right, <strong>Mommy</strong> Bottom-Right, <strong>Mekimi</strong> Bottom-Left. Keep each Helper card <strong>face-up</strong> in front of its player for carried Errands.</span></li>
+      <li><span class="step-num">4</span><span><strong>Deal Missions:</strong> Shuffle 18 green Missions, deal your count, and return the rest to the box unseen. Flip <strong>4 face-up</strong> (Mission Row); stack the rest <strong>face-down</strong> (Mission Deck). Leave space for a <strong>face-up Done Pile</strong>.</span></li>
+      <li><span class="step-num">5</span><span><strong>Shabbat Clock:</strong> Put <em>Shabbat Begins!</em> <strong>face-down</strong> on the far right, with 5 or 6 <em>Friday Afternoon</em> cards <strong>face-down</strong> to its left. Return unused Clock cards to the box.</span></li>
+      <li><span class="step-num">6</span><span><strong>Tools &amp; Event Deck:</strong> Sort the 28 maroon Event cards face-up into <strong>10 Tools</strong> and <strong>18 Slow-Downs</strong>. Return <em>TIME FLIES!</em> (<em>"Wait&mdash;Shabbat Is at WHAT Time?!"</em>) to the box; it is only used in the bonus Gremlin game (ignore its note on <em>Friday Afternoon</em> cards). Shuffle 10 Tools face-down: put <strong>2 face-up</strong> in the Family Toolbox, return <strong>3 unseen</strong> to the box, and shuffle the remaining <strong>5 Tools</strong> + <strong>17 Slow-Downs</strong> face-down as the <strong>22-card Event Deck</strong>. Leave space for a <strong>face-up Event Discard</strong>.</span></li>
+    </ul>
   </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>8</span></div>
+  <div class="footer"><span>{footer_brand}</span><span>4</span></div>
 </section>"""
 
-    pages[9] = """<section class="page" data-page="9">
+    # Page 5: Daniel-Solis-style Combined Table Layout SVG (viewBox 173 x 176 -> clean fit!)
+    pages[5] = f"""<section class="page" data-page="5">
   <div class="page-body">
-    <h1>Room states and difficulty</h1>
-    <table>
+    <h1>Table layout</h1>
+    <p class="lead">Numbers 1&ndash;6 match setup on page 4 (shown for Standard).</p>
+    <svg viewBox="0 0 173 176" width="100%" style="display:block;">
+      <!-- 5. SHABBAT CLOCK -->
+      <circle cx="5.2" cy="5.5" r="4.5" fill="#1C1B19"/>
+      <text x="5.2" y="7.3" font-size="5.3" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">5</text>
+      <text x="12" y="7.4" font-size="5.6" font-weight="700" fill="#1C1B19" font-family="DM Sans, sans-serif">SHABBAT CLOCK (all 6 face-down, flip left to right)</text>
+      <g transform="translate(1, 11.5)">
+        <rect x="0" y="0" width="24" height="15.5" rx="1.6" fill="#252B69" stroke="#D99B26" stroke-width="0.7"/>
+        <text x="12" y="9.8" font-size="5.3" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">Fri 1</text>
+        <rect x="27" y="0" width="24" height="15.5" rx="1.6" fill="#252B69" stroke="#D99B26" stroke-width="0.7"/>
+        <text x="39" y="9.8" font-size="5.3" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">Fri 2</text>
+        <rect x="54" y="0" width="24" height="15.5" rx="1.6" fill="#252B69" stroke="#D99B26" stroke-width="0.7"/>
+        <text x="66" y="9.8" font-size="5.3" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">Fri 3</text>
+        <rect x="81" y="0" width="24" height="15.5" rx="1.6" fill="#252B69" stroke="#D99B26" stroke-width="0.7"/>
+        <text x="93" y="9.8" font-size="5.3" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">Fri 4</text>
+        <rect x="108" y="0" width="24" height="15.5" rx="1.6" fill="#252B69" stroke="#D99B26" stroke-width="0.7"/>
+        <text x="120" y="9.8" font-size="5.3" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">Fri 5</text>
+        <rect x="135" y="0" width="36" height="15.5" rx="1.6" fill="#252B69" stroke="#E06A3B" stroke-width="1.1"/>
+        <text x="153" y="6.8" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FCD37D" font-family="DM Sans, sans-serif">Shabbat</text>
+        <text x="153" y="13.0" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FCD37D" font-family="DM Sans, sans-serif">Begins!</text>
+      </g>
+
+      <!-- 1, 2, 3. THE 3x3 HOUSE -->
+      <circle cx="5.2" cy="34.5" r="4.5" fill="#1C1B19"/>
+      <text x="5.2" y="36.3" font-size="5.3" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">1</text>
+      <text x="12" y="36.4" font-size="5.5" font-weight="700" fill="#1C1B19" font-family="DM Sans, sans-serif">3&times;3 HOUSE (9 random rooms; all 4 colors appear)</text>
+
+      <!-- True poker card aspect ratio: upright 23x30.5, sideways 31x22.5 -->
+      <g transform="translate(2, 40.5)">
+        <!-- Row 1 -->
+        <rect x="4" y="0" width="23" height="30.5" rx="1.7" fill="#FFFFFF" stroke="#8C857B" stroke-width="0.75"/>
+        <text x="15.5" y="10.5" font-size="5.25" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Clear</text>
+        <rect x="5.5" y="16.5" width="20" height="9.5" rx="1.4" fill="#28578A"/>
+        <text x="15.5" y="23.2" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">ABBA</text>
+
+        <rect x="35.5" y="4" width="31" height="22.5" rx="1.7" fill="#F5EADB" stroke="#A86416" stroke-width="0.9"/>
+        <text x="51" y="13.8" font-size="5.25" font-weight="700" text-anchor="middle" fill="#A86416" font-family="DM Sans, sans-serif">Cluttered</text>
+        <text x="51" y="20.8" font-size="5.2" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">sideways</text>
+        <circle cx="65.5" cy="5" r="4.3" fill="#1C1B19"/>
+        <text x="65.5" y="6.8" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">2</text>
+
+        <rect x="75" y="0" width="23" height="30.5" rx="1.7" fill="#FFFFFF" stroke="#8C857B" stroke-width="0.75"/>
+        <text x="86.5" y="10.5" font-size="5.25" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Clear</text>
+        <rect x="76.5" y="16.5" width="20" height="9.5" rx="1.4" fill="#1E7278"/>
+        <text x="86.5" y="23.2" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">NAEL</text>
+
+        <!-- Row 2 -->
+        <rect x="4" y="34" width="23" height="30.5" rx="1.7" fill="#FFFFFF" stroke="#8C857B" stroke-width="0.75"/>
+        <text x="15.5" y="51" font-size="5.25" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Clear</text>
+
+        <rect x="39.5" y="34" width="23" height="30.5" rx="1.7" fill="#FFFFFF" stroke="#8C857B" stroke-width="0.75"/>
+        <text x="51" y="48" font-size="5.25" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Center</text>
+        <text x="51" y="55" font-size="5.2" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Clear*</text>
+
+        <rect x="75" y="34" width="23" height="30.5" rx="1.7" fill="#FFFFFF" stroke="#8C857B" stroke-width="0.75"/>
+        <text x="86.5" y="51" font-size="5.25" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Clear</text>
+
+        <!-- Row 3 -->
+        <rect x="4" y="68" width="23" height="30.5" rx="1.7" fill="#FFFFFF" stroke="#8C857B" stroke-width="0.75"/>
+        <text x="15.5" y="78.5" font-size="5.25" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Clear</text>
+        <rect x="4.6" y="84.5" width="21.8" height="9.5" rx="1.4" fill="#6A3D82"/>
+        <text x="15.5" y="91.2" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">MEKIMI</text>
+        <circle cx="4.5" cy="69" r="4.3" fill="#1C1B19"/>
+        <text x="4.5" y="70.8" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">3</text>
+
+        <rect x="35.5" y="72" width="31" height="22.5" rx="1.7" fill="#F5EADB" stroke="#A86416" stroke-width="0.9"/>
+        <text x="51" y="81.8" font-size="5.25" font-weight="700" text-anchor="middle" fill="#A86416" font-family="DM Sans, sans-serif">Cluttered</text>
+        <text x="51" y="88.8" font-size="5.2" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">sideways</text>
+
+        <rect x="75" y="68" width="23" height="30.5" rx="1.7" fill="#FFFFFF" stroke="#8C857B" stroke-width="0.75"/>
+        <text x="86.5" y="78.5" font-size="5.25" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Clear</text>
+        <rect x="75.6" y="84.5" width="21.8" height="9.5" rx="1.4" fill="#9E2A5C"/>
+        <text x="86.5" y="91.2" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">MOMMY</text>
+      </g>
+
+      <!-- 6. EVENT DECK, DISCARD & TOOLBOX -->
+      <g transform="translate(106, 40.5)">
+        <rect x="0" y="0" width="65" height="30.5" rx="1.7" fill="#6E281F" stroke="#D99B26" stroke-width="0.75"/>
+        <circle cx="62" cy="3.5" r="4.3" fill="#1C1B19"/>
+        <text x="62" y="5.3" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">6</text>
+        <text x="32.5" y="9.8" font-size="5.4" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">Event Deck</text>
+        <text x="32.5" y="17.2" font-size="5.2" text-anchor="middle" fill="#FCD37D" font-family="DM Sans, sans-serif">Face-down (22)</text>
+        <text x="32.5" y="25" font-size="4.85" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">5 Tools + 17 Slow-Downs</text>
+
+        <rect x="0" y="34" width="64" height="22" rx="1.7" fill="#FBFAF7" stroke="#5C5853" stroke-width="0.75" stroke-dasharray="2.5,1.5"/>
+        <text x="32" y="43.5" font-size="5.4" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, sans-serif">Event Discard</text>
+        <text x="32" y="51.2" font-size="5.2" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">Face-up</text>
+
+        <rect x="0" y="60" width="64" height="38.5" rx="1.7" fill="#FFFFFF" stroke="#1E7278" stroke-width="0.85"/>
+        <text x="32" y="70" font-size="5.5" font-weight="700" text-anchor="middle" fill="#1E7278" font-family="DM Sans, sans-serif">Family Toolbox</text>
+        <text x="32" y="78.5" font-size="5.25" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, sans-serif">2 Tools face-up</text>
+        <text x="32" y="86.2" font-size="5.2" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">(3 returned to box)</text>
+        <text x="32" y="94.2" font-size="5.2" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">No limit</text>
+      </g>
+
+      <!-- 4. MISSION ROW, DECK & DONE -->
+      <circle cx="5.2" cy="146.5" r="4.5" fill="#1C1B19"/>
+      <text x="5.2" y="148.3" font-size="5.3" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">4</text>
+      <text x="12" y="148.4" font-size="5.5" font-weight="700" fill="#1C1B19" font-family="DM Sans, sans-serif">MISSION ROW (4 face-up) + DECK + DONE</text>
+      <g transform="translate(1, 153)">
+        <rect x="0" y="0" width="26" height="20" rx="1.6" fill="#FFFFFF" stroke="#1C1B19" stroke-width="0.7"/>
+        <text x="13" y="12" font-size="5.25" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, sans-serif">Row 1</text>
+        <rect x="29" y="0" width="26" height="20" rx="1.6" fill="#FFFFFF" stroke="#1C1B19" stroke-width="0.7"/>
+        <text x="42" y="12" font-size="5.25" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, sans-serif">Row 2</text>
+        <rect x="58" y="0" width="26" height="20" rx="1.6" fill="#FFFFFF" stroke="#1C1B19" stroke-width="0.7"/>
+        <text x="71" y="12" font-size="5.25" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, sans-serif">Row 3</text>
+        <rect x="87" y="0" width="26" height="20" rx="1.6" fill="#FFFFFF" stroke="#1C1B19" stroke-width="0.7"/>
+        <text x="100" y="12" font-size="5.25" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, sans-serif">Row 4</text>
+        <rect x="116" y="0" width="26" height="20" rx="1.6" fill="#165C4E" stroke="#D99B26" stroke-width="0.7"/>
+        <text x="129" y="8.5" font-size="5.25" font-weight="700" text-anchor="middle" fill="#FBFAF7" font-family="DM Sans, sans-serif">Deck</text>
+        <text x="129" y="16" font-size="5.2" text-anchor="middle" fill="#FCD37D" font-family="DM Sans, sans-serif">down</text>
+        <rect x="145" y="0" width="26" height="20" rx="1.6" fill="#FBFAF7" stroke="#5C5853" stroke-width="0.7" stroke-dasharray="2.5,1.5"/>
+        <text x="158" y="8.5" font-size="5.25" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, sans-serif">Done</text>
+        <text x="158" y="16" font-size="5.2" text-anchor="middle" fill="#5C5853" font-family="DM Sans, sans-serif">up</text>
+      </g>
+    </svg>
+    <div class="rule-box" style="margin-top:2pt; padding:1.8pt 3pt;">
+      <p style="font-size:5.35pt; line-height:1.15;"><strong>*Beginner:</strong> Only <strong>Center</strong> starts sideways (Cluttered); <strong>7</strong> Clock cards; <strong>10</strong> Missions (6 in Deck). <strong>Hard:</strong> Same as Standard with <strong>16</strong> Missions (12 in Deck).</p>
+    </div>
+  </div>
+  <div class="footer"><span>{footer_brand}</span><span>5</span></div>
+</section>"""
+
+    pages[6] = f"""<section class="page act-block" data-page="6">
+  <div class="page-body">
+    <h1>Your turn: Step 1 (2 Actions)</h1>
+    <p>Take up to <strong>2 Actions</strong> in any order (repeats/stopping early OK). Free bonuses happen anytime in Step 1.</p>
+    <h2>1. Move &amp; 2. Tidy Room (1 Action each)</h2>
+    <ul>
+      <li><strong>Move:</strong> Walk 1 room straight (no diagonals) into any room state. <em>(Mekimi jumps anywhere, p.8.)</em></li>
+      <li><strong>Tidy:</strong> Turn a Cluttered room Clear alone, or flip a Blocked room Clear with <strong>2+ Helpers</strong> there (or Abba alone); only the active player spends 1 Action.</li>
+    </ul>
+    <h2>3. Do a Mission (1 Action, Row or carried)</h2>
+    <ul>
+      <li><strong>Team Chore:</strong> With 2+ Helpers in a Clear Zone room <em>(or Cluttered with Nael, p.8)</em>, active player spends 1 Action &rarr; Done Pile.</li>
+      <li><strong>Errand (1 Action each step):</strong> <strong>Pick Up</strong> in a Clear Start room (on Helper card, no limit); <strong>Deliver</strong> 1 carried Errand in a Clear End room &rarr; Done. <em>(Mommy: Cluttered OK, p.8.)</em></li>
+      <li><strong>Free Handoff (0 Actions):</strong> Give/take any carried Errands with teammates in your room anytime in Step 1.</li>
+      <li><strong>Instant Refill:</strong> When a Mission leaves the Row (<strong>picked up or completed</strong>), flip the top Deck card to keep 4 up.</li>
+    </ul>
+    <div class="anatomy-row">
+      <div class="anat-card">
+        <img src="{assets['chore_team']}" alt="Team Chore example card">
+        <div class="anat-txt"><strong>Team Chore</strong><br>2+ in Kitchen &rarr; <strong>1 Action</strong> &rarr; Done.</div>
+      </div>
+      <div class="anat-card">
+        <img src="{assets['chore_errand']}" alt="Errand example card">
+        <div class="anat-txt"><strong>Errand</strong><br><strong>1 Action</strong> Pick Up &rarr; <strong>1 Action</strong> Deliver.</div>
+      </div>
+    </div>
+    <h2>4. Use a Household Tool (1 Action, any room)</h2>
+    <ul>
+      <li><strong>Ice Coffee Boost</strong> <em>(Reusable)</em>: Clear 1&ndash;2 Cluttered rooms anywhere <em>(never fixes Blocked)</em>.</li>
+      <li><strong>Snack Summons</strong> <em>(Reusable)</em>: Pull 1 teammate anywhere into your room (with Errands).</li>
+      <li><strong>Cousin Aviel</strong> <em>(One-Time Shield)</em>: Set on leftmost unshielded face-down Clock card.</li>
+    </ul>
+    <div class="tool-cycle">
+      <div class="cycle-pill"><strong>Reusable</strong> &rarr; Event Discard (shuffles back)</div>
+      <div class="cycle-pill"><strong>Cousin Aviel</strong> &rarr; Return to box after 1 block</div>
+    </div>
+  </div>
+  <div class="footer"><span>{footer_brand}</span><span>6</span></div>
+</section>"""
+
+    pages[7] = f"""<section class="page ev-page" data-page="7">
+  <div class="page-body">
+    <h1>Step 2: Flip 1 Event &amp; end of round</h1>
+    <p>After every player's Actions, flip <strong>1 Event card</strong>. If the Event Deck is empty, shuffle the Event Discard face-down first.</p>
+    <ul>
+      <li><strong>Household Tool:</strong> Place face-up in the Family Toolbox (no limit).</li>
+      <li><strong>Single-Zone Slow-Down:</strong> Scan matching Zone rooms left to right, top to bottom (skip Blocked). Flip the <strong>1st Cluttered</strong> room to Red Blocked; else turn the <strong>1st Clear</strong> room sideways to Cluttered. If all are Blocked, nothing happens. Discard face-up.</li>
+      <li><strong>Double Trouble:</strong> Resolve left Zone first, then right Zone. Discard face-up.</li>
+    </ul>
+    <div class="scan-box">
+      <div class="scan-card">
+        <img src="{assets['slowdown_kitchen']}" alt="Kitchen Slow-Down example">
+      </div>
+      <div>
+        <svg viewBox="0 0 88 62" width="100%" style="display:block;">
+          <text x="44" y="5.6" font-size="5.2" font-weight="700" text-anchor="middle" fill="#1C1B19" font-family="DM Sans, sans-serif">Cluttered flips BEFORE Clear!</text>
+          <g transform="translate(8, 8)">
+            <!-- Row 1: upright Clear Kitchen (skipped!) + 2 upright rooms -->
+            <rect x="4" y="0" width="13.5" height="14.5" rx="1.4" fill="#FEF4E6" stroke="#C45A1A" stroke-width="0.9"/>
+            <text x="10.75" y="8.8" font-size="4.6" font-weight="700" text-anchor="middle" fill="#C45A1A" font-family="DM Sans, sans-serif">Clear</text>
+            <rect x="29.2" y="0" width="13.5" height="14.5" rx="1.4" fill="#FFFFFF" stroke="#B8B2A8" stroke-width="0.6"/>
+            <rect x="54.5" y="0" width="13.5" height="14.5" rx="1.4" fill="#FFFFFF" stroke="#B8B2A8" stroke-width="0.6"/>
+            <!-- Row 2: 3 upright rooms -->
+            <rect x="4" y="16.5" width="13.5" height="14.5" rx="1.4" fill="#FFFFFF" stroke="#B8B2A8" stroke-width="0.6"/>
+            <rect x="29.2" y="16.5" width="13.5" height="14.5" rx="1.4" fill="#FFFFFF" stroke="#B8B2A8" stroke-width="0.6"/>
+            <rect x="54.5" y="16.5" width="13.5" height="14.5" rx="1.4" fill="#FFFFFF" stroke="#B8B2A8" stroke-width="0.6"/>
+            <!-- Row 3: upright + SIDEWAYS Cluttered -> BLOCK + upright -->
+            <rect x="4" y="33" width="13.5" height="14.5" rx="1.4" fill="#FFFFFF" stroke="#B8B2A8" stroke-width="0.6"/>
+            <rect x="21" y="34" width="30" height="12.5" rx="1.5" fill="#A62C2B" stroke="#D99B26" stroke-width="0.95" stroke-dasharray="2.4,1.2"/>
+            <text x="36" y="39.2" font-size="4.4" font-weight="700" text-anchor="middle" fill="#FCD37D" font-family="DM Sans, sans-serif">Cluttered</text>
+            <text x="36" y="44.8" font-size="4.7" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">&rarr; BLOCK!</text>
+            <rect x="54.5" y="33" width="13.5" height="14.5" rx="1.4" fill="#FFFFFF" stroke="#B8B2A8" stroke-width="0.6"/>
+            <!-- Scan arrow skipping upright Clear TL to sideways Cluttered BC -->
+            <path d="M 14.5 14 C 21 20, 22 27, 29 33.4" fill="none" stroke="#A62C2B" stroke-width="1.35" stroke-dasharray="2.2,1.2"/>
+            <polygon points="30.2,34.4 26,33 29.1,30.1" fill="#A62C2B"/>
+          </g>
+          <text x="44" y="60.4" font-size="4.7" font-weight="700" text-anchor="middle" fill="#A62C2B" font-family="DM Sans, sans-serif">Skips Clear &rarr; flips Cluttered</text>
+        </svg>
+      </div>
+      <div class="abba-guard">
+        <img src="{assets['av_abba']}" alt="Abba Clutter Guard">
+        <span><strong>Abba in that Cluttered room?</strong><br>STOP! Hit is canceled.</span>
+      </div>
+    </div>
+    <h2>End of round (Clock Flip)</h2>
+    <p>Only after <strong>Mekimi</strong> finishes, flip the leftmost face-down Clock card face-up (or return a <em>Cousin Aviel</em> shield on it to the box). Then start the next round with Abba.</p>
+    <div class="rule-box" style="margin-top:1.8pt;">
+      <p><strong>Instant Victory:</strong> The instant <strong>all Missions are done AND 0 Red Blocked rooms remain</strong>, you <strong>win immediately</strong> (skip Event &amp; Clock)!</p>
+      <p><strong>Losing:</strong> If <em>Shabbat Begins!</em> flips face-up before the house is ready (any Mission or Red room left), try again! <em>(See p.9 if Missions finish while a Red room remains.)</em></p>
+    </div>
+  </div>
+  <div class="footer"><span>{footer_brand}</span><span>7</span></div>
+</section>"""
+
+    pages[8] = f"""<section class="page" data-page="8">
+  <div class="page-body">
+    <h1>Meet the Cooper helpers</h1>
+    <p class="lead">Each Helper brings a special superpower on top of the four standard actions.</p>
+    <div class="helper-row" style="border-left-color:#28578A;">
+      <div class="helper-avatar">
+        <img src="{assets['av_abba']}" alt="Abba" style="border-color:#28578A;">
+        <div class="helper-meta"><strong>Turn 1</strong><br>Top-Left</div>
+      </div>
+      <div class="helper-copy">
+        <div class="helper-name">Abba</div>
+        <strong>Solo Cleanup (Your Turn):</strong> Flip a Red Blocked room you are in back to Clear alone (1 Action).<br>
+        <strong>Clutter Guard (Always On):</strong> While Abba stands in a Cluttered room, Slow-Downs cannot flip it Blocked (that Zone's hit is canceled).
+        <span class="helper-ex">Ex: Standing in Cluttered Fridge stops a Kitchen Slow-Down.</span>
+      </div>
+    </div>
+    <div class="helper-row" style="border-left-color:#1E7278;">
+      <div class="helper-avatar">
+        <img src="{assets['av_nael']}" alt="Nael" style="border-color:#1E7278;">
+        <div class="helper-meta"><strong>Turn 2</strong><br>Top-Right</div>
+      </div>
+      <div class="helper-copy">
+        <div class="helper-name">Nael</div>
+        <strong>Learning Tower Power! (Always On):</strong> While Nael shares a Cluttered room with a teammate, either Helper can finish a Team Chore there on either player's turn <em>(not Blocked)</em>.
+        <span class="helper-ex">Ex: Nael &amp; Abba finish Set the Shabbat Table in Cluttered Chairs.</span>
+      </div>
+    </div>
+    <div class="helper-row" style="border-left-color:#9E2A5C;">
+      <div class="helper-avatar">
+        <img src="{assets['av_mommy']}" alt="Mommy" style="border-color:#9E2A5C;">
+        <div class="helper-meta"><strong>Turn 3</strong><br>Bottom-Right</div>
+      </div>
+      <div class="helper-copy">
+        <div class="helper-name">Mommy</div>
+        <strong>Errand Express (Your Turn):</strong> Once per turn, Pick Up or Deliver 1 Errand for <strong>free</strong> (before, between, or after your 2 Actions). Mommy can also Pick Up or Deliver in Cluttered rooms <em>(not Blocked)</em>.
+        <span class="helper-ex">Ex: Step into Cluttered Kitchen, pick up Challah free, keep 1 Action.</span>
+      </div>
+    </div>
+    <div class="helper-row" style="border-left-color:#6A3D82;">
+      <div class="helper-avatar">
+        <img src="{assets['av_mekimi']}" alt="Mekimi" style="border-color:#6A3D82;">
+        <div class="helper-meta"><strong>Turn 4</strong><br>Bottom-Left</div>
+      </div>
+      <div class="helper-copy">
+        <div class="helper-name">Mekimi</div>
+        <strong>Turbo Crawl (Your Turn):</strong> Whenever Mekimi spends 1 Action to Move, jump straight into <strong>any room</strong> on the board.
+        <span class="helper-ex">Ex: Jump from Bottom-Left straight to Top-Right in 1 Action.</span>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>{footer_brand}</span><span>8</span></div>
+</section>"""
+
+    pages[9] = f"""<section class="page" data-page="9">
+  <div class="page-body">
+    <h1>Tricky moments and family tips</h1>
+    <table class="mini-states">
       <thead>
         <tr>
-          <th>State</th>
+          <th>Room State</th>
           <th>Move</th>
           <th>Tidy</th>
           <th>Team</th>
           <th>Errand</th>
-          <th>Handoff/Tool</th>
+          <th>Handoff / Tool</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td><strong>Clear</strong></td>
+          <td><strong style="color:#2E6F4E;">Clear</strong></td>
           <td>Yes</td>
-          <td>No need</td>
-          <td>Yes</td>
+          <td>Not needed</td>
+          <td>Yes (2+)</td>
           <td>Yes</td>
           <td>Yes</td>
         </tr>
         <tr>
-          <td><strong>Cluttered</strong></td>
+          <td><strong style="color:#A86416;">Cluttered</strong></td>
           <td>Yes</td>
           <td>1 Helper</td>
           <td>With Nael</td>
-          <td>Mommy's turn</td>
+          <td>Mommy only</td>
           <td>Yes</td>
         </tr>
         <tr>
-          <td><strong>Blocked</strong></td>
+          <td><strong style="color:#A62C2B;">Blocked</strong></td>
           <td>Yes</td>
           <td>2+ or Abba</td>
           <td>No</td>
@@ -569,128 +1337,183 @@ def build_pages(cover_uri: str) -> dict[int, str]:
         </tr>
       </tbody>
     </table>
-    <h2>Cooperative difficulty modes</h2>
-    <p class="muted" style="margin-bottom:2pt;">Every mode uses the same Clean House, Zero Crunch rules: <strong>2</strong> start / <strong>5</strong> deck / <strong>3</strong> boxed Tools, <em>Time Flies</em> <strong>boxed</strong> (22-card Event Deck), <strong>1 Event/turn</strong>, and <strong>0 Red Blocked</strong> to win.</p>
-    <table class="diff-table">
-      <thead>
-        <tr>
-          <th>Mode</th>
-          <th>Missions</th>
-          <th>Clock</th>
-          <th>Start Clutter</th>
-          <th>Best For</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><strong>Beginner</strong></td>
-          <td>10</td>
-          <td>7</td>
-          <td>1 (Center)</td>
-          <td>Ages 6+ &amp; first game</td>
-        </tr>
-        <tr>
-          <td><strong>Standard</strong></td>
-          <td>14</td>
-          <td>6</td>
-          <td>2 (Top &amp; Bot)</td>
-          <td>Balanced family game</td>
-        </tr>
-        <tr>
-          <td><strong>Hard</strong></td>
-          <td>16</td>
-          <td>6</td>
-          <td>2 (Top &amp; Bot)</td>
-          <td>Tough family challenge</td>
-        </tr>
-      </tbody>
-    </table>
-    <p style="font-size:5.25pt; line-height:1.24; margin-bottom:2.2pt;">Want one notch gentler or tougher? Subtract or add 1 Mission card (<strong>13</strong> for gentler Standard with younger kids, <strong>17</strong> or all <strong>18</strong> Missions for seasoned teams).</p>
+    <h2 style="margin-top:2.2pt;">Wait, what if&hellip;?</h2>
+    <ul class="qa-list">
+      <li><strong>All Missions are done, but a Red Blocked room is left?</strong> The house is not ready yet: keep taking normal turns (still flipping 1 Event per turn and 1 Clock after Mekimi). The instant the last Red room flips Clear, you <strong>win immediately</strong>!</li>
+      <li><strong>Can <em>Ice Coffee Boost</em> fix a Red Blocked room?</strong> No. It only clears sideways Cluttered rooms; use 2+ Helpers or Abba alone for Red rooms.</li>
+      <li><strong>What if Abba guards a room on <em>Double Trouble</em>?</strong> Only the hit on Abba's Cluttered room cancels (it never spills to another room in that Zone). The card's other Zone still resolves.</li>
+      <li><strong>How do multiple <em>Cousin Aviel</em> shields work?</strong> Place them on consecutive face-down Clock cards (up to the number left). Each shield blocks 1 Clock flip and returns to the box.</li>
+      <li><strong>What if the Mission Deck runs out?</strong> Stop refilling past the empty deck and finish the remaining Missions. <em>(Free Handoff and Tools still work inside Blocked rooms.)</em></li>
+    </ul>
     <div class="rule-box" style="margin-top:2pt;">
-      <p style="font-size:4.85pt; line-height:1.2; color:#5C5853;"><strong>Simulator benchmark (Standard, 200-seed C++ sim):</strong> Child 11.5% · Family (Mixed) 64.0% · Master 97.0% · 62.5% close finishes. These are neural-network evaluations, not measured human playtests — shift by 1 Mission after 3 to 5 games at your table.</p>
+      <p style="font-size:5.45pt; line-height:1.17;"><strong>Family tip:</strong> Park Abba in a key Cluttered room to block Slow-Downs while Nael and Mommy still work there. After a few games, add or subtract <strong>1 Mission card</strong> (e.g., 13 for gentler Standard, or 17&ndash;18 for experts) to tune the challenge.</p>
     </div>
   </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>9</span></div>
+  <div class="footer"><span>{footer_brand}</span><span>9</span></div>
 </section>"""
 
-    pages[10] = """<section class="page tight" data-page="10">
+    # Page 10: Illustrated 3x3 Example Board + crisp numbered walkthrough
+    pages[10] = f"""<section class="page" data-page="10">
   <div class="page-body">
-    <h1>One-round example</h1>
-    <p class="muted">Standard mode, mid-afternoon (always 1 Event card at the end of every player's turn).</p>
-    <p><strong>1. Abba:</strong> Moves right into Red Blocked <em>The Salon</em> (Action 1) and uses Solo Cleanup to flip it Clear alone (Action 2). Event: a Kitchen Slow-Down flips Cluttered <em>The Fridge</em> (where Mommy stands) to Blocked.</p>
-    <p><strong>2. Nael:</strong> Plays <em>Strategic Snack Summons</em> to pull Abba into Cluttered <em>The Dining Table</em> (Action 1), then uses Learning Tower Power to finish <em>Set the Shabbat Table</em> (Action 2) and refills the Mission Row to 4. Event: draws <em>Cousin Aviel Drops By!</em> into the Family Toolbox.</p>
-    <p><strong>3. Mommy:</strong> Walks out of Blocked <em>The Fridge</em> into Clear <em>Chairs</em> (Action 1), delivers <em>Challah: Mixer to Oven</em> for free using Errand Express, and places <em>Cousin Aviel</em> onto the leftmost face-down Clock card (Action 2). Event: a Downstairs Slow-Down turns Clear <em>The Salon</em> sideways to Cluttered.</p>
-    <p><strong>4. Mekimi:</strong> Uses Turbo Crawl to jump straight into Clear <em>The Giant Island</em> (Action 1) and picks up <em>Half Baked Harvest Showstopper</em> (Action 2), refilling the Mission Row. Event: a Table Slow-Down targets Cluttered <em>The Dining Table</em>, and Abba's Clutter Guard cancels the hit.</p>
-    <p><strong>End of round:</strong> <em>Cousin Aviel</em> blocks the Clock Flip and returns to the box. The next round begins with Abba.</p>
-    <div class="rule-box" style="margin-top:3pt;">
-      <p style="font-size:4.9pt; line-height:1.2;"><strong>Clean House tip:</strong> Keep Red Blocked rooms under control as you go so you do not get stuck in a last-round Cleanup scramble after the final Mission is done.</p>
+    <h1>One round in action</h1>
+    <svg viewBox="0 0 173 91" width="100%" style="display:block; margin-bottom:2.2pt;">
+      <rect x="0.5" y="0.5" width="172" height="90" rx="2.2" fill="#F4F1EA" stroke="#C9C3B8" stroke-width="0.6"/>
+      <!-- Row 1 -->
+      <rect x="5" y="4.5" width="51" height="24.5" rx="1.8" fill="#FFFFFF" stroke="#C45A1A" stroke-width="0.9"/>
+      <text x="8" y="12" font-size="5.3" font-weight="700" fill="#C45A1A" font-family="DM Sans, sans-serif">Giant Island</text>
+      <text x="8" y="18.6" font-size="5.2" fill="#5C5853" font-family="DM Sans, sans-serif">Kitchen (Clear)</text>
+      <rect x="8" y="20.8" width="17" height="6.6" rx="1.2" fill="#28578A"/>
+      <text x="16.5" y="25.8" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">Abba</text>
+
+      <rect x="61" y="4.5" width="51" height="24.5" rx="1.8" fill="#FBEAEA" stroke="#A62C2B" stroke-width="1"/>
+      <text x="64" y="12" font-size="5.3" font-weight="700" fill="#1E7278" font-family="DM Sans, sans-serif">The Salon</text>
+      <text x="64" y="18.6" font-size="5.0" fill="#5C5853" font-family="DM Sans, sans-serif">Downstairs</text>
+      <text x="64" y="26.2" font-size="4.55" font-weight="700" fill="#A62C2B" font-family="DM Sans, sans-serif">Blocked &rarr; Clear!</text>
+
+      <rect x="117" y="4.5" width="51" height="24.5" rx="1.8" fill="#F5EADB" stroke="#28578A" stroke-width="0.9" stroke-dasharray="2.5,1.2"/>
+      <text x="120" y="12" font-size="5.3" font-weight="700" fill="#28578A" font-family="DM Sans, sans-serif">Dining Table</text>
+      <text x="120" y="18.6" font-size="5.2" fill="#A86416" font-family="DM Sans, sans-serif">Cluttered</text>
+      <rect x="148" y="20.8" width="17" height="6.6" rx="1.2" fill="#1E7278"/>
+      <text x="156.5" y="25.8" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">Nael</text>
+
+      <!-- Row 2 -->
+      <rect x="5" y="33" width="51" height="24.5" rx="1.8" fill="#FFFFFF" stroke="#1E7278" stroke-width="0.7"/>
+      <text x="8" y="42" font-size="5.3" font-weight="700" fill="#1E7278" font-family="DM Sans, sans-serif">The Mamad</text>
+      <text x="8" y="49.5" font-size="5.2" fill="#5C5853" font-family="DM Sans, sans-serif">Downstairs</text>
+
+      <rect x="61" y="33" width="51" height="24.5" rx="1.8" fill="#F5EADB" stroke="#C45A1A" stroke-width="0.9" stroke-dasharray="2.5,1.2"/>
+      <text x="64" y="40.5" font-size="5.3" font-weight="700" fill="#C45A1A" font-family="DM Sans, sans-serif">The Fridge</text>
+      <text x="64" y="47.2" font-size="5.2" fill="#A86416" font-family="DM Sans, sans-serif">Clut. &rarr; Block</text>
+      <rect x="64" y="49.4" width="23" height="6.6" rx="1.2" fill="#9E2A5C"/>
+      <text x="75.5" y="54.4" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">Mommy</text>
+
+      <rect x="117" y="33" width="51" height="24.5" rx="1.8" fill="#FFFFFF" stroke="#28578A" stroke-width="0.9"/>
+      <text x="121" y="42" font-size="5.3" font-weight="700" fill="#28578A" font-family="DM Sans, sans-serif">Chairs</text>
+      <text x="121" y="49.5" font-size="5.2" fill="#5C5853" font-family="DM Sans, sans-serif">Table (Clear)</text>
+
+      <!-- Row 3 -->
+      <rect x="5" y="61.5" width="51" height="24.5" rx="1.8" fill="#FFFFFF" stroke="#6A3D82" stroke-width="0.8"/>
+      <text x="8" y="69" font-size="5.3" font-weight="700" fill="#6A3D82" font-family="DM Sans, sans-serif">The Bathtub</text>
+      <text x="8" y="75.6" font-size="5.2" fill="#5C5853" font-family="DM Sans, sans-serif">Upstairs</text>
+      <rect x="8" y="77.8" width="23" height="6.6" rx="1.2" fill="#6A3D82"/>
+      <text x="19.5" y="82.8" font-size="5.0" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">Mekimi</text>
+
+      <rect x="61" y="61.5" width="51" height="24.5" rx="1.8" fill="#FFFFFF" stroke="#28578A" stroke-width="0.7"/>
+      <text x="64" y="71.5" font-size="5.3" font-weight="700" fill="#28578A" font-family="DM Sans, sans-serif">Candles Cab.</text>
+      <text x="64" y="79" font-size="5.2" fill="#5C5853" font-family="DM Sans, sans-serif">Table (Clear)</text>
+
+      <rect x="117" y="61.5" width="51" height="24.5" rx="1.8" fill="#FFFFFF" stroke="#6A3D82" stroke-width="0.7"/>
+      <text x="120" y="71.5" font-size="5.3" font-weight="700" fill="#6A3D82" font-family="DM Sans, sans-serif">Bedrooms</text>
+      <text x="120" y="79" font-size="5.2" fill="#5C5853" font-family="DM Sans, sans-serif">Upstairs</text>
+
+      <!-- Numbered Action Arrows -->
+      <path d="M 47 22 L 60 22" stroke="#28578A" stroke-width="1.4" fill="none"/>
+      <polygon points="62.5,22 58.8,19.8 58.8,24.2" fill="#28578A"/>
+      <circle cx="54" cy="14" r="4.5" fill="#28578A"/>
+      <text x="54" y="15.8" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">1</text>
+
+      <path d="M 106.5 22 L 116.5 22" stroke="#1E7278" stroke-width="1.4" stroke-dasharray="2.2,1.2" fill="none"/>
+      <polygon points="119,22 115.2,19.8 115.2,24.2" fill="#1E7278"/>
+      <circle cx="114.5" cy="14" r="4.5" fill="#1E7278"/>
+      <text x="114.5" y="15.8" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">2</text>
+
+      <path d="M 104 51.5 L 116.5 51.5" stroke="#9E2A5C" stroke-width="1.4" fill="none"/>
+      <polygon points="119,51.5 115.2,49.3 115.2,53.7" fill="#9E2A5C"/>
+      <circle cx="114.5" cy="43" r="4.5" fill="#9E2A5C"/>
+      <text x="114.5" y="44.8" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">3</text>
+
+      <path d="M 44 76 C 55.5 63.5, 55.5 40, 42.5 26.5" stroke="#6A3D82" stroke-width="1.4" stroke-dasharray="2.5,1.3" fill="none"/>
+      <polygon points="41,25 45.1,26.3 42.3,29.1" fill="#6A3D82"/>
+      <circle cx="53.5" cy="51" r="4.5" fill="#6A3D82"/>
+      <text x="53.5" y="52.8" font-size="5.2" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="DM Sans, sans-serif">4</text>
+    </svg>
+    <div class="ex-steps">
+      <p><span class="ex-badge" style="background:#28578A;">1</span><span><strong>Abba</strong> moves right into Blocked <em>The Salon</em> (Act 1) and flips it Clear alone (Act 2). <em>Event:</em> A Kitchen Slow-Down skips Clear <em>Giant Island</em> and flips Cluttered <em>The Fridge</em> Blocked.</span></p>
+      <p><span class="ex-badge" style="background:#1E7278;">2</span><span><strong>Nael</strong> plays <em>Snack Summons</em> to pull Abba into Cluttered <em>Dining Table</em> (Act 1), finishes <em>Set the Shabbat Table</em> via Learning Tower Power! (Act 2), and refills the Row. <em>Event:</em> Draws <em>Cousin Aviel</em> into the Toolbox.</span></p>
+      <p><span class="ex-badge" style="background:#9E2A5C;">3</span><span><strong>Mommy</strong> walks from Blocked <em>Fridge</em> into Clear <em>Chairs</em> (Act 1), delivers <em>Challah</em> free via Errand Express, and puts <em>Cousin Aviel</em> on the leftmost Clock card (Act 2). <em>Event:</em> Downstairs Slow-Down clutters <em>The Salon</em>.</span></p>
+      <p><span class="ex-badge" style="background:#6A3D82;">4</span><span><strong>Mekimi</strong> Turbo Crawls to <em>Giant Island</em> (Act 1) and picks up <em>Half Baked Harvest Showstopper</em> (Act 2), refilling the Row. <em>Event:</em> Table Slow-Down hits <em>Dining Table</em>; Abba's Clutter Guard cancels it!</span></p>
+      <p class="ex-end"><strong>End of round:</strong> <em>Cousin Aviel</em> blocks the Clock flip and returns to the box. Next round starts with Abba!</p>
     </div>
   </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>10</span></div>
+  <div class="footer"><span>{footer_brand}</span><span>10</span></div>
 </section>"""
 
-    pages[11] = """<section class="page kid-page" data-page="11">
+    pages[11] = f"""<section class="page kid-page" data-page="11">
   <div class="page-body">
     <h1>Kid's first-game guide (ages 6+)</h1>
-    <p><strong>Goal:</strong> Finish all the Missions <strong>AND</strong> clear every red Blocked room before <em>Shabbat Begins!</em> flips over.</p>
-    <h2>On your turn, do 2 things</h2>
-    <ul>
-      <li><strong>Walk</strong> 1 room up, down, left, or right. (Mekimi jumps anywhere.)</li>
-      <li><strong>Tidy</strong> a sideways room alone, or flip a red room back with a friend. (Abba fixes red rooms alone.)</li>
-      <li><strong>Finish a Team Chore</strong> with a friend in a Clear room of that color.</li>
-      <li><strong>Carry an Errand</strong> from its Start color to its End color. Pass Errands to a friend in your room anytime for free.</li>
-      <li><strong>Play a Tool</strong> from the Toolbox from any room.</li>
+    <p><strong>Goal:</strong> Finish all the Missions <strong>AND</strong> flip every red Blocked room back to Clear before <em>Shabbat Begins!</em> turns over.</p>
+    <h2>Your turn in 3 easy steps</h2>
+    <ul class="kid-steps">
+      <li><span class="kid-num">1</span><span><strong>Do 2 things:</strong> Walk 1 room straight, Tidy a sideways room (or fix a red room with a friend), finish a Team Chore together, carry or drop off an Errand (pass Errands for free in the same room!), or play a Tool from anywhere.</span></li>
+      <li><span class="kid-num">2</span><span><strong>Flip 1 Event card:</strong> Tools go into the Toolbox; Slow-Downs mess up their color Zone.</span></li>
+      <li><span class="kid-num">3</span><span><strong>After Mekimi's turn:</strong> Flip 1 Clock card closer to sunset, then start again with Abba!</span></li>
     </ul>
-    <h2>Then flip 1 Event card</h2>
-    <p>Always flip <strong>1 Event card</strong> at the end of every player's turn. Tools go to the Toolbox; Slow-Downs mess up their Zone.</p>
-    <p>After Mekimi's turn, flip 1 Clock card closer to sunset, then start again with Abba.</p>
+    <h2>Your 4 family superpowers</h2>
+    <div class="kid-helpers">
+      <div class="kid-h-card">
+        <img src="{assets['av_abba']}" alt="Abba" style="border:1pt solid #28578A;">
+        <span><strong>Abba:</strong> Fixes red rooms alone &amp; shields his messy room.</span>
+      </div>
+      <div class="kid-h-card">
+        <img src="{assets['av_nael']}" alt="Nael" style="border:1pt solid #1E7278;">
+        <span><strong>Nael:</strong> Does Team Chores with a friend in messy rooms.</span>
+      </div>
+      <div class="kid-h-card">
+        <img src="{assets['av_mommy']}" alt="Mommy" style="border:1pt solid #9E2A5C;">
+        <span><strong>Mommy:</strong> 1 free Pick Up or Deliver each turn, even in messy rooms.</span>
+      </div>
+      <div class="kid-h-card">
+        <img src="{assets['av_mekimi']}" alt="Mekimi" style="border:1pt solid #6A3D82;">
+        <span><strong>Mekimi:</strong> Crawls straight to any room in 1 Move!</span>
+      </div>
+    </div>
   </div>
-  <div class="footer"><span>Preparing for Shabbat · Cooperative</span><span>11</span></div>
+  <div class="footer"><span>{footer_brand}</span><span>11</span></div>
 </section>"""
 
-    pages[12] = """<section class="page" data-page="12">
+    pages[12] = f"""<section class="page ref-page" data-page="12">
   <div class="page-body">
-    <h1 style="font-size:8.9pt;">Tabletop quick reference</h1>
-    <p style="font-size:5.45pt; margin-bottom:2.2pt;"><strong>Turn order:</strong> Abba → Nael → Mommy → Mekimi → Clock Flip.<br>
-    <strong>Each turn:</strong> 2 Actions (+ Free Handoff), then flip <strong>1 Event card</strong>.</p>
+    <h1>Tabletop quick reference</h1>
+    <div class="rule-box" style="margin:2pt 0 2.6pt 0;">
+      <p style="font-size:5.75pt;"><strong>Turn order:</strong> Abba &rarr; Nael &rarr; Mommy &rarr; Mekimi &rarr; Clock Flip.<br>
+      <strong>Each turn:</strong> 2 Actions (+ Free Handoff), then flip <strong>1 Event card</strong>.</p>
+    </div>
     <div class="ref-grid">
       <div class="ref-block">
         <h2>4 Actions</h2>
         <ul>
           <li><strong>Move:</strong> 1 room straight</li>
           <li><strong>Tidy:</strong> Cluttered (1) / Blocked (2+ or Abba)</li>
-          <li><strong>Mission:</strong> Team Chore (2+) or Errand</li>
+          <li><strong>Mission:</strong> Team Chore (2+) or Errand (1 Pick Up, 1 Deliver)</li>
           <li><strong>Tool:</strong> Play from Toolbox (any room)</li>
         </ul>
       </div>
       <div class="ref-block">
-        <h2>Events &amp; Clean House</h2>
+        <h2>Events &amp; winning</h2>
         <ul>
-          <li><strong>Every turn:</strong> Always 1 Event card</li>
-          <li><strong>Scan L→R, T→B:</strong> 1st Cluttered → Blocked, else 1st Clear → Cluttered</li>
-          <li><strong>Win:</strong> All Missions + 0 Red Blocked</li>
+          <li><strong>Slow-Down:</strong> Scan left to right, top to bottom: 1st Cluttered flips Blocked; else 1st Clear turns Cluttered.</li>
+          <li><strong>Win instantly:</strong> All Missions done + 0 Red Blocked!</li>
+          <li><strong>Lose:</strong> <em>Shabbat Begins!</em> flips first.</li>
         </ul>
       </div>
     </div>
-    <h2 style="font-size:6.35pt; margin-top:2pt;">Room states</h2>
-    <p style="font-size:5.15pt; line-height:1.21; margin-bottom:2.2pt;"><strong>Clear:</strong> Everything works. <strong>Cluttered:</strong> Walk, Tidy (1), Handoff, Tools (Team with Nael; Errands on Mommy's turn). <strong>Blocked:</strong> Walk, Handoff, Tools; unblock with 2+ Helpers or Abba (<em>Ice Coffee</em> does not fix Blocked).</p>
-    <h2 style="font-size:6.35pt; margin-top:2pt;">Four Cooper helpers</h2>
-    <ul style="padding-left:8pt; margin-bottom:2.2pt;">
-      <li style="font-size:5.15pt; line-height:1.19; margin-bottom:1.1pt;"><strong>Abba:</strong> Unblocks Red alone; Clutter Guard cancels flips on his Cluttered room.</li>
-      <li style="font-size:5.15pt; line-height:1.19; margin-bottom:1.1pt;"><strong>Nael:</strong> With a teammate in a Cluttered room, either finishes Team Chores.</li>
-      <li style="font-size:5.15pt; line-height:1.19; margin-bottom:1.1pt;"><strong>Mommy:</strong> 1 free Pick Up or Deliver per turn; works in Cluttered rooms.</li>
-      <li style="font-size:5.15pt; line-height:1.19; margin-bottom:1.1pt;"><strong>Mekimi:</strong> Jumps straight into any room on any Move action.</li>
-    </ul>
-    <div class="rule-box" style="margin:2pt 0; padding:2.8pt 0;">
-      <p style="font-size:5.05pt; line-height:1.22;"><strong>Cooperative difficulties (Clean House, Zero Crunch):</strong><br>
-      <strong>Beginner:</strong> 10 Missions · 7 Clocks · 1 clutter (Center)<br>
-      <strong>Standard:</strong> 14 Missions · 6 Clocks · 2 clutter (Top &amp; Bottom Center)<br>
-      <strong>Hard:</strong> 16 Missions · 6 Clocks · 2 clutter (Top &amp; Bottom Center)<br>
-      <span class="muted">All modes: 2 Start / 5 Deck / 3 Box Tools · <em>Time Flies</em> boxed (22-card Event Deck) · 1 Event/turn · 0 Red Blocked to win.</span></p>
+    <h2 style="margin-top:2pt;">Room states</h2>
+    <p style="font-size:5.65pt; line-height:1.19; margin-bottom:2.2pt;"><strong style="color:#2E6F4E;">Clear:</strong> Everything works. <strong style="color:#A86416;">Cluttered:</strong> Walk, Tidy (1), Handoff, Tools <em>(Team with Nael; Errands Mommy only)</em>. <strong style="color:#A62C2B;">Blocked:</strong> Walk, Handoff, Tools; unblock with 2+ Helpers or Abba <em>(Ice Coffee never fixes Blocked)</em>.</p>
+    <div class="ref-zones">
+      <span class="z-tag z-kitchen">{ICON_KITCHEN}Kitchen</span>
+      <span class="z-tag z-downstairs">{ICON_DOWNSTAIRS}Downstairs</span>
+      <span class="z-tag z-table">{ICON_TABLE}Table</span>
+      <span class="z-tag z-upstairs">{ICON_UPSTAIRS}Upstairs</span>
     </div>
-    <p class="muted" style="font-size:4.6pt; margin-top:2pt; text-align:center;">Print note: Full 72-card deck list is in <em>RULES.md</em> and the live web app's 72-Card Gallery.</p>
+    <h2 style="margin-top:2pt;">Four Cooper helpers</h2>
+    <ul class="ref-helpers">
+      <li><img src="{assets['av_abba']}" alt="Abba"><span><strong>Abba:</strong> Unblocks Red alone; Clutter Guard cancels flips on his Cluttered room.</span></li>
+      <li><img src="{assets['av_nael']}" alt="Nael"><span><strong>Nael:</strong> Shares a Cluttered room with a teammate &rarr; either finishes Team Chores.</span></li>
+      <li><img src="{assets['av_mommy']}" alt="Mommy"><span><strong>Mommy:</strong> 1 free Pick Up or Deliver per turn; works in Cluttered rooms.</span></li>
+      <li><img src="{assets['av_mekimi']}" alt="Mekimi"><span><strong>Mekimi:</strong> Jumps straight into any room on any Move action.</span></li>
+    </ul>
   </div>
-  <div class="footer"><span>Preparing for Shabbat: Cooper Family Edition</span><span>12</span></div>
+  <div class="footer"><span>{footer_brand}</span><span>12</span></div>
 </section>"""
 
     return pages
@@ -729,7 +1552,6 @@ def build_pocket_html(pages: dict[int, str]) -> str:
 
 def wrap_panel_content(page_num: int, page_html: str, panel_w_mm: float, panel_h_mm: float, scale: float) -> str:
     if page_num == 1:
-        # Cover fills full A5/A6 panel edge-to-edge cleanly
         m = re.search(r'<img src="([^"]+)"', page_html)
         src = m.group(1) if m else ""
         return f"""<div class="panel panel-cover" style="width:{panel_w_mm}mm;height:{panel_h_mm}mm;">
@@ -745,8 +1567,6 @@ def wrap_panel_content(page_num: int, page_html: str, panel_w_mm: float, panel_h
 
 
 def build_a4_a5_html(pages: dict[int, str]) -> str:
-    # A4 landscape: 297 x 210 mm -> two A5 halves (148.5 x 210 mm each).
-    # Scale 2.75in (69.85mm) -> 148.5mm = 2.126x (height 95.25*2.126 = 202.5mm inside 210mm).
     scale = 148.5 / 69.85
     sheets = []
     for idx, (left_p, right_p) in enumerate(IMPOSITION_12PP, start=1):
@@ -827,8 +1647,6 @@ def build_a4_a5_html(pages: dict[int, str]) -> str:
 
 
 def build_a4_a6_html(pages: dict[int, str]) -> str:
-    # A4 portrait: 210 x 297 mm -> 2-up rows (210 x 148.5 mm each), each row = two A6 panels (105 x 148.5 mm).
-    # Scale 2.75in (69.85mm) -> 105mm = 1.5032x (height 95.25*1.5032 = 143.18mm inside 148.5mm).
     scale = 105.0 / 69.85
     sheets = []
     for idx, (left_p, right_p) in enumerate(IMPOSITION_12PP, start=1):
@@ -983,7 +1801,6 @@ def sha256_file(path: str) -> str:
 
 def pdf_info(path: str) -> tuple[int, tuple[float, float] | None]:
     raw = open(path, "rb").read()
-    # Count /Type /Page (not /Pages)
     pages = len(re.findall(rb"/Type\s*/Page(?![sA-Za-z])", raw))
     m = re.search(rb"/MediaBox\s*\[\s*([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s*\]", raw)
     box = (float(m.group(3)) - float(m.group(1)), float(m.group(4)) - float(m.group(2))) if m else None
@@ -993,7 +1810,8 @@ def pdf_info(path: str) -> tuple[int, tuple[float, float] | None]:
 def build_all() -> None:
     os.makedirs(PREVIEW_DIR, exist_ok=True)
     os.makedirs(BOOKLET_DIR, exist_ok=True)
-    pages = build_pages(encode_cover_data_uri())
+    assets = load_visual_assets()
+    pages = build_pages(assets)
 
     pocket_html = os.path.join(PREVIEW_DIR, "coop_12pp_pocket.html")
     a5_html = os.path.join(PREVIEW_DIR, "coop_12pp_a4_a5.html")
@@ -1006,7 +1824,6 @@ def build_all() -> None:
     with open(a6_html, "w", encoding="utf-8") as f:
         f.write(build_a4_a6_html(pages))
 
-    # 1. Pocket PDF + exact 825x1125 PNGs (keep untouched cover PNG byte-for-byte)
     raw_png_dir = os.path.join(PREVIEW_DIR, "raw_pocket")
     if os.path.exists(raw_png_dir):
         shutil.rmtree(raw_png_dir)
@@ -1026,18 +1843,15 @@ def build_all() -> None:
         im.save(dst, "PNG")
         coop_pngs.append(dst)
 
-    # 2. A4 Fold-to-A5 Duplex PDF + preview PNGs for Sheet 1 Front & Sheet 3 Back
     run_node_render(
         a5_html, PDF_A5, png_dir=PREVIEW_DIR,
         png_selector=".sheet", png_prefix="a5_sheet_",
         dsf=1.5, only_indices="0,5",
     )
-
-    # 3. A4 Cut-and-Fold-to-A6 Duplex PDF + preview PNG for Sheet 1 Front
     run_node_render(
         a6_html, PDF_A6, png_dir=PREVIEW_DIR,
         png_selector=".sheet", png_prefix="a6_sheet_",
-        dsf=1.5, only_indices="0",
+        dsf=1.5, only_indices="0,5",
     )
 
     make_contact_sheet(coop_pngs[:6], os.path.join(PREVIEW_DIR, "coop_pages_01_06.png"), cols=3)
@@ -1079,7 +1893,7 @@ def update_manifest(drive_ids: dict[str, str] | None = None) -> None:
     manifest = {
         "schema_version": 2,
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "rules_version": "coop_clean_house_zero_crunch_12pp+gremlin_pending",
+        "rules_version": "coop_12pp_editorial_visual_v3+gremlin_pending",
         "base_commit": commit,
         "printed_deck_frozen": True,
         "coop_pdfs": {
@@ -1123,7 +1937,6 @@ def update_manifest(drive_ids: dict[str, str] | None = None) -> None:
 def check_all() -> int:
     errors: list[str] = []
 
-    # 1. Check 12 Co-op PNGs
     for i in range(1, 13):
         p = os.path.join(BOOKLET_DIR, f"coop_booklet_page_{i:02d}.png")
         if not os.path.exists(p):
@@ -1133,7 +1946,6 @@ def check_all() -> int:
         if im.mode != "RGB" or im.size != (825, 1125):
             errors.append(f"Bad PNG mode/size for {p}: {im.mode} {im.size}")
 
-    # 2. Check 12 Co-op WebPs + 2 Gremlin WebPs
     for i in range(1, 13):
         w = os.path.join(PUBLIC_BOOKLET, f"coop_booklet_page_{i:02d}.webp")
         if not os.path.exists(w):
@@ -1151,7 +1963,6 @@ def check_all() -> int:
         if im.size != (750, 1023):
             errors.append(f"Bad Gremlin WebP size for {w}: {im.size}")
 
-    # 3. Check 3 PDFs (page counts & approximate MediaBox in pt)
     pdf_specs = [
         (PDF_POCKET, 12, 198.0, 270.0),
         (PDF_A5, 6, 841.9, 595.3),
@@ -1167,7 +1978,6 @@ def check_all() -> int:
         if not box or abs(box[0] - exp_w) > 2.5 or abs(box[1] - exp_h) > 2.5:
             errors.append(f"PDF MediaBox mismatch for {os.path.basename(path)}: got {box}, expected ~({exp_w}, {exp_h})")
 
-    # 4. Check SSOT_MANIFEST.json SHA-256 locks
     if not os.path.exists(MANIFEST_PATH):
         errors.append(f"Missing manifest: {MANIFEST_PATH}")
     else:
@@ -1189,7 +1999,6 @@ def check_all() -> int:
             if ai.get(label) and sha256_file(p) != ai[label]:
                 errors.append(f"Manifest AI SHA mismatch: {label}")
 
-    # 5. Check repo doc hygiene
     agents_path = os.path.join(REPO_ROOT, "AGENTS.md")
     if os.path.exists(agents_path) and "9 Rooms" in open(agents_path, encoding="utf-8").read():
         errors.append("AGENTS.md still says '9 Rooms' instead of '12 Rooms'")
@@ -1204,7 +2013,7 @@ def check_all() -> int:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build & verify the 12-page Cooperative-Only Rulebook.")
+    parser = argparse.ArgumentParser(description="Build & verify the 12-page Cooperative Rulebook.")
     parser.add_argument("--no-build", action="store_true", help="Skip rendering HTML/PDF/PNGs.")
     parser.add_argument("--update-manifest", action="store_true", help="Write/refresh SSOT_MANIFEST.json.")
     parser.add_argument("--check", action="store_true", help="Validate outputs, dimensions, PDFs, manifest SHAs, and docs.")

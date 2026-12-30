@@ -23,39 +23,46 @@ Turn order every round is clockwise: **Abba, Nael, Mommy, then Mekimi**.
 
 ## What is in the box
 
-The printed box holds 72 poker-size cards and 4 3D-printed family Helpers.
+The box holds 72 poker-size cards (sorted by 5 color-coded backs) and 4 3D-printed family Helpers.
 
-- **4 Helper Power Cards (#01 to #04):** Abba, Mommy, Nael, and Mekimi, matching the 4 3D-printed figures.
-- **12 Double-Sided Room Cards (#05 to #16):** Three rooms in each of the four House Zones. Bright room art sits on the front (upright for Clear, sideways for Cluttered), and a red-striped Blocked side sits on the back. Zone color and icon stay visible on both sides.
+- **4 Helper Power Cards (Blue back):** Abba, Nael, Mommy, and Mekimi, matching the 4 3D-printed figures.
+- **12 Double-Sided Room Cards (Red Blocked back):** Three rooms in each of the four House Zones. Bright room art sits on the front (upright for Clear, sideways for Cluttered), and a red-striped Blocked side sits on the back. Zone color and icon stay visible on both sides.
   - **Kitchen** (Orange, Chef's Hat): The Giant Island, Mixer Counter (Plata & Kumkum), The Fridge.
-  - **Downstairs Balagan** (Teal, Toy Blocks): The Mamad (Playroom), The Salon, Sink & Dishwasher.
+  - **Downstairs (Balagan)** (Teal, Toy Blocks): The Mamad (Playroom), The Salon, Sink & Dishwasher.
   - **Table** (Blue, Shabbat Candles): The Dining Table, Shabbat Candles Cabinet, Chairs.
   - **Upstairs** (Purple, Stairs & Star): The Bathtub, The Shower, The Bedrooms.
-- **18 Mission Cards (#17 to #34):** 10 Team Chores (`TEAM CHORE · 2+`) and 8 Errands (`ERRAND · Start → End`).
-- **10 Household Tools (#35 to #44):** 4 *Ice Coffee Boost* (reusable), 3 *Strategic Snack Summons* (reusable), and 3 *Cousin Aviel Drops By!* (one-time shield).
-- **18 Slow-Downs (#45 to #62):** 15 Single-Zone cards, 2 Double Trouble cards, and 1 Time Flies card (*"Wait—Shabbat Is at WHAT Time?!"*).
-- **10 Shabbat Clock Cards (#63 to #72):** 9 *Friday Afternoon* cards and 1 *Shabbat Begins!* card.
+- **18 Mission Cards (Green back):** 10 Team Chores (`TEAM CHORE · 2+`) and 8 Errands (`ERRAND · Start → End`).
+- **28 Friday Event Cards (Maroon back):** 10 Household Tools (4 *Ice Coffee Boost*, 3 *Strategic Snack Summons*, 3 *Cousin Aviel Drops By!*) and 18 Slow-Downs (15 Single-Zone cards, 2 *Double Trouble* cards, and 1 *TIME FLIES!* card titled *"Wait—Shabbat Is at WHAT Time?!"*).
+- **10 Shabbat Clock Cards (Navy back):** 9 *Friday Afternoon* cards and 1 *Shabbat Begins!* card.
 
 ---
 
-## Mode 1: Regular Cooperative (Clean House)
+## Mode 1: Cooperative Family Game
 
-Regular Cooperative uses the printed cards with one clean, steady ruleset across all three difficulties (**Clean House, Zero Crunch**):
+Work together to prepare the whole house before sunset:
 
-> **Clean House:** To win, finish **all Missions** AND have **zero Red Blocked rooms** on the board before *Shabbat Begins!* flips face-up. If all Missions are done while 1 or more rooms are still Red Blocked, keep playing until the last Red Blocked room flips Clear (that instant wins the game).
+> **How to win:** Finish **all Missions** in your game AND clear every **Red Blocked room** on the board before *Shabbat Begins!* flips face-up. If all Missions are finished while 1 or more rooms are still Red Blocked, keep playing until the last Red Blocked room flips Clear (that instant wins the game).
 
-Always flip **1 Event card** at the end of every player's turn from start to finish. There is no double-event crunch, no Sunset Tax, and no optional variants.
+Always flip **1 Event card** at the end of every player's turn.
 
 ### Setup
 
-1. **Build the 3×3 house:** Shuffle the 12 Room cards and deal 9 upright (**Clear**) in a 3×3 grid with about 1 inch between cards so rooms turn sideways cleanly. Confirm all four House Zones appear. If any Zone is missing, swap the bottom-right room for a random set-aside room of that missing Zone. Box the 3 unused rooms.
-2. **Set starting clutter:**
-   - **Beginner:** Turn the **Center** room sideways (**Cluttered**). Leave the other 8 rooms upright (**Clear**).
-   - **Standard and Hard:** Turn the **Top-Center** and **Bottom-Center** rooms sideways (**Cluttered**). Leave the other 7 rooms upright (**Clear**).
-3. **Place the 4 Helpers:** Set the 3D figures in their printed corners: **Abba** Top-Left, **Nael** Top-Right, **Mommy** Bottom-Right, **Mekimi** Bottom-Left. Place each Helper Power Card face-up in front of its player.
-4. **Deal the Missions:** Shuffle all 18 Mission cards. Deal your mode's count (**10** for Beginner, **14** for Standard, **16** for Hard) and box the rest unseen. Flip 4 face-up into the Mission Row and stack the rest face-down as the Mission Deck. Leave space for the Done Pile.
-5. **Build the Shabbat Clock:** Put *Shabbat Begins!* face-down on the far right, with 5 *Friday Afternoon* cards face-down to its left in Standard and Hard (**6 total**) or 6 *Friday Afternoon* cards in Beginner (**7 total**). Box the remaining Clock cards.
-6. **Build the Toolbox and Event Deck:** Shuffle all 10 Tools face-down. Place **2** face-up in the Family Toolbox and **box 3 unseen**. Box *Time Flies* (*"Wait—Shabbat Is at WHAT Time?!"*) in all three Cooperative difficulties. Shuffle the remaining **5 Tools** with the other **17 Slow-Downs** to form a **22-card Event Deck**. Leave space for the Event Discard Pile.
+Pick a difficulty before dealing:
+
+| Difficulty | Missions | Shabbat Clock | Starting Clutter | Best For |
+| :--- | :---: | :---: | :--- | :--- |
+| **Beginner** | **10** | **7** (6 *Friday Afternoon* + 1 *Shabbat Begins!*) | 1 room (Center) | First game and ages 6+ |
+| **Standard** | **14** | **6** (5 *Friday Afternoon* + 1 *Shabbat Begins!*) | 2 rooms (Top-Center & Bottom-Center) | Balanced family challenge |
+| **Hard** | **16** | **6** (5 *Friday Afternoon* + 1 *Shabbat Begins!*) | 2 rooms (Top-Center & Bottom-Center) | Experienced families |
+
+Want one notch gentler or tougher after a few games? Subtract or add **1 Mission card** (for example, 13 for a gentler Standard game, or 17 to 18 for experts).
+
+1. **Build the 3×3 house:** Shuffle the 12 Room cards and deal **9 upright (Clear)** in a 3×3 grid with about 1 inch (2 to 3 cm) between cards so rooms turn sideways cleanly. Confirm all four House Zone colors appear; if any Zone is missing, swap a duplicate room for a set-aside room of that missing Zone. Return the 3 unused rooms to the box.
+2. **Set starting clutter:** Turn your difficulty's starting room(s) sideways (**Cluttered**) and leave the other rooms upright (**Clear**): **Center** for Beginner, or **Top-Center and Bottom-Center** for Standard and Hard.
+3. **Place the 4 Helpers:** Set the 3D figures in their starting corners: **Abba** Top-Left, **Nael** Top-Right, **Mommy** Bottom-Right, **Mekimi** Bottom-Left. Keep each Helper Power Card **face-up** in front of its player to hold carried Errands.
+4. **Deal the Missions:** Shuffle all 18 green Mission cards, deal your difficulty's count (**10**, **14**, or **16**), and return the rest to the box unseen. Flip **4 face-up** into the Mission Row and stack the rest **face-down** as the Mission Deck. Leave space for a **face-up Done Pile**.
+5. **Build the Shabbat Clock:** Put *Shabbat Begins!* **face-down** on the far right, with 5 *Friday Afternoon* cards **face-down** to its left in Standard and Hard (**6 total**) or 6 *Friday Afternoon* cards in Beginner (**7 total**). Return unused Clock cards to the box.
+6. **Build the Toolbox and Event Deck:** Sort the 28 maroon Event cards face-up into **10 Tools** and **18 Slow-Downs**. Return *TIME FLIES!* (*"Wait—Shabbat Is at WHAT Time?!"*) to the box; it is only used in the bonus Gremlin mode (ignore its reminder note on *Friday Afternoon* cards). Shuffle all 10 Tools face-down: place **2 face-up** in the Family Toolbox, return **3 unseen** to the box, and shuffle the remaining **5 Tools** with the **17 Slow-Downs** face-down to form a **22-card Event Deck**. Leave space for a **face-up Event Discard Pile**.
 
 ### Your turn
 
@@ -66,77 +73,65 @@ Each turn has two steps: take up to 2 Actions, then flip 1 Event card.
 Take up to 2 Actions in any order. You may repeat the same action twice or stop early. Free bonuses (Free Handoff and Mommy's Errand Express) may happen before, between, or after your 2 Actions.
 
 - **Move (1 Action):** Walk 1 room up, down, left, or right (no diagonals). You can enter and leave Clear, Cluttered, and Blocked rooms.
-- **Tidy Room (1 Action):** In a sideways Cluttered room, turn it upright to Clear (1 Helper). In a red Blocked room, flip it straight back to Clear (requires 2 or more Helpers in that room, or Abba alone).
+- **Tidy Room (1 Action):** In a sideways Cluttered room, turn it upright to Clear (1 Helper). In a red Blocked room, flip it straight back to Clear with 2 or more Helpers in that room (or Abba alone); only the active player spends 1 Action.
 - **Do a Mission (1 Action):**
-  - *Team Chore:* With 2 or more Helpers in a Clear room matching the Zone (or a Cluttered room with Nael and a teammate), move the card straight to the Done Pile.
-  - *Errand:* Pick Up in a Clear room matching the Start Zone and place the card on your Helper card (no carry limit). Deliver in a Clear room matching the End Zone to move 1 carried Errand to the Done Pile. Both require a Clear room, except on Mommy's turn (Cluttered works too).
+  - *Team Chore:* With 2 or more Helpers in a Clear room matching the Zone (or a Cluttered room with Nael and a teammate), the active player spends 1 Action to move the card straight to the Done Pile.
+  - *Errand (1 Action each step):* Spend 1 Action to Pick Up in a Clear room matching the Start Zone and place the card on your Helper card (no carry limit). Spend 1 Action to Deliver 1 carried Errand in a Clear room matching the End Zone to move it to the Done Pile. Both require a Clear room, except on Mommy's turn (Cluttered works too).
   - *Free Handoff (0 Actions):* Anytime during Step 1 of your turn, give or take any number of carried Errands with any teammate in your same room.
-  - *Instant Refill:* Whenever a Mission leaves the Mission Row (completed or picked up), immediately flip the top card of the Mission Deck so 4 remain face-up while cards remain.
+  - *Instant Refill:* Whenever a Mission leaves the Mission Row (picked up or completed), immediately flip the top card of the Mission Deck so 4 remain face-up while cards remain.
 - **Use a Household Tool (1 Action, from any room):** Play any face-up Tool from the Family Toolbox.
-  - *Ice Coffee Boost* (reusable): Turn 1 or 2 Cluttered rooms anywhere on the board upright to Clear. Cannot fix Red Blocked rooms. Discard to the Event Discard Pile.
-  - *Strategic Snack Summons* (reusable): Pull any 1 teammate from anywhere on the board straight into your room (their carried Errands come with them). Discard to the Event Discard Pile.
-  - *Cousin Aviel Drops By!* (one-time shield): Place face-up on the leftmost unshielded face-down Clock card. The next time that Clock card would flip for any reason, return *Cousin Aviel* to the box instead.
+  - *Ice Coffee Boost* (reusable): Turn 1 or 2 Cluttered rooms anywhere on the board upright to Clear. Never fixes Red Blocked rooms. Discard face-up to the Event Discard Pile (shuffles back later).
+  - *Strategic Snack Summons* (reusable): Pull any 1 teammate from anywhere on the board straight into your room (their carried Errands come with them). Discard face-up to the Event Discard Pile (shuffles back later).
+  - *Cousin Aviel Drops By!* (one-time shield): Place face-up on the leftmost unshielded face-down Clock card. The next time that Clock card would flip, return *Cousin Aviel* to the box instead.
 
 #### Step 2: Flip 1 Event card
 
-Always flip **1** Event card at the end of every player's turn from start to finish. If the Event Deck is empty when you need to draw, shuffle the Event Discard Pile face-down first.
+After every player's Actions, flip **1** Event card. If the Event Deck is empty when you need to draw, shuffle the Event Discard Pile face-down first.
 
-- **Household Tool:** Place face-up in the Family Toolbox (no cap).
-- **Single-Zone Slow-Down:** Scan rooms in the matching Zone left to right, top to bottom (skipping Blocked rooms). If any matching room is Cluttered, flip the first Cluttered room to Red Blocked. Otherwise, if any matching room is Clear, turn the first Clear room sideways to Cluttered. If all matching rooms are already Blocked, nothing happens. Discard.
-- **Double Trouble:** Resolve a normal Slow-Down for the left Zone first, then the right Zone. Discard.
-- *(Note: *Time Flies* — *"Wait—Shabbat Is at WHAT Time?!"* — stays in the box in Cooperative mode and is used in Mode 2: The Friday Balagan Gremlin.)*
+- **Household Tool:** Place face-up in the Family Toolbox (no limit).
+- **Single-Zone Slow-Down:** Scan rooms in the matching Zone left to right, top to bottom (skipping Blocked rooms). If any matching room is Cluttered, flip the **first Cluttered** room to Red Blocked. Otherwise, if any matching room is Clear, turn the **first Clear** room sideways to Cluttered. If all matching rooms are already Blocked, nothing happens. Discard face-up.
+- **Double Trouble:** Resolve a normal Slow-Down for the left Zone first, then the right Zone. Discard face-up.
+- *(Note: *TIME FLIES!* — *"Wait—Shabbat Is at WHAT Time?!"* — stays in the box in Cooperative mode and is only used in the bonus Gremlin mode.)*
 
 Slow-Downs always flip a Cluttered room to Blocked before touching a Clear room. Tidying early keeps rooms open, and Abba protects whichever Cluttered room he stands in.
 
 #### End of round
 
-Only after Mekimi finishes her turn, do 1 Clock Flip (or return a *Cousin Aviel* shield resting on that leftmost face-down Clock card to the box). If *Shabbat Begins!* flips face-up while any Mission remains or any Red Blocked room remains, the family loses. Otherwise, start the next round with Abba.
+Only after **Mekimi** finishes her turn, flip the leftmost face-down Clock card face-up (or return a *Cousin Aviel* shield resting on it to the box). If *Shabbat Begins!* flips face-up while any Mission remains or any Red Blocked room remains, the family loses. Otherwise, start the next round with Abba.
 
 ### The four Cooper helpers
 
 | Helper | Start Corner | Power |
 | :--- | :--- | :--- |
-| **Abba** | Top-Left | **Solo Cleanup (your turn):** Unblock a Red Blocked room alone for 1 Action. **Clutter Guard (always on):** While Abba stands in a Cluttered room, Slow-Downs cannot flip it Red Blocked (only the hit on Abba's room is canceled; on Double Trouble the other Zone's hit still resolves). |
-| **Nael** | Top-Right | **Learning Tower Power (always on):** While Nael shares a Cluttered room with a teammate, either one can finish a Team Chore there on either player's turn (not in Blocked rooms). |
-| **Mommy** | Bottom-Right | **Errand Express (your turn):** Once per turn, Pick Up or Deliver 1 Errand for free (before, between, or after your 2 Actions). Mommy can also Pick Up and Deliver in Cluttered rooms (not Blocked). |
-| **Mekimi** | Bottom-Left | **Turbo Crawl (your turn):** Whenever Mekimi spends 1 Action to Move, jump straight into any room on the board. |
+| **Abba** | Top-Left | **Solo Cleanup (Your Turn):** Flip a Red Blocked room you are in back to Clear alone for 1 Action. **Clutter Guard (Always On):** While Abba stands in a Cluttered room, Slow-Downs cannot flip it Red Blocked (only that Zone's hit on Abba's room is canceled; it does not spill to another room in that Zone, and on *Double Trouble* the other Zone still resolves). |
+| **Nael** | Top-Right | **Learning Tower Power! (Always On):** While Nael shares a Cluttered room with a teammate, either Helper can finish a Team Chore there on either player's turn (not in Blocked rooms). |
+| **Mommy** | Bottom-Right | **Errand Express (Your Turn):** Once per turn, Pick Up or Deliver 1 Errand for **free** (before, between, or after your 2 Actions). Mommy can also Pick Up or Deliver in Cluttered rooms (not Blocked). |
+| **Mekimi** | Bottom-Left | **Turbo Crawl (Your Turn):** Whenever Mekimi spends 1 Action to Move, jump straight into **any room** on the board. |
 
 ### Room states: what you can do
 
 | Room State | Move | Tidy / Unblock | Team Chore | Errand Pick Up / Deliver | Free Handoff | Use Tool |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Clear** (upright) | Yes | Not needed | Yes (2+ Helpers) | Yes | Yes | Yes |
-| **Cluttered** (sideways) | Yes | Yes (1 Helper) | Only with Nael | Only on Mommy's turn | Yes | Yes |
+| **Cluttered** (sideways) | Yes | Yes (1 Helper) | With Nael | Mommy only | Yes | Yes |
 | **Blocked** (red back) | Yes | 2+ Helpers or Abba | No | No | Yes | Yes |
 
-### Key edge cases
+### Tricky moments and family tips
 
-- **Empty Mission Deck:** When fewer than 4 Missions remain total, do not refill past the deck running out.
-- **Cleanup Phase (all Missions done, Red Blocked room(s) left):** If the final Mission reaches the Done Pile while 1 or more rooms are still Red Blocked, the game does not end yet. Keep taking turns normally (still flipping 1 Event card per turn and 1 Clock card after Mekimi). The instant the final Red Blocked room flips Clear (via 2+ Helpers together or Abba's Solo Cleanup), the family **wins immediately** (skip the Event and Clock flip). Remember: *Ice Coffee Boost* only clears Cluttered rooms and cannot fix Red Blocked rooms.
-- **Multiple Cousin Aviel shields:** You may place shields on consecutive face-down Clock cards, up to the number of face-down Clocks remaining. A shielded Clock card stays in the leftmost slot until the next Clock Flip consumes its shield and returns *Cousin Aviel* to the box.
-- **Strategy tip:** Keep Red Blocked rooms under control as you go so you don't get stuck in a last-round Cleanup scramble. Leaving a key delivery room Cluttered with Abba standing inside keeps Slow-Downs from flipping it Blocked while Mommy and Nael can still work there.
+- **All Missions are done, but a Red Blocked room is left?** The house is not ready yet: keep taking normal turns (still flipping 1 Event per turn and 1 Clock after Mekimi). The instant the final Red Blocked room flips Clear (via 2+ Helpers together or Abba's Solo Cleanup), the family **wins immediately** (skip the Event and Clock flip).
+- **Can *Ice Coffee Boost* fix a Red Blocked room?** No. It only clears sideways Cluttered rooms; use 2+ Helpers or Abba alone for Red Blocked rooms.
+- **What if Abba guards a room on *Double Trouble*?** Only the hit on Abba's Cluttered room cancels (it never spills to another room in that Zone). The card's other Zone still resolves normally.
+- **How do multiple *Cousin Aviel* shields work?** Place them on consecutive face-down Clock cards, up to the number of face-down Clock cards remaining. Each shield stays on its Clock card until a Clock Flip consumes it and returns *Cousin Aviel* to the box.
+- **What if the Mission Deck runs out?** Stop refilling past the empty deck and finish the remaining Missions in the Row or on Helper cards. Free Handoff and Tools still work normally inside Blocked rooms.
+- **Family tip:** Park Abba in a key Cluttered room to stop Slow-Downs from blocking it while Nael and Mommy can still work there. Keep Red Blocked rooms under control as you go so you do not get caught in a final-round rush.
 
-### Cooperative difficulty modes
-
-All three difficulties share the exact same rules: **2** starting Tools in the Family Toolbox + **5** Tools in the Event Deck (**3** boxed), *Time Flies* boxed (**22-card** Event Deck), **1** Event card per player turn from start to finish, and **0 Red Blocked rooms** required to win.
-
-Simulator benchmarks below come from C++ neural-network evaluations (not measured human family playtests). Real families may perform below or above these numbers, so adjust up or down by 1 Mission card after 3 to 5 games at the table.
-
-| Mode | Missions | Clock | Starting Clutter | Tools (Start / Deck / Box) | Time Flies | Win Condition | Best For |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Beginner** | 10 | 7 | 1 (Center) | 2 / 5 / 3 | Boxed | All Missions + 0 Red Blocked | Ages 6+ and first game |
-| **Standard** | 14 | 6 | 2 (Top & Bottom Center) | 2 / 5 / 3 | Boxed | All Missions + 0 Red Blocked | Balanced family game (200-seed sim: Child 11.5%, Family (Mixed) 64.0%, Master 97.0%, 62.5% close finishes) |
-| **Hard** | 16 | 6 | 2 (Top & Bottom Center) | 2 / 5 / 3 | Boxed | All Missions + 0 Red Blocked | Tough challenge for experienced families |
-
-Want one notch gentler or tougher? Subtract or add 1 Mission card (13 for gentler Standard with younger kids, 17 or all 18 Missions for seasoned teams).
-
-### One-round example
+### One round in action
 
 Suppose it is a Standard game mid-afternoon:
 
-1. **Abba** moves right into Red Blocked *The Salon* (Action 1) and uses Solo Cleanup to flip it Clear alone (Action 2). Event: a Kitchen Slow-Down flips Cluttered *The Fridge* (where Mommy stands) to Blocked.
-2. **Nael** plays *Strategic Snack Summons* to pull Abba into Cluttered *The Dining Table* (Action 1), then uses Learning Tower Power to complete *Set the Shabbat Table* (Action 2) and refills the Mission Row to 4. Event: *Cousin Aviel Drops By!* enters the Family Toolbox.
-3. **Mommy** walks out of Blocked *The Fridge* into Clear *Chairs* (Action 1), delivers *Challah: Mixer to Oven* for free using Errand Express, and plays *Cousin Aviel Drops By!* onto the leftmost face-down Clock card (Action 2). Event: a Downstairs Slow-Down turns Clear *The Salon* sideways to Cluttered.
+1. **Abba** moves right into Red Blocked *The Salon* (Action 1) and uses Solo Cleanup to flip it Clear alone (Action 2). Event: a Kitchen Slow-Down skips Clear *The Giant Island* and flips Cluttered *The Fridge* (where Mommy stands) to Blocked.
+2. **Nael** plays *Strategic Snack Summons* to pull Abba into Cluttered *The Dining Table* (Action 1), then uses *Learning Tower Power!* to complete *Set the Shabbat Table* (Action 2) and refills the Mission Row to 4. Event: *Cousin Aviel Drops By!* enters the Family Toolbox.
+3. **Mommy** walks out of Blocked *The Fridge* into Clear *Chairs* (Action 1), delivers *Challah: Mixer to Oven* for free using Errand Express, and places *Cousin Aviel Drops By!* onto the leftmost face-down Clock card (Action 2). Event: a Downstairs Slow-Down turns Clear *The Salon* sideways to Cluttered.
 4. **Mekimi** uses Turbo Crawl to jump straight to Clear *The Giant Island* (Action 1) and picks up *Half Baked Harvest Showstopper* (Action 2), refilling the Mission Row. Event: a Table Slow-Down targets Cluttered *The Dining Table*, and Abba's Clutter Guard cancels it.
 5. **End of round:** *Cousin Aviel* absorbs the Clock Flip and returns to the box. The next round begins with Abba.
 
@@ -194,21 +189,24 @@ Drop to **9 Missions** if your Gremlin wins most early games, or **6 to 7 Missio
 
 ## Kid's first-game guide (ages 6 and up)
 
-- **How to win:** Finish all the Missions AND clear every red Blocked room before *Shabbat Begins!* flips over.
-- **On your turn, pick any 2 actions:**
-  - Walk 1 room up, down, left, or right. (Mekimi jumps anywhere.)
-  - Tidy a sideways room alone, or flip a red room back with a friend (Abba can fix red rooms alone).
-  - Finish a Team Chore with a friend in a Clear room of that Zone.
-  - Pick up an Errand in its Start Zone, carry it, and drop it off in its End Zone. Pass Errands to a friend in your room anytime for free.
-  - Play a Tool from the Family Toolbox from anywhere.
-- **Then flip 1 Event card:** Always flip 1 Event card at the end of every player's turn. Tools go to the Toolbox; Slow-Downs mess up their Zone.
-- **After Mekimi's turn:** Flip 1 Clock card closer to sunset, then start again with Abba.
+- **How to win:** Finish all the Missions AND flip every red Blocked room back to Clear before *Shabbat Begins!* flips over.
+- **Your turn in 3 easy steps:**
+  1. **Do 2 things:** Walk 1 room straight, Tidy a sideways room alone (or fix a red room with a friend), finish a Team Chore together in a Clear room of that color, Pick Up or Deliver an Errand (pass Errands to a friend in your room anytime for free!), or play a Tool from the Family Toolbox from anywhere.
+  2. **Flip 1 Event card:** Tools go to the Toolbox; Slow-Downs mess up their color Zone.
+  3. **After Mekimi's turn:** Flip 1 Clock card closer to sunset, then start again with Abba.
+- **Your 4 family superpowers:**
+  - **Abba:** Fixes red rooms alone and stops his messy room from turning red.
+  - **Nael:** Does Team Chores with a friend even in messy rooms.
+  - **Mommy:** Gets 1 free Errand pick-up or drop-off each turn, even in messy rooms.
+  - **Mekimi:** Crawls straight to any room on the board in 1 Move!
 
 ---
 
 ## Complete 72-card inventory
 
-| # | Category | Card Title | Zone / Details | Qty |
+*(Numbers below are catalog reference numbers for checking box contents; physical cards are sorted by their 5 color-coded backs.)*
+
+| Ref | Category | Card Title | Zone / Details | Qty |
 | :--- | :--- | :--- | :--- | :--- |
 | #01 | Helper | Abba | Top-Left, Turn 1 | 1 |
 | #02 | Helper | Mommy | Bottom-Right, Turn 3 | 1 |
