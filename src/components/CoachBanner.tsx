@@ -210,11 +210,6 @@ export function CoachBanner({
             <div>
               <strong>AI Coach:</strong> {aiSuggestion.label}
             </div>
-            {aiSuggestion.reason && (
-              <div className="ai-coach-reason" data-testid="ai-coach-reason">
-                Why: {aiSuggestion.reason}
-              </div>
-            )}
           </div>
           {onApplyAiSuggestion && (
             <button

@@ -22,7 +22,6 @@ import {
   CoopWeightsJson,
   evalCoopPolicyLogits,
   evalCoopValue,
-  explainCoopSuggestion,
   extractCoopFeatures,
   extractCoopObservable,
   getCoopCanonicalActions,
@@ -232,7 +231,7 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     const cleanupRes = searchCoopBestAction(cleanupWinState, coopWeights, 30, 42);
     expect(cleanupRes.bestCanonicalAction).toBe(19); // Unblock -> immediate Clean House win!
     expect(cleanupRes.winProb).toBeGreaterThan(0.95);
-    expect(cleanupRes.reason).toContain('Clean House');
+    expect('reason' in cleanupRes).toBe(false);
   });
 
   it('maintains 72-card conservation and exact Gremlin rules across AI-driven rollouts', () => {
@@ -354,7 +353,7 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     expect(countAllGremlinCards(g)).toBe(72);
   });
 
-  it('formats Coop AI Coach move labels with room names and returns a clear teaching reason', () => {
+  it('formats Coop AI Coach move labels with room names without speculative reasoning', () => {
     for (const seed of [12, 55, 77]) {
       const s = createInitialGameState({ difficulty: 'STANDARD', seed });
       const { actions } = getCoopCanonicalActions(s);
@@ -371,7 +370,7 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
       if (res.bestCanonicalAction <= 8) {
         expect(res.label).toContain(s.rooms[res.bestCanonicalAction].card.name);
       }
-      expect(res.reason.trim().length).toBeGreaterThan(10);
+      expect('reason' in res).toBe(false);
     }
   });
 
@@ -686,71 +685,6 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
       expect(res.winProb).toBeGreaterThanOrEqual(0);
       expect(res.winProb).toBeLessThanOrEqual(1);
     }
-  });
-
-  it('explains Coop AI Coach moves using the planned follow-up action and clarifies Zone-wide Mission titles', () => {
-    const base = createInitialGameState({ difficulty: 'STANDARD', seed: 55 });
-    const fridgeSlot = base.rooms.findIndex((r) => r.card.name === 'The Fridge');
-    const clearGiantIsland = CHORE_DECK.find((c) => c.title === 'Clear the Giant Island')!;
-    const salonReset = CHORE_DECK.find((c) => c.title === 'The Great Salon Reset')!;
-
-    // 1. Moving into The Fridge (Kitchen) to do "Clear the Giant Island" next -> clarifies "(any Kitchen room works)"
-    if (fridgeSlot >= 0) {
-      const st = {
-        ...base,
-        rooms: base.rooms.map((r) => ({ ...r, state: 'CLEAR' as const })),
-        choreRow: [clearGiantIsland],
-        activeHelperId: 'ABBA' as const,
-        actionsRemaining: 2,
-        helpers: {
-          ...base.helpers,
-          ABBA: { ...base.helpers.ABBA, slotIndex: (fridgeSlot + 1) % 9 },
-          NAEL: { ...base.helpers.NAEL, slotIndex: fridgeSlot },
-        },
-      };
-      const reason = explainCoopSuggestion(st, fridgeSlot, 20);
-      expect(reason).toContain('The Fridge');
-      expect(reason).toContain('Clear the Giant Island');
-      expect(reason).toContain('any Kitchen room works');
-    }
-
-    // 2. Two-step walk through a Cluttered room toward a Red Blocked room -> explains "walks through" instead of claiming to tidy dst
-    const st2 = {
-      ...base,
-      rooms: base.rooms.map((r, i) => ({
-        ...r,
-        state: (i === 1 ? 'CLUTTERED' : i === 2 ? 'BLOCKED' : 'CLEAR') as 'CLUTTERED' | 'BLOCKED' | 'CLEAR',
-      })),
-      choreRow: [salonReset],
-      activeHelperId: 'ABBA' as const,
-      actionsRemaining: 2,
-      helpers: {
-        ...base.helpers,
-        ABBA: { ...base.helpers.ABBA, slotIndex: 0 },
-      },
-    };
-    const passThroughReason = explainCoopSuggestion(st2, 1, 2);
-    expect(passThroughReason).toContain(`walks through ${st2.rooms[1].card.name}`);
-    expect(passThroughReason).toContain(st2.rooms[2].card.name);
-    expect(passThroughReason).not.toContain('tidy');
-
-    // 3. Turn-ending move (plannedNext=31) into a Clear room with no matching Mission -> never blames an unrelated chore elsewhere
-    const unrelatedZone = st2.rooms[4].card.zone === 'KITCHEN' ? 'UPSTAIRS' : 'KITCHEN';
-    const unrelatedChore = CHORE_DECK.find((c) => c.type === 'TEAM_CHORE' && c.zone === unrelatedZone)!;
-    const st3 = {
-      ...base,
-      rooms: base.rooms.map((r) => ({ ...r, state: 'CLEAR' as const })),
-      choreRow: [unrelatedChore],
-      activeHelperId: 'MEKIMI' as const,
-      actionsRemaining: 1,
-      helpers: {
-        ...base.helpers,
-        MEKIMI: { ...base.helpers.MEKIMI, slotIndex: 0, carriedErrands: [] },
-      },
-    };
-    const endTurnMoveReason = explainCoopSuggestion(st3, 4, 31);
-    expect(endTurnMoveReason).toContain(st3.rooms[4].card.name);
-    expect(endTurnMoveReason).not.toContain(unrelatedChore.title);
   });
 });
 

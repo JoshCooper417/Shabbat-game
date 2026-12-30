@@ -5356,11 +5356,6 @@ img {
   gap: 2px;
   flex: 1 1 200px;
 }
-.ai-coach-reason {
-  font-size: 0.82rem;
-  color: #4d4841;
-  line-height: 1.35;
-}
 
 /* Gremlin 1v3 Board View */
 .gremlin-shell {

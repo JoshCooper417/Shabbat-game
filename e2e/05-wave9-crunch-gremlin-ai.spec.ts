@@ -366,10 +366,10 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await expect(page.getByTestId('gremlin-turn-heading')).not.toContainText('Team Shabbat');
   });
 
-  test('verifies AI Coach room name/qualitative outlook/reason, AI cancel on switch, and AI Gremlin recap', async ({
+  test('verifies AI Coach move recommendation (no speculative reason), AI cancel on switch, and AI Gremlin recap', async ({
     page,
   }) => {
-    // 1. Coop AI Coach shows room name (never bare "Walk (1 Action)"), qualitative outlook (no "% est. win"), and a Why reason
+    // 1. Coop AI Coach shows exact move with room name (never bare "Walk (1 Action)") and no speculative Why reasoning
     await page.goto('/?seed=77');
     await page.getByTestId('diff-STANDARD').click();
     await page.getByTestId('start-game-btn').click();
@@ -381,10 +381,9 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await expect(coachResult).not.toContainText('Strong position');
     await expect(coachResult).not.toContainText('AI Coach: Walk (1 Action)');
     await expect(coachResult).not.toContainText('AI Coach: Turbo Crawl (1 Action)');
+    await expect(coachResult).not.toContainText('Why:');
     await expect(coachResult).toContainText('AI Coach:');
-    const reasonEl = page.getByTestId('ai-coach-reason');
-    await expect(reasonEl).toBeVisible();
-    await expect(reasonEl).toContainText(/Why:\s+\S.{8,}/);
+    await expect(page.getByTestId('ai-coach-reason')).toHaveCount(0);
 
     // 2. Exiting GREMLIN_VS_AI while AI Team is thinking and starting TEAM_VS_AI clears thinking banner & enables buttons
     await openNavMenuIfMobile(page);
