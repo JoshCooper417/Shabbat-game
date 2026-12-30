@@ -1,5 +1,6 @@
 import { assetUrl, DIFFICULTY_CONFIGS, SHARED_BACKS, ZONE_META } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
+import { countBlockedRooms, isCleanHouseCleanupPhase } from '../engine/helpers';
 import { ActionCandidate, ChoreCardDef, GameState } from '../engine/types';
 import { SightlineTarget } from './BoardGrid';
 import { InspectedCard } from './CardInspectModal';
@@ -43,6 +44,9 @@ export function MissionRowZone({
   onInspectCard,
 }: MissionRowZoneProps) {
   const cfg = DIFFICULTY_CONFIGS[state.difficulty];
+  const totalMissions = state.totalMissionsTarget ?? cfg.totalChores;
+  const blockedCount = countBlockedRooms(state);
+  const inCleanupPhase = isCleanHouseCleanupPhase(state);
   const { legal } = state.phase === 'TURN' ? getActionEvaluation(state) : { legal: [] };
 
   const choreActionMap = new Map<string, ActionCandidate>();
@@ -66,7 +70,7 @@ export function MissionRowZone({
         </div>
         <div className="living-zone-pills">
           <span className="living-pill done">
-            ✓ {state.doneChores.length}/{cfg.totalChores}
+            ✓ {state.doneChores.length}/{totalMissions}
           </span>
           <span className="living-pill deck">Deck: {state.choreDeck.length}</span>
         </div>
@@ -75,8 +79,14 @@ export function MissionRowZone({
       {state.choreRow.length === 0 ? (
         <div className="living-empty-msg">
           {state.phase === 'WON'
-            ? 'Shabbat Shalom — all Missions complete!'
-            : 'Mission Row empty — deliver remaining carried Errands to win!'}
+            ? 'Shabbat Shalom — Clean House & all Missions complete!'
+            : state.phase === 'LOST'
+              ? blockedCount > 0
+                ? `Shabbat Begins! — ${blockedCount} Red Blocked room${blockedCount === 1 ? '' : 's'} remained.`
+                : 'Shabbat Begins! — Time ran out before all carried Errands were delivered.'
+              : inCleanupPhase
+                ? `All Missions done! Unblock the remaining ${blockedCount} Red Blocked room${blockedCount === 1 ? '' : 's'} to win!`
+                : 'Mission Row empty — deliver remaining carried Errands (and keep 0 Red rooms) to win!'}
         </div>
       ) : (
         <div className="living-mission-grid">

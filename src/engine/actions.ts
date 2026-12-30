@@ -149,7 +149,7 @@ export function getActionEvaluation(state: GameState): ActionEvaluation {
               ? 'Errand Express'
               : undefined,
         });
-      } else if (hasAP) {
+      } else if (hasAP || (mommyHasFreeErrand && isBlocked)) {
         disabledHints.push({
           label: `Pick Up: ${errand.title}`,
           reason: isBlocked
@@ -180,7 +180,7 @@ export function getActionEvaluation(state: GameState): ActionEvaluation {
               ? 'Errand Express'
               : undefined,
         });
-      } else if (hasAP) {
+      } else if (hasAP || (mommyHasFreeErrand && isBlocked)) {
         disabledHints.push({
           label: `Deliver: ${carried.title}`,
           reason: isBlocked

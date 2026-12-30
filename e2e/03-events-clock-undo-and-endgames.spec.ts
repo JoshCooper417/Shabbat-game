@@ -279,7 +279,68 @@ test.describe('03 · All Event Types, Abba Clutter Guard, Reshuffle, Undo, Modal
     await page.getByTestId(`action-btn-DELIVER_${KITCHEN_TO_TABLE_ERRAND.id}`).click();
     await expect(page.getByTestId('endgame-modal')).toHaveAttribute('data-outcome', 'WON');
 
-    // C. End-of-Round Loss when Mekimi finishes final turn and Shabbat Begins! flips -> Play Again starts fresh game!
+    // C. Clean House Cleanup Phase: finishing last Chore with 1 Red Blocked room enters Cleanup Phase -> unblocking wins!
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS.map((r, i) => (i === 1 ? { ...r, state: 'BLOCKED' } : r)),
+        choreRowIds: [KITCHEN_TEAM.id],
+        choreDeckIds: [],
+        doneChoreIds: CHORE_DECK.filter((c) => c.id !== KITCHEN_TEAM.id).slice(0, 13).map((c) => c.id),
+        activeHelperId: 'ABBA',
+        actionsRemaining: 2,
+        helpers: { ABBA: { slotIndex: 0 }, NAEL: { slotIndex: 0 }, MOMMY: { slotIndex: 8 }, MEKIMI: { slotIndex: 6 } },
+      }),
+    );
+    await page.getByTestId(`action-btn-TEAM_${KITCHEN_TEAM.id}`).click();
+    await expect(page.getByTestId('endgame-modal')).toHaveCount(0);
+    await expect(page.getByTestId('cleanup-phase-banner')).toBeVisible();
+    await expect(page.getByTestId('topbar-cleanhouse-chip')).toContainText('Cleanup: 1 Red!');
+
+    // Abba walks into Blocked slot 1 -> on next turn or same turn? Only 1 AP left -> move into slot 1, then test unblock on next scenario
+    // Load Cleanup Phase with Abba inside Blocked slot 1 and 1 AP -> Unblock wins immediately!
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS.map((r, i) => (i === 1 ? { ...r, state: 'BLOCKED' } : r)),
+        choreRowIds: [],
+        choreDeckIds: [],
+        doneChoreIds: CHORE_DECK.slice(0, 14).map((c) => c.id),
+        activeHelperId: 'ABBA',
+        actionsRemaining: 1,
+        helpers: { ABBA: { slotIndex: 1 }, NAEL: { slotIndex: 0 }, MOMMY: { slotIndex: 8 }, MEKIMI: { slotIndex: 6 } },
+      }),
+    );
+    await page.getByTestId('action-btn-TIDY_BLOCKED').click();
+    await expect(page.getByTestId('endgame-modal')).toHaveAttribute('data-outcome', 'WON');
+    await expect(page.getByTestId('endgame-blocked-stat')).toHaveText('0');
+
+    // D. Cleanup Phase Loss when Shabbat Begins! flips with 0 chores left and 1 Red Blocked room -> distinct loss message!
+    await loadScenario(
+      page,
+      buildScenario({
+        roomSpecs: STANDARD_9_ROOMS.map((r, i) => (i === 1 ? { ...r, state: 'BLOCKED' } : r)),
+        choreRowIds: [],
+        choreDeckIds: [],
+        doneChoreIds: CHORE_DECK.slice(0, 14).map((c) => c.id),
+        clockLength: 6,
+        clockFlippedCount: 5,
+        clockShieldCount: 0,
+        activeHelperId: 'MEKIMI',
+        turnInRound: 4,
+        round: 6,
+        phase: 'EVENT_READY',
+        actionsRemaining: 0,
+        eventDeckSpec: [{ category: 'TOOL', kind: 'ICE_COFFEE' }],
+      }),
+    );
+    await page.getByTestId('flip-event-btn').click();
+    await page.getByTestId('advance-turn-btn').click();
+    await expect(page.getByTestId('endgame-modal')).toHaveAttribute('data-outcome', 'LOST');
+    await expect(page.getByTestId('endgame-lead')).toContainText('All Missions done');
+    await expect(page.getByTestId('endgame-lead')).toContainText('1 Red Blocked room');
+
+    // E. End-of-Round Loss with chores left -> Play Again starts fresh game!
     await loadScenario(
       page,
       buildScenario({
@@ -298,6 +359,7 @@ test.describe('03 · All Event Types, Abba Clutter Guard, Reshuffle, Undo, Modal
     await page.getByTestId('flip-event-btn').click();
     await page.getByTestId('advance-turn-btn').click();
     await expect(page.getByTestId('endgame-modal')).toHaveAttribute('data-outcome', 'LOST');
+    await expect(page.getByTestId('endgame-lead')).toContainText('Missions left');
 
     await page.getByTestId('play-again-btn').click();
     await expect(page.getByTestId('endgame-modal')).toHaveCount(0);

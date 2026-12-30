@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHORE_DECK, SEAT_ORDER, SLOW_DOWN_DECK, TOOL_DECK } from '../data/cards';
 import { getActionEvaluation } from './actions';
-import { countAllPhysicalCards } from './helpers';
+import { countAllPhysicalCards, countBlockedRooms, isCleanHouseCleanupPhase } from './helpers';
 import { getLegalMoves } from './movement';
 import {
   applyAction,
@@ -25,7 +25,7 @@ function assert72Cards(state: GameState) {
   expect(c.total).toBe(72);
 }
 
-describe('Preparing for Shabbat: Cooper Family Edition — D2* Rules Engine', () => {
+describe('Preparing for Shabbat: Cooper Family Edition — Clean House, Zero Crunch Rules Engine', () => {
   it('sets up exact 72-card counts and difficulty invariants for Beginner, Standard, and Hard', () => {
     const cases: {
       diff: DifficultyId;
@@ -37,8 +37,8 @@ describe('Preparing for Shabbat: Cooper Family Edition — D2* Rules Engine', ()
       boxTimeFlies: boolean;
     }[] = [
       { diff: 'BEGINNER', clock: 7, row: 4, deck: 6, slow: 17, clutterSlots: [4], boxTimeFlies: true },
-      { diff: 'STANDARD', clock: 6, row: 4, deck: 11, slow: 18, clutterSlots: [1, 7], boxTimeFlies: false },
-      { diff: 'HARD', clock: 6, row: 4, deck: 13, slow: 18, clutterSlots: [1, 7], boxTimeFlies: false },
+      { diff: 'STANDARD', clock: 6, row: 4, deck: 10, slow: 17, clutterSlots: [1, 7], boxTimeFlies: true },
+      { diff: 'HARD', clock: 6, row: 4, deck: 12, slow: 17, clutterSlots: [1, 7], boxTimeFlies: true },
     ];
 
     for (const tc of cases) {
@@ -62,25 +62,19 @@ describe('Preparing for Shabbat: Cooper Family Edition — D2* Rules Engine', ()
         expect(allChores.some((c) => c.type === 'TEAM_CHORE')).toBe(true);
         expect(allChores.some((c) => c.type === 'ERRAND')).toBe(true);
 
-        // Tools: 2 in Family Toolbox, 4 in Event Deck, 4 Boxed
+        // Tools: 2 in Family Toolbox, 5 in Event Deck, 3 Boxed (all 3 Co-op difficulties)
         expect(s.readyTools).toHaveLength(2);
-        expect(s.eventDeck.filter((e) => e.category === 'TOOL')).toHaveLength(4);
-        expect(s.boxedTools).toHaveLength(4);
+        expect(s.eventDeck.filter((e) => e.category === 'TOOL')).toHaveLength(5);
+        expect(s.boxedTools).toHaveLength(3);
 
-        // Slow-Downs: 17 on Beginner (Time Flies boxed), 18 on Standard/Hard
+        // Slow-Downs: 17 in Event Deck (Time Flies boxed in all 3 Co-op difficulties -> 22-card Event Deck)
         const slowInDeck = s.eventDeck.filter((e) => e.category === 'SLOW_DOWN');
         expect(slowInDeck).toHaveLength(tc.slow);
-        if (tc.boxTimeFlies) {
-          expect(s.boxedSlowDowns.some((sd) => sd.kind === 'TIME_FLIES')).toBe(true);
-          expect(slowInDeck.some((e) => e.category === 'SLOW_DOWN' && e.card.kind === 'TIME_FLIES')).toBe(
-            false,
-          );
-        } else {
-          expect(s.boxedSlowDowns).toHaveLength(0);
-          expect(slowInDeck.some((e) => e.category === 'SLOW_DOWN' && e.card.kind === 'TIME_FLIES')).toBe(
-            true,
-          );
-        }
+        expect(s.eventDeck).toHaveLength(22);
+        expect(s.boxedSlowDowns.some((sd) => sd.kind === 'TIME_FLIES')).toBe(true);
+        expect(slowInDeck.some((e) => e.category === 'SLOW_DOWN' && e.card.kind === 'TIME_FLIES')).toBe(
+          false,
+        );
       }
     }
   });
@@ -459,6 +453,127 @@ describe('Preparing for Shabbat: Cooper Family Edition — D2* Rules Engine', ()
     };
     const won = applyAction(almostWon, `DELIVER_${lastErrand.id}`);
     expect(won.phase).toBe('WON');
+  });
+
+  it('enforces Clean House win rule (Cleanup Phase if Red Blocked rooms remain; instant win when Blocked drops to 0; distinct loss messages) and Zero Crunch (always 1 Event/turn)', () => {
+    const base = createInitialGameState({ difficulty: 'STANDARD', seed: 88 });
+    const lastErrand = CHORE_DECK.find((c) => c.type === 'ERRAND')!;
+    const endIdx = base.rooms.findIndex((r) => r.card.zone === lastErrand.endZone);
+    const blockedSlot = (endIdx + 1) % 9;
+    const iceCoffee = TOOL_DECK.find((t) => t.kind === 'ICE_COFFEE')!;
+
+    // 1. Finishing final Chore while 1 room is Red Blocked enters Cleanup Phase (NOT WON yet!)
+    const preCleanup: GameState = {
+      ...base,
+      rooms: base.rooms.map((r, i) => ({
+        ...r,
+        state: i === blockedSlot ? 'BLOCKED' : 'CLEAR',
+      })),
+      choreRow: [],
+      choreDeck: [],
+      doneChores: CHORE_DECK.filter((c) => c.id !== lastErrand.id).slice(0, 13),
+      boxedChores: CHORE_DECK.filter((c) => c.id !== lastErrand.id).slice(13),
+      readyTools: [iceCoffee],
+      activeHelperId: 'ABBA',
+      actionsRemaining: 2,
+      phase: 'TURN',
+      helpers: {
+        ABBA: { id: 'ABBA', slotIndex: endIdx, carriedErrands: [lastErrand] },
+        NAEL: { id: 'NAEL', slotIndex: blockedSlot, carriedErrands: [] },
+        MOMMY: { id: 'MOMMY', slotIndex: blockedSlot, carriedErrands: [] },
+        MEKIMI: { id: 'MEKIMI', slotIndex: 0, carriedErrands: [] },
+      },
+    };
+    const cleanup = applyAction(preCleanup, `DELIVER_${lastErrand.id}`);
+    expect(cleanup.phase).toBe('TURN');
+    expect(isCleanHouseCleanupPhase(cleanup)).toBe(true);
+    expect(countBlockedRooms(cleanup)).toBe(1);
+    expect(cleanup.lastActionNote).toContain('Unblock');
+
+    // Ice Coffee Boost STILL cannot target Red Blocked rooms during Cleanup Phase!
+    expect(getActionEvaluation(cleanup).legal.some((a) => a.type === 'USE_ICE_COFFEE')).toBe(false);
+
+    // 2a. Abba Solo Cleanup unblocks the final Red room -> IMMEDIATE WIN!
+    const abbaAtBlocked: GameState = {
+      ...cleanup,
+      helpers: {
+        ...cleanup.helpers,
+        ABBA: { id: 'ABBA', slotIndex: blockedSlot, carriedErrands: [] },
+        NAEL: { id: 'NAEL', slotIndex: endIdx, carriedErrands: [] },
+        MOMMY: { id: 'MOMMY', slotIndex: endIdx, carriedErrands: [] },
+      },
+    };
+    const abbaWin = applyAction(abbaAtBlocked, 'TIDY_BLOCKED');
+    expect(abbaWin.phase).toBe('WON');
+    expect(countBlockedRooms(abbaWin)).toBe(0);
+
+    // 2b. 2-Helper non-Abba unblock (Nael + Mommy) clears final Red room -> IMMEDIATE WIN!
+    const teamAtBlocked: GameState = {
+      ...cleanup,
+      activeHelperId: 'NAEL',
+      actionsRemaining: 1,
+      helpers: {
+        ...cleanup.helpers,
+        ABBA: { id: 'ABBA', slotIndex: endIdx, carriedErrands: [] },
+        NAEL: { id: 'NAEL', slotIndex: blockedSlot, carriedErrands: [] },
+        MOMMY: { id: 'MOMMY', slotIndex: blockedSlot, carriedErrands: [] },
+      },
+    };
+    const teamWin = applyAction(teamAtBlocked, 'TIDY_BLOCKED');
+    expect(teamWin.phase).toBe('WON');
+    expect(countBlockedRooms(teamWin)).toBe(0);
+
+    // 3. Cleanup Phase loss when Shabbat Begins! flips with 0 chores left and 1 Red room left
+    const cleanupLastClock: GameState = {
+      ...cleanup,
+      activeHelperId: 'MEKIMI',
+      turnInRound: 4,
+      clockRow: cleanup.clockRow.map((c, idx) => (idx < 5 ? { ...c, flipped: true } : c)),
+      clockShields: [],
+      phase: 'EVENT_RESOLVED',
+      eventDrawsRemaining: 0,
+    };
+    const cleanupLost = applyAdvanceTurn(cleanupLastClock);
+    expect(cleanupLost.phase).toBe('LOST');
+    expect(cleanupLost.lossReason).toContain('All Missions done');
+    expect(cleanupLost.lossReason).toContain('1 Red Blocked room');
+
+    // 4. Loss with chores remaining distinguishes chores left cleanly
+    const choresLeftLastClock: GameState = {
+      ...base,
+      rooms: base.rooms.map((r) => ({ ...r, state: 'CLEAR' })),
+      activeHelperId: 'MEKIMI',
+      turnInRound: 4,
+      clockRow: base.clockRow.map((c, idx) => (idx < 5 ? { ...c, flipped: true } : c)),
+      clockShields: [],
+      phase: 'EVENT_RESOLVED',
+      eventDrawsRemaining: 0,
+    };
+    const choresLost = applyAdvanceTurn(choresLeftLastClock);
+    expect(choresLost.phase).toBe('LOST');
+    expect(choresLost.lossReason).toContain('14 Missions left');
+    expect(choresLost.lossReason).not.toContain('All Missions done');
+
+    // 5. Zero Crunch: even with 3, 2, or 1 face-down Clocks left, ALWAYS flip strictly 1 Event per player turn!
+    for (const faceDown of [3, 2, 1]) {
+      const flippedCount = base.clockRow.length - faceDown;
+      let sCrunchCheck: GameState = {
+        ...base,
+        clockRow: base.clockRow.map((c, idx) => (idx < flippedCount ? { ...c, flipped: true } : c)),
+        activeHelperId: 'ABBA',
+        turnInRound: 1,
+        phase: 'TURN',
+      };
+      sCrunchCheck = applyEndTurnActions(sCrunchCheck);
+      expect(sCrunchCheck.eventDrawsPlanned).toBe(1);
+      expect(sCrunchCheck.eventDrawsRemaining).toBe(1);
+      sCrunchCheck = applyEventFlip(sCrunchCheck);
+      expect(sCrunchCheck.phase).toBe('EVENT_RESOLVED');
+      expect(sCrunchCheck.eventDrawsRemaining).toBe(0);
+      sCrunchCheck = applyAdvanceTurn(sCrunchCheck);
+      expect(sCrunchCheck.activeHelperId).toBe('NAEL');
+      expect(sCrunchCheck.phase).toBe('TURN');
+    }
   });
 
   it('maintains exact 72-card conservation with 0 deadlocks across 60 full randomized games (20 per difficulty)', () => {

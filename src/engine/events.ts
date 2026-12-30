@@ -1,6 +1,8 @@
 import { SEAT_ORDER, ZONE_META } from '../data/cards';
 import {
   appendLog,
+  countBlockedRooms,
+  countRemainingChores,
   getHelperName,
   isProtectedByAbba,
   mulberry32,
@@ -87,17 +89,15 @@ function applyRoomHit(
 }
 
 /**
- * Step 2: Flip 1 Event Card & resolve its effect (RULES.md Section 5 / Booklet Page 11).
+ * Step 2: Flip 1 Event Card & resolve its effect (Zero Crunch: always 1 Event card per player turn).
  */
 export function resolveEventFlip(state: GameState): GameState {
   if (state.phase !== 'EVENT_READY') return state;
 
-  const plannedBefore = state.eventDrawsPlanned > 0 ? state.eventDrawsPlanned : (state.clockRow.filter((c) => !c.flipped).length <= 3 ? 2 : 1);
-  const remBefore = state.eventDrawsRemaining > 0 ? state.eventDrawsRemaining : plannedBefore;
   let next: GameState = {
     ...state,
-    eventDrawsPlanned: plannedBefore,
-    eventDrawsRemaining: Math.max(0, remBefore - 1),
+    eventDrawsPlanned: 1,
+    eventDrawsRemaining: 0,
   };
   let reshuffledDiscard = false;
 
@@ -243,6 +243,12 @@ export function resolveEventFlip(state: GameState): GameState {
         );
         next = { ...next, clockRow: nextClockRow };
         if (flippedCard.isShabbatBegins) {
+          const choresLeft = countRemainingChores(next);
+          const blockedLeft = countBlockedRooms(next);
+          const tfLossReason =
+            choresLeft === 0 && blockedLeft > 0
+              ? `“Wait—Shabbat Is at WHAT Time?!” flipped Shabbat Begins! All Missions were done, but ${blockedLeft} Red Blocked room${blockedLeft === 1 ? '' : 's'} remained.`
+              : `“Wait—Shabbat Is at WHAT Time?!” flipped Shabbat Begins! (${choresLeft} Mission${choresLeft === 1 ? '' : 's'} left${blockedLeft > 0 ? ` and ${blockedLeft} Red Blocked room${blockedLeft === 1 ? '' : 's'}` : ''}).`;
           notes.push({
             kind: 'CLOCK_FLIP',
             text: 'Shabbat Begins! flipped from Time Flies — stop right away!',
@@ -250,13 +256,13 @@ export function resolveEventFlip(state: GameState): GameState {
           next = appendLog(
             next,
             'END',
-            'Time Flies flipped Shabbat Begins! — Shabbat has begun before the house is ready.',
+            `Time Flies flipped Shabbat Begins! — ${tfLossReason}`,
             next.activeHelperId,
           );
           return {
             ...next,
             phase: 'LOST',
-            lossReason: '“Wait—Shabbat Is at WHAT Time?!” flipped Shabbat Begins!',
+            lossReason: tfLossReason,
             lastEvent: {
               drawnCard: drawn,
               reshuffledDiscard,
@@ -307,16 +313,6 @@ export function resolveEventFlip(state: GameState): GameState {
 export function advanceAfterEvent(state: GameState): GameState {
   if (state.phase !== 'EVENT_RESOLVED') return state;
 
-  // Friday Crunch: if a 2nd Event flip is still queued for THIS player's turn, stay on this player!
-  if ((state.eventDrawsRemaining ?? 0) > 0) {
-    return {
-      ...state,
-      phase: 'EVENT_READY',
-      lastEvent: null,
-      lastActionNote: `Friday Crunch: flip Event 2 of ${state.eventDrawsPlanned} at the end of ${getHelperName(state.activeHelperId)}'s turn.`,
-    };
-  }
-
   let next: GameState = {
     ...state,
     lastActionNote: null,
@@ -364,15 +360,21 @@ export function advanceAfterEvent(state: GameState): GameState {
         ),
       };
       if (flippedCard.isShabbatBegins) {
-        next = appendLog(
-          next,
-          'END',
-          `End of Round ${next.round}: Shabbat Begins! flipped — candles are lit before all Missions finished.`,
-        );
+        const choresLeft = countRemainingChores(next);
+        const blockedLeft = countBlockedRooms(next);
+        let lossReason: string;
+        if (choresLeft === 0 && blockedLeft > 0) {
+          lossReason = `All Missions done, but ${blockedLeft} Red Blocked room${blockedLeft === 1 ? '' : 's'} remained when Shabbat Begins! flipped (Round ${next.round}).`;
+        } else if (choresLeft > 0 && blockedLeft > 0) {
+          lossReason = `Shabbat Begins! flipped at the end of Round ${next.round} with ${choresLeft} Mission${choresLeft === 1 ? '' : 's'} left and ${blockedLeft} Red Blocked room${blockedLeft === 1 ? '' : 's'} remaining.`;
+        } else {
+          lossReason = `Shabbat Begins! flipped at the end of Round ${next.round} with ${choresLeft} Mission${choresLeft === 1 ? '' : 's'} left.`;
+        }
+        next = appendLog(next, 'END', `End of Round ${next.round}: ${lossReason}`);
         return {
           ...next,
           phase: 'LOST',
-          lossReason: `Shabbat Begins! flipped at the end of Round ${next.round}.`,
+          lossReason,
           lastEvent: null,
         };
       }

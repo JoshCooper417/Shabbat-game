@@ -1,4 +1,5 @@
 import { assetUrl, SHARED_BACKS } from '../data/cards';
+import { countBlockedRooms } from '../engine/helpers';
 import { GameState } from '../engine/types';
 import { InspectedCard } from './CardInspectModal';
 
@@ -13,6 +14,7 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
   const baseSafeFlips = Math.max(0, unflippedCount - 1);
   const shieldCount = state.clockShields.length;
   const totalSafeFlipsLeft = baseSafeFlips + shieldCount;
+  const blockedCount = countBlockedRooms(state);
 
   const isFinalRound = baseSafeFlips === 0;
 
@@ -42,7 +44,7 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
           {state.phase === 'LOST'
             ? 'Shabbat Begins! — Candles are lit'
             : state.phase === 'WON'
-              ? 'Shabbat Shalom — Finished in time!'
+              ? 'Shabbat Shalom — Clean House & all Missions done!'
               : totalSafeFlipsLeft === 0
                 ? 'FINAL ROUND — Next flip is Shabbat Begins!'
                 : `${totalSafeFlipsLeft} safe flip${totalSafeFlipsLeft === 1 ? '' : 's'} left${
@@ -88,7 +90,7 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
                       ? 'Guarded by Cousin Aviel Drops By! (absorbs 1 Clock flip)'
                       : idx === state.clockRow.length - 1
                         ? 'Shabbat Begins! sits face-down at the far right'
-                        : "Flips after Mekimi's turn (or Time Flies)",
+                        : "Flips after Mekimi's turn",
                   frontImage: card.flipped ? card.frontImage : SHARED_BACKS.clock,
                 })
               }
@@ -114,9 +116,17 @@ export function ClockStrip({ state, onInspectCard }: ClockStripProps) {
         <span
           className="clock-events-pill"
           data-testid="clock-events-count"
-          title={`${state.eventDeck.length} cards left in Friday Events Deck · ${state.eventDiscard.length} in Event Discard (reshuffles when empty)`}
+          title={`${state.eventDeck.length} cards left in Friday Events Deck · ${state.eventDiscard.length} in Event Discard (reshuffles when empty) · Always 1 Event per turn`}
         >
           Events: <strong>{state.eventDeck.length}</strong>
+        </span>
+
+        <span
+          className={`clock-events-pill ${blockedCount > 0 ? 'clock-blocked-pill' : ''}`}
+          data-testid="clock-blocked-badge"
+          title="Clean House rule: have 0 Red Blocked rooms and all Missions done to win"
+        >
+          Red Rooms: <strong>{blockedCount}</strong>
         </span>
 
         {shieldCount > 0 && (

@@ -116,8 +116,10 @@ export interface DifficultyConfig {
   totalChores: number;
   choreRowTarget: number; // Always 4
   choreDeckStart: number;
-  slowDownCount: number; // 17 on Beginner (box Time Flies), 18 on Standard/Hard
-  boxTimeFlies: boolean;
+  slowDownCount: number; // 17 in all 3 Co-op difficulties (Time Flies boxed)
+  boxTimeFlies: boolean; // true in all 3 Co-op difficulties
+  startingToolboxCount: number; // 2 face-up in Family Toolbox
+  eventDeckToolCount: number; // 5 shuffled into Event Deck (3 boxed)
   startingClutterSlots: readonly number[]; // [4] Center on Beginner; [1, 7] Top-Center & Bottom-Center on Standard/Hard
 }
 
@@ -231,18 +233,18 @@ export interface GameState {
   clockRow: ClockCard[];
   boxedClockCards: ClockCard[];
   clockShields: ToolCardDef[]; // Cousin Aviel shields on consecutive leftmost unflipped Clock cards
-  boxedTools: ToolCardDef[]; // 4 unused at setup + spent Cousin Aviel shields
+  boxedTools: ToolCardDef[]; // 3 unused at setup + spent Cousin Aviel shields
   readyTools: ToolCardDef[]; // Family Toolbox (no cap!)
   eventDeck: EventCard[];
   eventDiscard: EventCard[]; // Single shared Event Discard (Slow-Downs + spent Reusable Tools)
-  boxedSlowDowns: SlowDownCardDef[]; // Time Flies on Beginner + boxed Time Flies after resolving
+  boxedSlowDowns: SlowDownCardDef[]; // Time Flies boxed in all Co-op difficulties
   pendingSubstep: PendingSubstep | null;
   lastEvent: EventResolutionSummary | null;
   lastActionNote: string | null;
   lossReason: string | null;
   log: LogEntry[];
   nextLogId: number;
-  // Wave 9 Friday Crunch (3 or fewer face-down Clock cards -> 2 Events at end of every player's turn)
+  // Clean House, Zero Crunch: always 1 Event card per player turn
   eventDrawsPlanned: number;
   eventDrawsRemaining: number;
   reshuffleCount: number;

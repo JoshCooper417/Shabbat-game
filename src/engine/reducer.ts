@@ -1,14 +1,15 @@
 import { DIFFICULTY_CONFIGS, HELPER_DEFS, SEAT_ORDER } from '../data/cards';
 import { getActionEvaluation } from './actions';
 import { advanceAfterEvent, resolveEventFlip } from './events';
-import { appendLog, getHelperName } from './helpers';
+import {
+  appendLog,
+  countBlockedRooms,
+  getHelperName,
+  isAllChoresDone,
+  isWinConditionMet,
+} from './helpers';
 import { getLegalMoves } from './movement';
 import { ActionCandidate, GameState, HelperId } from './types';
-
-export function computeFridayCrunchDraws(state: GameState): number {
-  const faceDownClocks = state.clockRow.filter((c) => !c.flipped).length;
-  return faceDownClocks <= 3 ? 2 : 1;
-}
 
 function refillChoreRow(state: GameState): GameState {
   const target = DIFFICULTY_CONFIGS[state.difficulty].choreRowTarget;
@@ -24,30 +25,26 @@ function refillChoreRow(state: GameState): GameState {
   };
 }
 
-function isAllChoresDone(state: GameState): boolean {
-  if (state.choreRow.length > 0 || state.choreDeck.length > 0) return false;
-  if (SEAT_ORDER.some((id) => state.helpers[id].carriedErrands.length > 0)) return false;
-  return true;
-}
-
 /**
  * After any Move, Action, or Substep resolves:
  * 1) Refill Chore Row back to 4 immediately.
- * 2) Check immediate win (skip Event & Clock flip!).
+ * 2) Check immediate Clean House win: ALL Missions complete AND 0 Red Blocked rooms (skips Event & Clock flip!).
  * 3) If actionsRemaining > 0, stay in TURN.
  * 4) If actionsRemaining === 0, stay in TURN ONLY if a free action (Mommy's unused Free Errand
- *    or Free Handoff) is currently available; otherwise advance smoothly to EVENT_READY!
+ *    or Free Handoff) is currently available; otherwise advance smoothly to EVENT_READY (always 1 Event — Zero Crunch)!
  */
-function finalizeActionStep(state: GameState, actionNote: string): GameState {
+function finalizeActionStep(
+  state: GameState,
+  actionNote: string,
+  opts?: { clearedLastChore?: boolean; wasUnblock?: boolean },
+): GameState {
   let next = refillChoreRow(state);
 
-  if (isAllChoresDone(next)) {
-    next = appendLog(
-      next,
-      'END',
-      `ALL MISSIONS COMPLETE! ${getHelperName(next.activeHelperId)} finished the final Mission — Shabbat Shalom!`,
-      next.activeHelperId,
-    );
+  if (isWinConditionMet(next)) {
+    const winMsg = opts?.wasUnblock
+      ? `CLEAN HOUSE & ALL MISSIONS COMPLETE! ${getHelperName(next.activeHelperId)} unblocked the final Red Blocked room — Shabbat Shalom!`
+      : `ALL MISSIONS COMPLETE & CLEAN HOUSE! ${getHelperName(next.activeHelperId)} finished the final Mission with 0 Red Blocked rooms — Shabbat Shalom!`;
+    next = appendLog(next, 'END', winMsg, next.activeHelperId);
     return {
       ...next,
       phase: 'WON',
@@ -56,11 +53,21 @@ function finalizeActionStep(state: GameState, actionNote: string): GameState {
     };
   }
 
+  let effectiveNote = actionNote;
+  if (opts?.clearedLastChore && isAllChoresDone(next)) {
+    const blockedCount = countBlockedRooms(next);
+    if (blockedCount > 0) {
+      const cleanupHint = `All Missions done! Unblock the remaining ${blockedCount} Red Blocked room${blockedCount === 1 ? '' : 's'} to win!`;
+      effectiveNote = `${actionNote} ${cleanupHint}`;
+      next = appendLog(next, 'ACTION', cleanupHint, next.activeHelperId);
+    }
+  }
+
   const candidateState: GameState = {
     ...next,
     phase: 'TURN',
     pendingSubstep: null,
-    lastActionNote: actionNote,
+    lastActionNote: effectiveNote,
   };
 
   if (candidateState.actionsRemaining > 0) {
@@ -74,12 +81,11 @@ function finalizeActionStep(state: GameState, actionNote: string): GameState {
     return candidateState;
   }
 
-  const planned = computeFridayCrunchDraws(candidateState);
   return {
     ...candidateState,
     phase: 'EVENT_READY',
-    eventDrawsPlanned: planned,
-    eventDrawsRemaining: planned,
+    eventDrawsPlanned: 1,
+    eventDrawsRemaining: 1,
   };
 }
 
@@ -126,13 +132,12 @@ export function applyEndTurnActions(state: GameState): GameState {
       ? `${getHelperName(activeId)} ended actions early (${state.actionsRemaining} unused) — ready to flip Event.`
       : `${getHelperName(activeId)} finished turn actions — ready to flip Event.`;
   const next = appendLog(state, 'ACTION', note, activeId);
-  const planned = computeFridayCrunchDraws(next);
   return {
     ...next,
     actionsRemaining: 0,
     phase: 'EVENT_READY',
-    eventDrawsPlanned: planned,
-    eventDrawsRemaining: planned,
+    eventDrawsPlanned: 1,
+    eventDrawsRemaining: 1,
     lastActionNote: note,
   };
 }
@@ -177,7 +182,7 @@ export function applyAction(state: GameState, actionId: string): GameState {
         note,
         activeId,
       );
-      return finalizeActionStep(next, note);
+      return finalizeActionStep(next, note, { wasUnblock: true });
     }
 
     case 'TEAM_CHORE': {
@@ -197,7 +202,7 @@ export function applyAction(state: GameState, actionId: string): GameState {
         note,
         activeId,
       );
-      return finalizeActionStep(next, note);
+      return finalizeActionStep(next, note, { clearedLastChore: true });
     }
 
     case 'PICK_UP_ERRAND': {
@@ -257,7 +262,7 @@ export function applyAction(state: GameState, actionId: string): GameState {
         note,
         activeId,
       );
-      return finalizeActionStep(next, note);
+      return finalizeActionStep(next, note, { clearedLastChore: true });
     }
 
     case 'GIVE_ERRAND': {

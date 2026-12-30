@@ -35,7 +35,11 @@ import {
   countAllGremlinCards,
   createGremlinGameState,
 } from './engine/gremlin';
-import { countAllPhysicalCards } from './engine/helpers';
+import {
+  countAllPhysicalCards,
+  countBlockedRooms,
+  isCleanHouseCleanupPhase,
+} from './engine/helpers';
 import { getLegalMoves } from './engine/movement';
 import {
   applyAction,
@@ -580,22 +584,38 @@ export default function App() {
               <span className="topbar-sub">Cooper Family Edition</span>
             </button>
 
-            {gameState && cfg && (
-              <div className="topbar-stats">
-                <span className="stat-chip stat-chip-desktop">{cfg.name}</span>
-                <span className="stat-chip" data-testid="topbar-round-chip">
-                  R{gameState.round} · T{gameState.turnInRound}/4
-                </span>
-                <span className="stat-chip gold" data-testid="topbar-done-chip">
-                  ✓ {gameState.doneChores.length}/{gameState.totalMissionsTarget ?? cfg.totalChores}
-                </span>
-                {unflippedClock <= 3 && (
-                  <span className="stat-chip crunch" data-testid="topbar-crunch-chip">
-                    Crunch: 2 Events
+            {gameState && cfg && (() => {
+              const blockedCount = countBlockedRooms(gameState);
+              const inCleanupPhase = isCleanHouseCleanupPhase(gameState);
+              return (
+                <div className="topbar-stats">
+                  <span className="stat-chip stat-chip-desktop">{cfg.name}</span>
+                  <span className="stat-chip" data-testid="topbar-round-chip">
+                    R{gameState.round} · T{gameState.turnInRound}/4
                   </span>
-                )}
-              </div>
-            )}
+                  <span className="stat-chip gold" data-testid="topbar-done-chip">
+                    ✓ {gameState.doneChores.length}/{gameState.totalMissionsTarget ?? cfg.totalChores}
+                  </span>
+                  <span
+                    className={`stat-chip ${
+                      inCleanupPhase
+                        ? 'cleanhouse-alert'
+                        : blockedCount > 0
+                          ? 'cleanhouse-warn'
+                          : 'cleanhouse-ok'
+                    }`}
+                    data-testid="topbar-cleanhouse-chip"
+                    title="Clean House rule: have 0 Red Blocked rooms when all Missions are done to win"
+                  >
+                    {inCleanupPhase
+                      ? `Cleanup: ${blockedCount} Red!`
+                      : blockedCount > 0
+                        ? `Red: ${blockedCount} (0 to win)`
+                        : 'Clean: 0 Red'}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="topbar-mobile-quick">
@@ -849,14 +869,10 @@ export default function App() {
                 {gameState.phase === 'TURN' || gameState.phase === 'SUBSTEP'
                   ? `${gameState.actionsRemaining}/2 Actions`
                   : gameState.phase === 'EVENT_READY'
-                    ? gameState.eventDrawsPlanned > 1
-                      ? `Flip Event ${gameState.eventDrawsPlanned - gameState.eventDrawsRemaining + 1}/${gameState.eventDrawsPlanned}`
-                      : 'Flip 1 Event'
-                    : (gameState.eventDrawsRemaining ?? 0) > 0
-                      ? 'Flip Event 2/2'
-                      : gameState.turnInRound === 4
-                        ? `End Round ${gameState.round}`
-                        : `Next: ${nextHelperName}`}
+                    ? 'Flip 1 Event'
+                    : gameState.turnInRound === 4
+                      ? `End Round ${gameState.round}`
+                      : `Next: ${nextHelperName}`}
               </span>
             </div>
           </button>
@@ -921,7 +937,7 @@ export default function App() {
                 data-testid="mobile-dock-flip-btn"
                 onClick={handleFlipEvent}
               >
-                {gameState.eventDrawsPlanned > 1 ? 'Flip Crunch Event' : 'Flip 1 Event'}
+                Flip 1 Event
               </button>
             )}
             {gameState.phase === 'EVENT_RESOLVED' && (
@@ -931,13 +947,11 @@ export default function App() {
                 data-testid="mobile-dock-advance-btn"
                 onClick={handleAdvanceTurn}
               >
-                {(gameState.eventDrawsRemaining ?? 0) > 0
-                  ? 'Event 2/2 →'
-                  : gameState.turnInRound === 4
-                    ? gameState.clockShields.length > 0
-                      ? 'Shield Clock →'
-                      : 'Flip Clock →'
-                    : `${nextHelperName} →`}
+                {gameState.turnInRound === 4
+                  ? gameState.clockShields.length > 0
+                    ? 'Shield Clock →'
+                    : 'Flip Clock →'
+                  : `${nextHelperName} →`}
               </button>
             )}
           </div>

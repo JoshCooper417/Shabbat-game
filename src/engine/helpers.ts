@@ -110,6 +110,42 @@ export function getRoomFullName(room: RoomSlot): string {
   return room.card.subtitle ? `${room.card.name} (${room.card.subtitle})` : room.card.name;
 }
 
+export function countBlockedRooms(state: GameState): number {
+  return state.rooms.filter((r) => r.state === 'BLOCKED').length;
+}
+
+export function countRemainingChores(state: GameState): number {
+  const carried = SEAT_ORDER.reduce(
+    (sum, id) => sum + state.helpers[id].carriedErrands.length,
+    0,
+  );
+  return state.choreRow.length + state.choreDeck.length + carried;
+}
+
+export function isAllChoresDone(state: GameState): boolean {
+  return countRemainingChores(state) === 0;
+}
+
+/**
+ * Clean House Cleanup Phase: all Missions are complete, but 1+ Red Blocked rooms still remain.
+ */
+export function isCleanHouseCleanupPhase(state: GameState): boolean {
+  return (
+    state.phase !== 'WON' &&
+    state.phase !== 'LOST' &&
+    isAllChoresDone(state) &&
+    countBlockedRooms(state) > 0
+  );
+}
+
+/**
+ * Universal Co-op Win Condition (Clean House):
+ * Finish ALL dealt Missions AND have ZERO Red Blocked rooms on the board.
+ */
+export function isWinConditionMet(state: GameState): boolean {
+  return isAllChoresDone(state) && countBlockedRooms(state) === 0;
+}
+
 /**
  * Conservation invariant: all 72 physical cards must always be accounted for exactly once.
  */

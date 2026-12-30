@@ -1,6 +1,7 @@
 import type { CoopSearchResult } from '../ai/coopNet';
 import { HELPER_DEFS } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
+import { countBlockedRooms, isCleanHouseCleanupPhase } from '../engine/helpers';
 import { GameState, LegalMove } from '../engine/types';
 
 interface CoachBannerProps {
@@ -24,8 +25,8 @@ export function CoachBanner({
 }: CoachBannerProps) {
   const active = HELPER_DEFS[state.activeHelperId];
   const isFinalTurnOfRound = state.turnInRound === 4;
-  const faceDownClocks = state.clockRow.filter((c) => !c.flipped).length;
-  const inFridayCrunch = faceDownClocks <= 3;
+  const blockedCount = countBlockedRooms(state);
+  const inCleanupPhase = isCleanHouseCleanupPhase(state);
   const isFirstActionEver =
     state.round === 1 && state.turnInRound === 1 && state.actionsRemaining === 2;
 
@@ -36,15 +37,20 @@ export function CoachBanner({
   if (state.phase === 'TURN') {
     const { legal } = getActionEvaluation(state);
 
-    if (state.actionsRemaining === 0) {
+    if (inCleanupPhase) {
+      heading = `Cleanup Phase — Unblock ${blockedCount} Red Room${blockedCount === 1 ? '' : 's'} to Win!`;
+      summary = `All Missions are done! Unblock the remaining ${blockedCount} Red Blocked room${blockedCount === 1 ? '' : 's'} (2+ Helpers together, or Abba alone) to win immediately!`;
+      tips.push(
+        'Clean House rule: Ice Coffee Boost only clears Cluttered rooms — use Abba alone or 2+ Helpers together on Red Blocked rooms.',
+      );
+    } else if (state.actionsRemaining === 0) {
       heading = `Free Bonus Window for ${active.name}`;
-      summary = inFridayCrunch
-        ? 'You used both Actions and have a FREE action here. Take it or click Done to flip 2 Friday Crunch Event cards.'
-        : 'You used both Actions, and you still have a FREE action right here! Take it now or click Done to flip 1 Event card.';
+      summary =
+        'You used both Actions, and you still have a FREE action right here! Take it now or click Done to flip 1 Event card.';
     } else if (isFirstActionEver) {
       heading = `Welcome! Take 2 Actions for ${active.name}`;
       summary =
-        'Finish all Missions together before Shabbat Begins! flips on the Clock above. Every turn: take 2 Actions, then flip Event card(s) at the end of every player’s turn (2 cards once 3 or fewer Clocks remain face-down).';
+        'Finish all Missions AND have 0 Red Blocked rooms before Shabbat Begins! flips on the Clock above. Every turn: take 2 Actions, then flip 1 Event card.';
     } else {
       const actionNum = 3 - state.actionsRemaining;
       heading = `Step 1 — Action ${actionNum} of 2 for ${active.name}`;
@@ -52,12 +58,6 @@ export function CoachBanner({
         legal.length > 0
           ? 'Pick an action below, click a green “Play / Use” card on the table, or click a blue room on the board to move.'
           : 'Click any blue-outlined room on the board (or a Move button below) to walk closer to a Mission or teammate.';
-    }
-
-    if (inFridayCrunch) {
-      tips.push(
-        `Friday Crunch Active (${faceDownClocks} face-down Clocks left): flip 2 Event cards at the end of every player's turn.`,
-      );
     }
 
     if (state.actionsRemaining > 0) {
@@ -124,12 +124,12 @@ export function CoachBanner({
 
     if (isFinalTurnOfRound && state.clockShields.length === 0) {
       const hasShieldTool = state.readyTools.some((t) => t.kind === 'EARLY_PREP');
-      if (hasShieldTool) {
+      if (hasShieldTool && state.actionsRemaining > 0) {
         tips.push(
           'Turn 4 of 4: Playing Cousin Aviel Drops By! from the Toolbox will shield this round’s Clock flip.',
         );
       } else {
-        tips.push('Turn 4 of 4: After this turn’s Event flip(s), 1 Shabbat Clock card will flip.');
+        tips.push('Turn 4 of 4: After this turn’s Event flip, 1 Shabbat Clock card will flip.');
       }
     }
   } else if (state.phase === 'SUBSTEP' && state.pendingSubstep) {
@@ -155,30 +155,17 @@ export function CoachBanner({
       }.`;
     }
   } else if (state.phase === 'EVENT_READY') {
-    const planned = state.eventDrawsPlanned || 1;
-    const drawNum = planned - (state.eventDrawsRemaining || 1) + 1;
-    heading =
-      planned > 1
-        ? `Friday Crunch: Flip Event ${drawNum} of ${planned}`
-        : 'Step 2: Flip 1 Friday Event Card';
-    summary =
-      planned > 1
-        ? `3 or fewer face-down Clocks remain — flipping Event ${drawNum} of ${planned} at the end of ${active.name}'s turn (${state.eventDeck.length} left in deck).`
-        : `Flip 1 card from the Friday Events Deck (${state.eventDeck.length} left) at the end of ${active.name}'s turn.`;
+    heading = 'Step 2: Flip 1 Friday Event Card';
+    summary = `Flip 1 card from the Friday Events Deck (${state.eventDeck.length} left) at the end of ${active.name}'s turn.`;
   } else if (state.phase === 'EVENT_RESOLVED') {
-    const hasSecondDraw = (state.eventDrawsRemaining ?? 0) > 0;
-    heading = hasSecondDraw
-      ? `Friday Crunch: Ready for Event 2 of ${state.eventDrawsPlanned}`
-      : isFinalTurnOfRound
-        ? `End of Round ${state.round} Ready`
-        : 'Event Complete — Next Helper Ready';
-    summary = hasSecondDraw
-      ? `Review Event 1 below, then click to flip Event 2 of ${state.eventDrawsPlanned} for ${active.name}.`
-      : isFinalTurnOfRound
-        ? state.clockShields.length > 0
-          ? 'Review the Event result below, then end the round — Cousin Aviel’s shield will block the Clock flip.'
-          : 'Review the Event result below, then end the round to flip 1 Shabbat Clock card and start the next round with Abba.'
-        : 'Review the Event result below, then click to pass the turn clockwise to the next Helper.';
+    heading = isFinalTurnOfRound
+      ? `End of Round ${state.round} Ready`
+      : 'Event Complete — Next Helper Ready';
+    summary = isFinalTurnOfRound
+      ? state.clockShields.length > 0
+        ? 'Review the Event result below, then end the round — Cousin Aviel’s shield will block the Clock flip.'
+        : 'Review the Event result below, then end the round to flip 1 Shabbat Clock card and start the next round with Abba.'
+      : 'Review the Event result below, then click to pass the turn clockwise to the next Helper.';
   }
 
   const canAskAi = (state.phase === 'TURN' || state.phase === 'SUBSTEP') && Boolean(onAskAiCoach);

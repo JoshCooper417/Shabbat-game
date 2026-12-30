@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { assetUrl, HELPER_DEFS, ZONE_META } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
-import { getHelpersInSlot } from '../engine/helpers';
+import {
+  countBlockedRooms,
+  getHelpersInSlot,
+  isCleanHouseCleanupPhase,
+} from '../engine/helpers';
 import { GameState, HelperId, LegalMove, ZoneId } from '../engine/types';
 import { InspectedCard } from './CardInspectModal';
 
@@ -37,6 +41,10 @@ function getBoardPrompt(state: GameState): string {
   const sub = state.pendingSubstep;
 
   if (state.phase === 'TURN') {
+    if (isCleanHouseCleanupPhase(state)) {
+      const blk = countBlockedRooms(state);
+      return `Cleanup Phase: unblock ${blk} Red room${blk === 1 ? '' : 's'} to win!`;
+    }
     if (state.actionsRemaining > 0) {
       const actionNum = 3 - state.actionsRemaining;
       return state.activeHelperId === 'MEKIMI'
@@ -63,7 +71,7 @@ function getBoardPrompt(state: GameState): string {
         : `Review Event → End Round ${state.round} & flip Clock`
       : `Review Event → pass turn after ${activeName}`;
   }
-  if (state.phase === 'WON') return 'Shabbat Shalom — all Missions complete!';
+  if (state.phase === 'WON') return 'Shabbat Shalom — Clean House & all Missions done!';
   return 'Shabbat Begins!';
 }
 
@@ -181,7 +189,7 @@ export function BoardGrid({
                 </div>
                 <div className="rs-row rs-blocked">
                   <strong>Red Blocked:</strong> Walk in/out, Free Handoff, Tools. No Team Chores or Errands!
-                  <em> Fix with 2+ Helpers together (or Abba alone).</em>
+                  <em> Fix with 2+ Helpers together (or Abba alone). Clear all Red rooms (0) to win!</em>
                 </div>
               </div>
             )}
@@ -189,6 +197,17 @@ export function BoardGrid({
         </div>
         <span className="playmat-prompt">{getBoardPrompt(state)}</span>
       </div>
+
+      {isCleanHouseCleanupPhase(state) && (
+        <div className="cleanup-phase-banner" data-testid="cleanup-phase-banner" role="status">
+          <strong>🧹 Cleanup Phase — All Missions Done!</strong>{' '}
+          Unblock the remaining{' '}
+          <strong>
+            {countBlockedRooms(state)} Red Blocked room{countBlockedRooms(state) === 1 ? '' : 's'}
+          </strong>{' '}
+          (2+ Helpers together, or Abba alone) to win immediately!
+        </div>
+      )}
 
       {/* Readable 1-line Sightline Banner when a player taps a Mission or Carried Errand */}
       {lockedSightline && (

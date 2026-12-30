@@ -28,14 +28,15 @@ export interface SetupOptions {
 }
 
 /**
- * Exact v3 Simplified (D2*) Setup — 100% synced to RULES.md & Small Booklet Pages 5 & 13:
+ * Clean House, Zero Crunch Cooperative Setup — 100% synced to RULES.md:
  * - 9 Rooms in 3x3 House (guarantee all 4 zone icons; swap bottom-right if missing; box 3)
  * - Fixed Starting Clutter: Center (Beginner) or Top-Center & Bottom-Center (Standard/Hard)
  * - 4 Helpers in Clear corners (Abba TL, Nael TR, Mekimi BL, Mommy BR)
- * - Single-shuffle Chore deal: 10 (Beg) / 13 (Std) / 15 (Hard) -> 4 face-up Chore Row + rest Chore Deck
+ * - Single-shuffle Chore deal: 10 (Beg) / 14 (Std) / 16 (Hard) -> 4 face-up Chore Row + rest Chore Deck
  * - Shabbat Clock: 6+1 (Beg) / 5+1 (Std) / 5+1 (Hard)
- * - Tools: 2 face-up Family Toolbox (no cap) + 4 shuffled into Event Deck + 4 boxed
- * - Slow-Downs: all 18 (Beginner boxes Time Flies -> 17)
+ * - Tools: 2 face-up Family Toolbox (no cap) + 5 shuffled into Event Deck + 3 boxed
+ * - Slow-Downs: 17 in Event Deck (Time Flies boxed in all 3 Co-op difficulties -> 22-card Event Deck)
+ * - Win condition: All Missions complete AND 0 Red Blocked rooms; always 1 Event card per turn (Zero Crunch)
  */
 export function createInitialGameState(options: SetupOptions = {}): GameState {
   const difficulty: DifficultyId = options.difficulty ?? 'BEGINNER';
@@ -76,9 +77,10 @@ export function createInitialGameState(options: SetupOptions = {}): GameState {
   };
 
   // 4. Single-shuffle Chore deal -> 4 face-up Chore Row + Chore Deck
-  const totalMissions = options.customMissionCount
-    ? Math.max(4, Math.min(CHORE_DECK.length, Math.round(options.customMissionCount)))
-    : cfg.totalChores;
+  const totalMissions =
+    typeof options.customMissionCount === 'number' && Number.isFinite(options.customMissionCount)
+      ? Math.max(4, Math.min(CHORE_DECK.length, Math.round(options.customMissionCount)))
+      : cfg.totalChores;
   const shuffledChores = shuffleWithRng(CHORE_DECK, rng);
   const activeChores = shuffledChores.slice(0, totalMissions);
   const boxedChores = shuffledChores.slice(totalMissions);
@@ -91,11 +93,14 @@ export function createInitialGameState(options: SetupOptions = {}): GameState {
   const clockRow = [...afternoonPool.slice(0, cfg.afternoonCards), { ...shabbatBegins }];
   const boxedClockCards = afternoonPool.slice(cfg.afternoonCards);
 
-  // 6. Tools (2 Family Toolbox + 4 Event Deck + 4 boxed) & Slow-Downs (17 Beg / 18 Std & Hard)
+  // 6. Tools (2 Family Toolbox + 5 Event Deck + 3 boxed) & Slow-Downs (17 — Time Flies boxed)
   const shuffledTools = shuffleWithRng(TOOL_DECK, rng);
-  const readyTools = shuffledTools.slice(0, 2);
-  const eventTools = shuffledTools.slice(2, 6);
-  const boxedTools = shuffledTools.slice(6);
+  const readyTools = shuffledTools.slice(0, cfg.startingToolboxCount);
+  const eventTools = shuffledTools.slice(
+    cfg.startingToolboxCount,
+    cfg.startingToolboxCount + cfg.eventDeckToolCount,
+  );
+  const boxedTools = shuffledTools.slice(cfg.startingToolboxCount + cfg.eventDeckToolCount);
 
   const activeSlowDowns = cfg.boxTimeFlies
     ? SLOW_DOWN_DECK.filter((s) => s.kind !== 'TIME_FLIES')
@@ -152,7 +157,7 @@ export function createInitialGameState(options: SetupOptions = {}): GameState {
         round: 1,
         turn: 1,
         kind: 'SETUP',
-        message: `${cfg.name} game started (${totalMissions} Missions, ${cfg.clockLength} Clock cards). Starting clutter: ${clutteredNames}.`,
+        message: `${cfg.name} game started (${totalMissions} Missions, ${cfg.clockLength} Clock cards, 0 Red Blocked rooms to win). Starting clutter: ${clutteredNames}.`,
       },
     ],
     nextLogId: 2,

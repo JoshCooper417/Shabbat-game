@@ -22,18 +22,18 @@ test.describe('04 · Autonomous Unscripted Browser-Agent Full Playthroughs (Zero
     expect(summary.eventsFlipped).toBeGreaterThan(0);
   });
 
-  test('agent plays a complete Standard game (15 Missions, Friday Crunch, Time Flies & 2 starting clutter) from Start Screen to VICTORY', async ({
+  test('agent plays a complete Standard game (14 Missions, Clean House, Zero Crunch & 2 starting clutter) from Start Screen to VICTORY', async ({
     page,
   }) => {
     const tracker = attachHealthMonitors(page);
     const summary = await playAutonomousBrowserGame(page, tracker, {
       difficulty: 'STANDARD',
-      seed: 207,
+      seed: 212,
       strategy: 'WIN_COOP',
     });
 
     expect(summary.outcome).toBe('WON');
-    expect(summary.doneChores).toBe(15);
+    expect(summary.doneChores).toBe(14);
     expect(summary.movesClicked).toBeGreaterThan(0);
     expect(summary.eventsFlipped).toBeGreaterThan(0);
   });

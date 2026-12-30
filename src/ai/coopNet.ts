@@ -1,7 +1,13 @@
 import { CHORE_DECK, HELPER_DEFS, SEAT_ORDER, SLOW_DOWN_DECK, TOOL_DECK, ZONE_META } from '../data/cards';
 import { getActionEvaluation } from '../engine/actions';
 import { advanceAfterEvent, resolveEventFlip } from '../engine/events';
-import { getOrthogonalNeighbors, mulberry32, shuffleWithRng } from '../engine/helpers';
+import {
+  countBlockedRooms,
+  getOrthogonalNeighbors,
+  isAllChoresDone,
+  mulberry32,
+  shuffleWithRng,
+} from '../engine/helpers';
 import { getLegalMoves } from '../engine/movement';
 import { applyAction, applyEndTurnActions, applyMove, applySubstepChoice } from '../engine/reducer';
 import { EventCard, GameState, HelperId, ToolCardDef, ZoneId } from '../engine/types';
@@ -222,7 +228,8 @@ export interface CoopObservable {
   unknownToolCountInDeck: number;
   knownToolsInDeck: [number, number, number];
   remainingSlowdownCounts: number[]; // length 7 (EVT 3..9)
-  crunchThreshold: number; // 3 for Friday Crunch Only
+  crunchThreshold: number; // -1 for Zero Crunch (always 1 Event/turn)
+  cleanHouseToWin: boolean; // true for Clean House (0 Red Blocked rooms required to win)
   seenMissionMask: number; // bitmask of CHORE_DECK indices seen in choreRow/doneChores/carriedErrands
   totalChores: number;
   clockLength: number;
@@ -273,7 +280,13 @@ export function extractCoopObservable(state: GameState): CoopObservable {
   const toolsRemainingInDeck = Math.max(0, state.eventDeck.length - remSlowSum);
   const reshuffleCount = state.reshuffleCount ?? 0;
   const knownToolsInDeck: [number, number, number] = [0, 0, 0];
-  const unknownToolCountInDeck = toolsRemainingInDeck;
+  let unknownToolCountInDeck = toolsRemainingInDeck;
+  if (reshuffleCount >= 1) {
+    for (const ev of state.eventDeck) {
+      if (ev.category === 'TOOL') knownToolsInDeck[TOOL_KIND_TO_IDX[ev.card.kind]]++;
+    }
+    unknownToolCountInDeck = 0;
+  }
 
   const icSelectedSlot0 =
     state.phase === 'SUBSTEP' &&
@@ -334,7 +347,8 @@ export function extractCoopObservable(state: GameState): CoopObservable {
     unknownToolCountInDeck,
     knownToolsInDeck,
     remainingSlowdownCounts,
-    crunchThreshold: 3,
+    crunchThreshold: -1,
+    cleanHouseToWin: true,
     seenMissionMask,
     totalChores,
     clockLength: state.clockRow.length,
@@ -553,9 +567,9 @@ export function extractCoopFeatures(
   globX[gi++] = blkCnt >= 2 ? 1 : 0;
   globX[gi++] = blkCnt >= 3 ? 1 : 0;
   globX[gi++] = 0; // blk_vs_tax (no Sunset Tax)
-  globX[gi++] = 0;
-  globX[gi++] = 0;
-  globX[gi++] = 0;
+  globX[gi++] = 0; // end_of_round_blocked_tax_threshold >= 0
+  globX[gi++] = 0; // zone_blocked_lockout
+  globX[gi++] = obs.cleanHouseToWin ? 1 : 0; // clean_house_to_win != NONE (NO_BLOCKED = 1.0)
 
   globX[gi++] = obs.readyToolCounts[0] * 0.25;
   globX[gi++] = obs.readyToolCounts[1] * 0.333333;
@@ -1223,6 +1237,19 @@ function explainCoopSuggestion(state: GameState, canonicalAction: number): strin
         }
       }
     }
+    if (isAllChoresDone(state)) {
+      const blockedSlots = state.rooms
+        .filter((r) => r.state === 'BLOCKED')
+        .map((r) => r.slotIndex);
+      if (blockedSlots.length > 0) {
+        const curMin = Math.min(...blockedSlots.map((s) => manhattan(curSlot, s)));
+        const dstMin = Math.min(...blockedSlots.map((s) => manhattan(canonicalAction, s)));
+        if (dstMin < curMin) {
+          return `moves ${activeName} closer to a Red Blocked room to finish the Clean House and win!`;
+        }
+      }
+      return `positions ${activeName} to help clear the remaining Red Blocked room(s) for a Clean House win.`;
+    }
     return `improves ${activeName}’s position on the board for upcoming Missions.`;
   }
 
@@ -1230,9 +1257,15 @@ function explainCoopSuggestion(state: GameState, canonicalAction: number): strin
     return 'clears Cluttered rooms before Slow-Downs can flip them Red Blocked.';
   }
   if (canonicalAction === 19) {
-    return curRoom.state === 'BLOCKED'
-      ? `reopens ${curRoom.card.name} so Missions work there again.`
-      : `clears ${curRoom.card.name} so Slow-Downs cannot flip it Blocked next.`;
+    if (curRoom.state === 'BLOCKED') {
+      if (isAllChoresDone(state)) {
+        return countBlockedRooms(state) === 1
+          ? `clears the final Red Blocked room (${curRoom.card.name}) for an instant Clean House win!`
+          : `unblocks ${curRoom.card.name} toward a Clean House (0 Red Blocked rooms).`;
+      }
+      return `reopens ${curRoom.card.name} and keeps the house closer to 0 Red Blocked rooms.`;
+    }
+    return `clears ${curRoom.card.name} so Slow-Downs cannot flip it Blocked next.`;
   }
   if (canonicalAction === 20) {
     const ch = state.choreRow.find((c) => c.type === 'TEAM_CHORE' && c.zone === curRoom.card.zone);

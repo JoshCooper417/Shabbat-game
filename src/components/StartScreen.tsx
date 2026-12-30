@@ -90,8 +90,9 @@ export function StartScreen({
           <h1 className="start-heading">Preparing for Shabbat</h1>
           <p className="start-lead">
             <strong>Work together as Abba, Nael, Mommy, and Mekimi</strong> to finish every{' '}
-            <strong>Mission</strong> before <strong>Shabbat Begins!</strong> flips on the Clock, or
-            play the 1-versus-3 <strong>Friday Balagan Gremlin</strong> bonus mode.
+            <strong>Mission</strong> with <strong>0 Red Blocked rooms</strong> before{' '}
+            <strong>Shabbat Begins!</strong> flips on the Clock, or play the 1-versus-3{' '}
+            <strong>Friday Balagan Gremlin</strong> bonus mode.
           </p>
 
           <div className="mode-tabs" role="tablist" aria-label="Game Mode">
@@ -103,7 +104,7 @@ export function StartScreen({
               className={`mode-tab-btn ${mode === 'COOP' ? 'selected' : ''}`}
               onClick={() => onSelectMode('COOP')}
             >
-              Regular Cooperative (Friday Crunch)
+              Regular Cooperative (Clean House)
             </button>
             <button
               type="button"
@@ -122,13 +123,13 @@ export function StartScreen({
               <div className="newcomer-strip" aria-label="How to play in 15 seconds">
                 <div className="newcomer-item">
                   <span className="newcomer-num">Goal</span>
-                  <span>Finish all Missions (Team Chores &amp; Errands) before sunset.</span>
+                  <span>Finish all Missions AND have 0 Red Blocked rooms before sunset.</span>
                 </div>
                 <div className="newcomer-item">
-                  <span className="newcomer-num">Crunch</span>
+                  <span className="newcomer-num">Events</span>
                   <span>
-                    When 3 or fewer Clock cards remain face-down, flip 2 Event cards at the end of
-                    every player&apos;s turn.
+                    Always flip 1 Event card at the end of every player&apos;s turn (steady pace
+                    from start to finish).
                   </span>
                 </div>
                 <div className="newcomer-item">
@@ -158,8 +159,7 @@ export function StartScreen({
                       <span className="diff-meta">
                         {cfg.totalChores} Missions (4 face-up + {cfg.choreDeckStart} deck)
                         <br />
-                        {cfg.clockLength} Clock · {cfg.startingClutterSlots.length} Clutter
-                        {cfg.boxTimeFlies ? ' · No Time Flies' : ''}
+                        {cfg.clockLength} Clock · {cfg.startingClutterSlots.length} Clutter · 0 Red to win
                       </span>
                     </button>
                   );

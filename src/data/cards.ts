@@ -37,7 +37,7 @@ export const BOOKLET_PAGES: readonly { page: number; title: string; image: strin
   { page: 3, title: 'What is in the box', image: 'assets/booklet/small_booklet_page_03.webp' },
   { page: 4, title: 'Setup (Cooperative mode)', image: 'assets/booklet/small_booklet_page_04.webp' },
   { page: 5, title: 'Table layout diagram', image: 'assets/booklet/small_booklet_page_05.webp' },
-  { page: 6, title: 'Your turn (Friday Crunch)', image: 'assets/booklet/small_booklet_page_06.webp' },
+  { page: 6, title: 'Your turn', image: 'assets/booklet/small_booklet_page_06.webp' },
   { page: 7, title: 'The four actions', image: 'assets/booklet/small_booklet_page_07.webp' },
   { page: 8, title: 'Events and end of round', image: 'assets/booklet/small_booklet_page_08.webp' },
   { page: 9, title: 'Meet the Cooper helpers', image: 'assets/booklet/small_booklet_page_09.webp' },
@@ -177,6 +177,8 @@ export const DIFFICULTY_CONFIGS: Record<DifficultyId, DifficultyConfig> = {
     choreDeckStart: 6,
     slowDownCount: 17,
     boxTimeFlies: true,
+    startingToolboxCount: 2,
+    eventDeckToolCount: 5,
     startingClutterSlots: [4], // Center
   },
   STANDARD: {
@@ -185,11 +187,13 @@ export const DIFFICULTY_CONFIGS: Record<DifficultyId, DifficultyConfig> = {
     tagline: 'Family Balance',
     clockLength: 6,
     afternoonCards: 5,
-    totalChores: 15,
+    totalChores: 14,
     choreRowTarget: 4,
-    choreDeckStart: 11,
-    slowDownCount: 18,
-    boxTimeFlies: false,
+    choreDeckStart: 10,
+    slowDownCount: 17,
+    boxTimeFlies: true,
+    startingToolboxCount: 2,
+    eventDeckToolCount: 5,
     startingClutterSlots: [1, 7], // Top-Center & Bottom-Center
   },
   HARD: {
@@ -198,11 +202,13 @@ export const DIFFICULTY_CONFIGS: Record<DifficultyId, DifficultyConfig> = {
     tagline: 'Friday Rush',
     clockLength: 6,
     afternoonCards: 5,
-    totalChores: 17,
+    totalChores: 16,
     choreRowTarget: 4,
-    choreDeckStart: 13,
-    slowDownCount: 18,
-    boxTimeFlies: false,
+    choreDeckStart: 12,
+    slowDownCount: 17,
+    boxTimeFlies: true,
+    startingToolboxCount: 2,
+    eventDeckToolCount: 5,
     startingClutterSlots: [1, 7], // Top-Center & Bottom-Center
   },
 };

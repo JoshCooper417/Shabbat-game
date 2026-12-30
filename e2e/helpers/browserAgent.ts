@@ -404,12 +404,31 @@ function chooseSmartMoveSlot(state: GameState): number | null {
   const activeHelper = state.helpers[activeId];
   const curSlot = activeHelper.slotIndex;
 
-  // Target priority 1: Deliver a carried Errand!
+  // Target priority 0a: Abba proactively unblocks Red Blocked rooms for Clean House!
   const desiredSlots = new Set<number>();
-  for (const err of activeHelper.carriedErrands) {
-    state.rooms
-      .filter((r) => r.card.zone === err.endZone && r.state !== 'BLOCKED')
-      .forEach((r) => desiredSlots.add(r.slotIndex));
+  const blockedRooms = state.rooms.filter((r) => r.state === 'BLOCKED');
+  if (activeId === 'ABBA' && blockedRooms.length > 0 && activeHelper.carriedErrands.length === 0) {
+    blockedRooms.forEach((r) => desiredSlots.add(r.slotIndex));
+  }
+
+  // Target priority 0b: Any helper joins a teammate waiting inside a Red Blocked room!
+  if (desiredSlots.size === 0 && blockedRooms.length > 0) {
+    for (const hid of SEAT_ORDER) {
+      if (hid === activeId) continue;
+      const sl = state.helpers[hid].slotIndex;
+      if (state.rooms[sl].state === 'BLOCKED') {
+        desiredSlots.add(sl);
+      }
+    }
+  }
+
+  // Target priority 1: Deliver a carried Errand!
+  if (desiredSlots.size === 0) {
+    for (const err of activeHelper.carriedErrands) {
+      state.rooms
+        .filter((r) => r.card.zone === err.endZone && r.state !== 'BLOCKED')
+        .forEach((r) => desiredSlots.add(r.slotIndex));
+    }
   }
 
   // Target priority 2: Join a teammate already standing in a Team Chore zone!
@@ -447,11 +466,9 @@ function chooseSmartMoveSlot(state: GameState): number | null {
       .forEach((r) => desiredSlots.add(r.slotIndex));
   }
 
-  // Target priority 5: If Abba and any room is Blocked, go unblock it!
-  if (desiredSlots.size === 0 && activeId === 'ABBA') {
-    state.rooms
-      .filter((r) => r.state === 'BLOCKED')
-      .forEach((r) => desiredSlots.add(r.slotIndex));
+  // Target priority 5: Cleanup Phase — converge on the first Red Blocked room so 2 Helpers pair up!
+  if (desiredSlots.size === 0 && blockedRooms.length > 0) {
+    desiredSlots.add(blockedRooms[0].slotIndex);
   }
 
   // Target priority 6: Tidy any Cluttered room
@@ -594,7 +611,7 @@ export async function playAutonomousBrowserGame(
       state.choreRow.filter((c) => c.type === 'TEAM_CHORE').map((c) => c.zone),
     );
 
-    // 1. Always deliver an Errand or finish a Team Chore immediately!
+    // 1. Always deliver an Errand, finish a Team Chore, or Unblock a Red room immediately!
     const deliver = legal.find((a) => a.type === 'DELIVER_ERRAND');
     if (deliver) {
       await page.getByTestId(`action-btn-${deliver.id}`).click();
@@ -603,6 +620,11 @@ export async function playAutonomousBrowserGame(
     const teamChore = legal.find((a) => a.type === 'TEAM_CHORE');
     if (teamChore) {
       await page.getByTestId(`action-btn-${teamChore.id}`).click();
+      continue;
+    }
+    const tidyBlocked = legal.find((a) => a.type === 'TIDY_BLOCKED');
+    if (tidyBlocked) {
+      await page.getByTestId(`action-btn-${tidyBlocked.id}`).click();
       continue;
     }
 
@@ -621,9 +643,13 @@ export async function playAutonomousBrowserGame(
       continue;
     }
 
-    // 4. Use Strategic Snack Summons if we're in a Clear Team Chore zone alone!
+    // 4. Use Strategic Snack Summons if we're in a Clear Team Chore zone alone, or in a Blocked room alone (non-Abba)!
     const snack = legal.find((a) => a.type === 'USE_SNACK_SUMMONS');
-    if (snack && teamZones.has(activeRoom.card.zone) && activeRoom.state === 'CLEAR') {
+    if (
+      snack &&
+      ((teamZones.has(activeRoom.card.zone) && activeRoom.state === 'CLEAR') ||
+        (activeRoom.state === 'BLOCKED' && state.activeHelperId !== 'ABBA'))
+    ) {
       await page.getByTestId(`action-btn-${snack.id}`).click();
       continue;
     }
@@ -636,16 +662,12 @@ export async function playAutonomousBrowserGame(
       continue;
     }
 
-    // 6. Unblock or Tidy current room if it blocks an active Mission zone
-    const tidyBlocked = legal.find((a) => a.type === 'TIDY_BLOCKED');
-    if (tidyBlocked) {
-      await page.getByTestId(`action-btn-${tidyBlocked.id}`).click();
-      continue;
-    }
+    // 6. Tidy current Cluttered room if it blocks an active Mission zone or clutter is building up (>= 3)!
     const tidyCluttered = legal.find((a) => a.type === 'TIDY_CLUTTERED');
     if (
       tidyCluttered &&
-      (teamZones.has(activeRoom.card.zone) ||
+      (clutteredCount >= 3 ||
+        teamZones.has(activeRoom.card.zone) ||
         state.choreRow.some((c) => c.zone === activeRoom.card.zone) ||
         SEAT_ORDER.some((hid) =>
           state.helpers[hid].carriedErrands.some((e) => e.endZone === activeRoom.card.zone),

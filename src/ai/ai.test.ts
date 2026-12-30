@@ -70,7 +70,7 @@ const cppRefs = cppRefsRaw as {
   };
 };
 
-describe('Wave 10 Neural-Network Parity, Anti-Cheat, Friday Crunch & Gremlin Rules', () => {
+describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Rules', () => {
   const coopWeights = parseCoopWeights(coopJson);
   const gremWeights = parseGremlinWeights(gremJson);
 
@@ -174,49 +174,64 @@ describe('Wave 10 Neural-Network Parity, Anti-Cheat, Friday Crunch & Gremlin Rul
     expect(Array.from(gFeatA.glob)).toEqual(Array.from(gFeatB.glob));
   });
 
-  it('enforces Friday Crunch (3 or fewer face-down Clocks -> 2 Events per player turn) and Time Flies lock-in', () => {
-    const base = createInitialGameState({ difficulty: 'STANDARD', seed: 77 });
-    // Put 4 face-down clocks remaining (2 flipped), and put Time Flies on top of eventDeck
-    const timeFlies = SLOW_DOWN_DECK.find((c) => c.kind === 'TIME_FLIES')!;
-    const restEvents = base.eventDeck.filter((e) => !(e.category === 'SLOW_DOWN' && e.card.kind === 'TIME_FLIES'));
-    const s4 = {
+  it('enforces Zero Crunch (always 1 Event/turn even at <=3 Clocks) and exact Clean House, Zero Crunch AI features & Cleanup Phase win', () => {
+    const base = createInitialGameState({ difficulty: 'STANDARD', seed: 101 });
+    // Verify setup & Zero Crunch with 3 face-down clocks remaining
+    const s3 = {
       ...base,
-      clockRow: base.clockRow.map((c, idx) => (idx < 2 ? { ...c, flipped: true } : c)),
-      eventDeck: [{ category: 'SLOW_DOWN' as const, card: timeFlies }, ...restEvents],
+      clockRow: base.clockRow.map((c, idx) => (idx < 3 ? { ...c, flipped: true } : c)),
     };
 
-    // Entering EVENT_READY with 4 face-down Clocks locks drawsPlanned = 1
-    let cur = applyEndTurnActions(s4);
+    // Verify Clean House, Zero Crunch feature slots match sim_cpp/src/features.cpp bit-for-bit
+    const obs3 = extractCoopObservable(s3);
+    expect(obs3.crunchThreshold).toBe(-1);
+    expect(obs3.cleanHouseToWin).toBe(true);
+    expect(obs3.totalChores).toBe(14);
+    const feat3 = extractCoopFeatures(obs3, getCoopCanonicalActions(s3).legalMask);
+    expect(feat3.globX[15]).toBe(0); // in_crunch = 0 even at 3 face-down Clocks!
+    expect(feat3.globX[16]).toBe(1); // clock_to_crunch / 6 = 6/6 = 1.0
+    expect(feat3.globX[17]).toBe(0.5); // expected_ev * 0.5 = 1.0 * 0.5 = 0.5
+    expect(feat3.globX[31]).toBe(1); // clean_house_to_win != NONE (NO_BLOCKED)
+    expect(feat3.globX[41]).toBe(0); // time_flies_in_deck = 0 (boxed)
+    expect(feat3.globX[118]).toBe(0); // remaining_slowdown_counts[TIME_FLIES] = 0
+    expect(feat3.globX[122]).toBe(1.25); // 5 unknown tools in Event Deck * 0.25 = 1.25
+    expect(Math.abs(feat3.globX[142] - 14 / 18)).toBeLessThan(1e-6); // total_chores / 18
+    expect(Math.abs(feat3.globX[143] - 6 / 7)).toBeLessThan(1e-6); // clock_length / 7
+
+    // Entering EVENT_READY with 3 face-down Clocks still locks drawsPlanned = 1 (Zero Crunch!)
+    let cur = applyEndTurnActions(s3);
     expect(cur.phase).toBe('EVENT_READY');
     expect(cur.eventDrawsPlanned).toBe(1);
     expect(cur.eventDrawsRemaining).toBe(1);
 
-    // Flip Time Flies -> drops face-down Clocks from 4 to 3, but does NOT draw a 2nd card on Abba's turn!
     cur = applyEventFlip(cur);
     expect(cur.phase).toBe('EVENT_RESOLVED');
-    expect(cur.clockRow.filter((c) => !c.flipped).length).toBe(3);
     expect(cur.eventDrawsRemaining).toBe(0);
 
-    // Advancing moves to Nael; Nael starts with 3 face-down Clocks -> Friday Crunch locks 2 Events!
+    // Advancing moves immediately to NAEL (no 2nd Event draw!)
     cur = applyAdvanceTurn(cur);
     expect(cur.activeHelperId).toBe('NAEL');
-    cur = applyEndTurnActions(cur);
-    expect(cur.eventDrawsPlanned).toBe(2);
-    expect(cur.eventDrawsRemaining).toBe(2);
-
-    // 1st Event flip -> advance stays on NAEL for Event 2 of 2!
-    cur = applyEventFlip(cur);
-    expect(cur.eventDrawsRemaining).toBe(1);
-    cur = applyAdvanceTurn(cur);
-    expect(cur.activeHelperId).toBe('NAEL');
-    expect(cur.phase).toBe('EVENT_READY');
-
-    // 2nd Event flip -> advance moves to MOMMY
-    cur = applyEventFlip(cur);
-    expect(cur.eventDrawsRemaining).toBe(0);
-    cur = applyAdvanceTurn(cur);
-    expect(cur.activeHelperId).toBe('MOMMY');
     expect(cur.phase).toBe('TURN');
+
+    // Cleanup Phase AI sanity: all chores done, 1 Red Blocked room with Abba inside -> AI picks Unblock (19) to win immediately!
+    const cleanupWinState = {
+      ...base,
+      rooms: base.rooms.map((r, i) => ({ ...r, state: (i === 0 ? 'BLOCKED' : 'CLEAR') as 'BLOCKED' | 'CLEAR' })),
+      choreRow: [],
+      choreDeck: [],
+      doneChores: CHORE_DECK.slice(0, 14),
+      boxedChores: CHORE_DECK.slice(14),
+      activeHelperId: 'ABBA' as const,
+      actionsRemaining: 1,
+      helpers: {
+        ...base.helpers,
+        ABBA: { id: 'ABBA' as const, slotIndex: 0, carriedErrands: [] },
+      },
+    };
+    const cleanupRes = searchCoopBestAction(cleanupWinState, coopWeights, 30, 42);
+    expect(cleanupRes.bestCanonicalAction).toBe(19); // Unblock -> immediate Clean House win!
+    expect(cleanupRes.winProb).toBeGreaterThan(0.95);
+    expect(cleanupRes.reason).toContain('Clean House');
   });
 
   it('maintains 72-card conservation and exact Gremlin rules across AI-driven rollouts', () => {
@@ -485,6 +500,191 @@ describe('Wave 10 Neural-Network Parity, Anti-Cheat, Friday Crunch & Gremlin Rul
     expect(gTurn.round).toBe(2);
     expect(gTurn.lastActionNote).toContain('Gremlin Play 3/3');
     expect(gTurn.lastActionNote).toContain('Round 2 begins');
+  });
+
+  it('extractCoopFeatures handles Beginner (7C/10M), Hard (6C/16M), customMissionCount (incl. 18/18 all-seen), Cleanup Phase, reshuffled deck, and empty event piles without NaN/OOB', () => {
+    const assertAllFinite = (arr: Float32Array) => {
+      for (let i = 0; i < arr.length; i++) {
+        expect(Number.isFinite(arr[i])).toBe(true);
+      }
+    };
+
+    const configs = [
+      { difficulty: 'BEGINNER' as const, customMissionCount: undefined, expectedM: 10, expectedC: 7 },
+      { difficulty: 'STANDARD' as const, customMissionCount: undefined, expectedM: 14, expectedC: 6 },
+      { difficulty: 'HARD' as const, customMissionCount: undefined, expectedM: 16, expectedC: 6 },
+      { difficulty: 'STANDARD' as const, customMissionCount: 4, expectedM: 4, expectedC: 6 },
+      { difficulty: 'STANDARD' as const, customMissionCount: 12, expectedM: 12, expectedC: 6 },
+      { difficulty: 'HARD' as const, customMissionCount: 18, expectedM: 18, expectedC: 6 },
+    ];
+
+    for (const cfg of configs) {
+      const s = createInitialGameState({
+        difficulty: cfg.difficulty,
+        seed: 77,
+        customMissionCount: cfg.customMissionCount,
+      });
+      const obs = extractCoopObservable(s);
+      const { legalMask } = getCoopCanonicalActions(s);
+      const feat = extractCoopFeatures(obs, legalMask);
+      assertAllFinite(feat.slotX);
+      assertAllFinite(feat.globX);
+      expect(feat.slotX.length).toBe(9 * 32);
+      expect(feat.globX.length).toBe(144);
+      expect(feat.globX[15]).toBe(0); // Zero Crunch (in_crunch = 0)
+      expect(feat.globX[17]).toBe(0.5); // expected_ev = 1.0 * 0.5
+      expect(feat.globX[31]).toBe(1); // cleanHouseToWin = true
+      expect(feat.globX[122]).toBe(1.25); // 5 unknown tools in Event Deck * 0.25
+      expect(Math.abs(feat.globX[142] - cfg.expectedM / 18)).toBeLessThan(1e-6);
+      expect(Math.abs(feat.globX[143] - cfg.expectedC / 7)).toBeLessThan(1e-6);
+      const v = evalCoopValue(coopWeights, feat);
+      expect(Number.isFinite(v)).toBe(true);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+
+    // All 18 missions completed (totalUnseenM === 0!) + Cleanup Phase + post-reshuffle + empty eventDeck
+    const base18 = createInitialGameState({ difficulty: 'HARD', seed: 11, customMissionCount: 18 });
+    const ic = TOOL_DECK.find((t) => t.kind === 'ICE_COFFEE')!;
+    const activeSlows = SLOW_DOWN_DECK.filter((sd) => sd.kind !== 'TIME_FLIES');
+    const cleanupAll18Reshuffled = {
+      ...base18,
+      rooms: base18.rooms.map((r, i) => ({
+        ...r,
+        state: (i < 4 ? 'BLOCKED' : 'CLEAR') as 'BLOCKED' | 'CLEAR',
+      })),
+      choreRow: [],
+      choreDeck: [],
+      doneChores: [...CHORE_DECK],
+      boxedChores: [],
+      reshuffleCount: 1,
+      eventDeck: [
+        { category: 'TOOL' as const, card: ic },
+        ...activeSlows.slice(0, 10).map((card) => ({ category: 'SLOW_DOWN' as const, card })),
+      ],
+      eventDiscard: activeSlows.slice(10).map((card) => ({ category: 'SLOW_DOWN' as const, card })),
+    };
+    const obsPostReshuf = extractCoopObservable(cleanupAll18Reshuffled);
+    expect(obsPostReshuf.unknownToolCountInDeck).toBe(0);
+    expect(obsPostReshuf.knownToolsInDeck[0]).toBe(1);
+    const featPostReshuf = extractCoopFeatures(
+      obsPostReshuf,
+      getCoopCanonicalActions(cleanupAll18Reshuffled).legalMask,
+    );
+    assertAllFinite(featPostReshuf.slotX);
+    assertAllFinite(featPostReshuf.globX);
+    expect(featPostReshuf.globX[18]).toBe(0); // mLeft = 0
+    expect(featPostReshuf.globX[39]).toBe(1); // reshuffleCount > 0
+
+    // Empty eventDeck AND empty eventDiscard edge case -> zero NaN
+    const emptyEvents = { ...cleanupAll18Reshuffled, eventDeck: [], eventDiscard: [] };
+    const featEmpty = extractCoopFeatures(
+      extractCoopObservable(emptyEvents),
+      getCoopCanonicalActions(emptyEvents).legalMask,
+    );
+    assertAllFinite(featEmpty.slotX);
+    assertAllFinite(featEmpty.globX);
+    expect(Number.isFinite(evalCoopValue(coopWeights, featEmpty))).toBe(true);
+  });
+
+  it('searchCoopBestAction never crashes or returns illegal actions in Cleanup Phase (incl. all-9-Blocked + Ice Coffee), substeps, Beginner, Hard, and custom missions', () => {
+    const ic = TOOL_DECK.find((t) => t.kind === 'ICE_COFFEE')!;
+    const snack = TOOL_DECK.find((t) => t.kind === 'SNACK_SUMMONS')!;
+    const base = createInitialGameState({ difficulty: 'STANDARD', seed: 64 });
+
+    // 1. All 9 rooms Red Blocked + Ice Coffee in Toolbox + empty choreRow (Cleanup Phase!)
+    const all9BlockedCleanup = {
+      ...base,
+      rooms: base.rooms.map((r) => ({ ...r, state: 'BLOCKED' as const })),
+      choreRow: [],
+      choreDeck: [],
+      doneChores: CHORE_DECK.slice(0, 14),
+      boxedChores: CHORE_DECK.slice(14),
+      readyTools: [ic],
+      activeHelperId: 'ABBA' as const,
+      actionsRemaining: 2,
+      phase: 'TURN' as const,
+    };
+    const legalAll9 = getCoopCanonicalActions(all9BlockedCleanup);
+    // Ice Coffee (9..18) and Chores/Errands (20..25) MUST NOT be legal!
+    for (const a of legalAll9.actions) {
+      expect(a.canonicalAction < 9 || a.canonicalAction > 18).toBe(true);
+      expect(a.canonicalAction < 20 || a.canonicalAction > 25).toBe(true);
+    }
+    const resAll9 = searchCoopBestAction(all9BlockedCleanup, coopWeights, 20, 77);
+    expect(legalAll9.actions.some((a) => a.canonicalAction === resAll9.bestCanonicalAction)).toBe(true);
+    expect(Number.isFinite(resAll9.winProb)).toBe(true);
+
+    // 2. Non-Abba helper (Nael alone) in Cleanup Phase with 1 Blocked room + Ice Coffee in Toolbox
+    const naelCleanup = {
+      ...all9BlockedCleanup,
+      rooms: base.rooms.map((r, i) => ({ ...r, state: (i === 4 ? 'BLOCKED' : 'CLEAR') as 'BLOCKED' | 'CLEAR' })),
+      activeHelperId: 'NAEL' as const,
+      helpers: {
+        ...base.helpers,
+        NAEL: { id: 'NAEL' as const, slotIndex: 2, carriedErrands: [] },
+        ABBA: { id: 'ABBA' as const, slotIndex: 0, carriedErrands: [] },
+        MOMMY: { id: 'MOMMY' as const, slotIndex: 8, carriedErrands: [] },
+        MEKIMI: { id: 'MEKIMI' as const, slotIndex: 6, carriedErrands: [] },
+      },
+    };
+    const legalNael = getCoopCanonicalActions(naelCleanup);
+    const resNael = searchCoopBestAction(naelCleanup, coopWeights, 20, 88);
+    expect(legalNael.actions.some((a) => a.canonicalAction === resNael.bestCanonicalAction)).toBe(true);
+    expect(resNael.bestCanonicalAction < 9 || resNael.bestCanonicalAction > 18).toBe(true);
+
+    // 3. Mid-substep search: ICE_COFFEE_PICK (0 selected & 1 selected) and SNACK_SUMMONS_PICK
+    const icSub0 = {
+      ...base,
+      rooms: base.rooms.map((r, i) => ({
+        ...r,
+        state: (i === 1 || i === 7 ? 'CLUTTERED' : 'CLEAR') as 'CLUTTERED' | 'CLEAR',
+      })),
+      readyTools: [ic],
+      phase: 'SUBSTEP' as const,
+      pendingSubstep: {
+        kind: 'ICE_COFFEE_PICK' as const,
+        toolId: ic.id,
+        selectedSlots: [] as number[],
+        eligibleSlots: [1, 7],
+      },
+    };
+    const resIc0 = searchCoopBestAction(icSub0, coopWeights, 15, 91);
+    expect([10, 16]).toContain(resIc0.bestCanonicalAction); // 9+1 or 9+7
+
+    const icSub1 = {
+      ...icSub0,
+      pendingSubstep: { ...icSub0.pendingSubstep, selectedSlots: [1] },
+    };
+    const resIc1 = searchCoopBestAction(icSub1, coopWeights, 15, 92);
+    expect([16, 18]).toContain(resIc1.bestCanonicalAction); // 9+7 or 18 (Confirm)
+
+    const snackSub = {
+      ...base,
+      readyTools: [snack],
+      phase: 'SUBSTEP' as const,
+      pendingSubstep: {
+        kind: 'SNACK_SUMMONS_PICK' as const,
+        toolId: snack.id,
+        eligibleHelpers: ['NAEL' as const, 'MOMMY' as const, 'MEKIMI' as const],
+      },
+    };
+    const resSnack = searchCoopBestAction(snackSub, coopWeights, 15, 93);
+    expect([27, 28, 29]).toContain(resSnack.bestCanonicalAction);
+
+    // 4. Beginner (7C/10M), Hard (6C/16M), and customMissionCount=12 search sanity
+    for (const opts of [
+      { difficulty: 'BEGINNER' as const, seed: 10 },
+      { difficulty: 'HARD' as const, seed: 20 },
+      { difficulty: 'STANDARD' as const, seed: 30, customMissionCount: 12 },
+    ]) {
+      const st = createInitialGameState(opts);
+      const legal = getCoopCanonicalActions(st);
+      const res = searchCoopBestAction(st, coopWeights, 15, opts.seed);
+      expect(legal.actions.some((a) => a.canonicalAction === res.bestCanonicalAction)).toBe(true);
+      expect(res.winProb).toBeGreaterThanOrEqual(0);
+      expect(res.winProb).toBeLessThanOrEqual(1);
+    }
   });
 });
 

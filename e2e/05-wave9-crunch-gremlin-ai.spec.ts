@@ -1,57 +1,57 @@
 import { expect, test } from '@playwright/test';
 import { openNavMenuIfMobile } from './helpers/browserAgent';
 
-test.describe('Wave 9: Friday Crunch, AI Coach Worker, and Balagan Gremlin 1v3', () => {
-  test('triggers 2-card Friday Crunch when 3 or fewer face-down Clocks remain and runs AI Coach Worker', async ({
+test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3', () => {
+  test('enforces Zero Crunch (1 Event/turn even at <=3 Clocks), Clean House Cleanup Phase, and runs AI Coach Worker', async ({
     page,
   }) => {
     await page.goto('/?seed=77');
     await page.getByTestId('diff-STANDARD').click();
     await page.getByTestId('start-game-btn').click();
 
-    // Verify AI Coach button runs the MAZ1 Web Worker and displays a suggestion
+    // Verify AI Coach button runs the MAZ2 Web Worker and displays a suggestion
     await page.getByTestId('ai-coach-suggest-btn').click();
     await expect(page.getByTestId('ai-coach-result')).toBeVisible({ timeout: 25_000 });
     await expect(page.getByTestId('ai-coach-result')).toContainText('AI Coach');
 
-    // Load a scenario with 3 face-down Clock cards remaining (Friday Crunch active!)
+    // Load a scenario with 3 face-down Clock cards remaining -> Zero Crunch (strictly 1 Event/turn, NO Crunch chip!)
     await page.evaluate(() => {
       const api = window.__SHABBAT_E2E__!;
       const cur = api.getState()!;
       const next = {
         ...cur,
         clockRow: cur.clockRow.map((c, idx) => (idx < 3 ? { ...c, flipped: true } : c)),
-        eventDrawsPlanned: 2,
-        eventDrawsRemaining: 2,
+        eventDrawsPlanned: 1,
+        eventDrawsRemaining: 1,
         phase: 'EVENT_READY' as const,
       };
       api.loadScenario(next);
     });
 
-    await expect(page.getByTestId('topbar-crunch-chip')).toBeVisible();
+    await expect(page.getByTestId('topbar-crunch-chip')).toHaveCount(0);
+    await expect(page.getByTestId('topbar-cleanhouse-chip')).toBeVisible();
 
-    // Flip Event 1 of 2 (use whichever flip button is visible on mobile vs desktop)
+    // Flip 1 Event (use whichever flip button is visible on mobile vs desktop)
     const flipBtn = page
       .locator('[data-testid="flip-event-btn"], [data-testid="mobile-dock-flip-btn"]')
       .locator('visible=true')
       .first();
     await flipBtn.click();
 
-    const stateAfterFlip1 = await page.evaluate(() => window.__SHABBAT_E2E__!.getState()!);
-    expect(stateAfterFlip1.phase).toBe('EVENT_RESOLVED');
-    expect(stateAfterFlip1.eventDrawsRemaining).toBe(1);
+    const stateAfterFlip = await page.evaluate(() => window.__SHABBAT_E2E__!.getState()!);
+    expect(stateAfterFlip.phase).toBe('EVENT_RESOLVED');
+    expect(stateAfterFlip.eventDrawsRemaining).toBe(0);
 
-    // Advance -> should stay on ABBA in EVENT_READY for Event 2 of 2!
+    // Advance -> moves directly to NAEL (no 2nd Event draw!)
     const advBtn = page
       .locator('[data-testid="advance-turn-btn"], [data-testid="mobile-dock-advance-btn"]')
       .locator('visible=true')
       .first();
     await advBtn.click();
 
-    const stateBeforeFlip2 = await page.evaluate(() => window.__SHABBAT_E2E__!.getState()!);
-    expect(stateBeforeFlip2.activeHelperId).toBe('ABBA');
-    expect(stateBeforeFlip2.phase).toBe('EVENT_READY');
-    expect(stateBeforeFlip2.eventDrawsRemaining).toBe(1);
+    const stateAfterAdvance = await page.evaluate(() => window.__SHABBAT_E2E__!.getState()!);
+    expect(stateAfterAdvance.activeHelperId).toBe('NAEL');
+    expect(stateAfterAdvance.phase).toBe('TURN');
   });
 
   test('plays a full Gremlin Pass-and-Play round with privacy curtain and 3-card refill loop', async ({

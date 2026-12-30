@@ -394,10 +394,7 @@ export function ActionPanel({
               </div>
             </div>
             <button type="button" data-testid="flip-event-btn" className="btn btn-gold" onClick={onFlipEvent}>
-              {(state.eventDrawsPlanned ?? 1) > 1
-                ? `Flip Event ${(state.eventDrawsPlanned ?? 2) - (state.eventDrawsRemaining ?? 1) + 1} of ${state.eventDrawsPlanned} (Friday Crunch)`
-                : 'Flip 1 Event Card'}{' '}
-              <kbd className="kbd-hint">Space</kbd>
+              Flip 1 Event Card <kbd className="kbd-hint">Space</kbd>
             </button>
           </div>
         </div>
@@ -456,9 +453,7 @@ export function ActionPanel({
           )}
 
           <button type="button" data-testid="advance-turn-btn" className="btn btn-primary" onClick={onAdvanceTurn}>
-            {(state.eventDrawsRemaining ?? 0) > 0
-              ? `Continue to Event ${(state.eventDrawsPlanned ?? 2) - (state.eventDrawsRemaining ?? 1) + 1} of ${state.eventDrawsPlanned} (Friday Crunch) →`
-              : isFinalTurn
+            {isFinalTurn
               ? state.clockShields.length > 0
                 ? `End Round ${state.round} (Cousin Aviel Shields Clock! · ${state.clockShields.length} Shield${state.clockShields.length > 1 ? 's' : ''})`
                 : `End Round ${state.round} & Flip Shabbat Clock`

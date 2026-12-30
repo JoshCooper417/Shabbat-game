@@ -45,8 +45,8 @@ test.describe('01 · Setup, Movement, Tidying & All 4 Helper Superpowers', () =>
     const tracker = attachHealthMonitors(page);
     const cases = [
       { diff: 'BEGINNER' as const, clock: 7, totalChores: 10, clutter: [4], slow: 17, timeFlies: false },
-      { diff: 'STANDARD' as const, clock: 6, totalChores: 15, clutter: [1, 7], slow: 18, timeFlies: true },
-      { diff: 'HARD' as const, clock: 6, totalChores: 17, clutter: [1, 7], slow: 18, timeFlies: true },
+      { diff: 'STANDARD' as const, clock: 6, totalChores: 14, clutter: [1, 7], slow: 17, timeFlies: false },
+      { diff: 'HARD' as const, clock: 6, totalChores: 16, clutter: [1, 7], slow: 17, timeFlies: false },
     ];
 
     for (const tc of cases) {
@@ -56,6 +56,7 @@ test.describe('01 · Setup, Movement, Tidying & All 4 Helper Superpowers', () =>
 
       await expect(page.getByTestId('room-slot-0')).toBeVisible();
       await expect(page.getByTestId('topbar-done-chip')).toContainText(`0/${tc.totalChores}`);
+      await expect(page.getByTestId('topbar-cleanhouse-chip')).toContainText('0 Red');
       await assertGameInvariants(page, tracker);
 
       const state = await getState(page);
@@ -65,6 +66,9 @@ test.describe('01 · Setup, Movement, Tidying & All 4 Helper Superpowers', () =>
       expect(state.choreRow).toHaveLength(4);
       expect(state.choreDeck).toHaveLength(tc.totalChores - 4);
       expect(state.readyTools).toHaveLength(2);
+      expect(state.eventDeck.filter((e) => e.category === 'TOOL')).toHaveLength(5);
+      expect(state.boxedTools).toHaveLength(3);
+      expect(state.eventDeck).toHaveLength(22);
       expect(state.rooms.filter((r) => r.state === 'CLUTTERED').map((r) => r.slotIndex)).toEqual(
         tc.clutter,
       );
