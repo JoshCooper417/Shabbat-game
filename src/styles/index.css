@@ -2280,6 +2280,7 @@ img {
   width: 100%;
   max-width: 980px;
   max-height: 92vh;
+  max-height: min(92dvh, calc(100dvh - 16px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2297,6 +2298,7 @@ img {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .modal-title {
@@ -2313,6 +2315,7 @@ img {
   padding: 5px 11px;
   font-size: 0.85rem;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .modal-close-btn:hover {
@@ -2321,13 +2324,51 @@ img {
 
 .modal-body {
   padding: 18px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
 /* Booklet Reader */
+.booklet-header-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.booklet-page-subtitle {
+  font-size: 0.78rem;
+  color: #fcd37d;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.booklet-controls-bar {
+  padding: 10px 18px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-warm);
+  background: var(--bg-linen);
+}
+
+.booklet-section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.booklet-modal-body {
+  padding: 14px 18px;
+}
+
 .booklet-layout {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
@@ -2339,8 +2380,10 @@ img {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 68vh;
+  max-height: 60vh;
+  max-height: 60dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 4px;
 }
 
@@ -2370,14 +2413,26 @@ img {
   flex-direction: column;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .booklet-page-img {
-  max-height: 66vh;
+  max-height: 62vh;
+  max-height: 62dvh;
+  max-width: 100%;
   width: auto;
+  height: auto;
+  object-fit: contain;
   border-radius: 12px;
   box-shadow: var(--shadow-card);
   border: 1px solid var(--border-warm);
+}
+
+.booklet-footer {
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--border-warm);
+  background: var(--bg-linen);
+  flex-shrink: 0;
 }
 
 .booklet-nav-bar {
@@ -3201,16 +3256,159 @@ img {
     max-width: 180px;
   }
 
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .booklet-modal-backdrop {
+    padding: 6px;
+  }
+
+  .booklet-modal-card {
+    height: calc(100vh - 12px);
+    height: calc(100dvh - 12px);
+    max-height: calc(100dvh - 12px);
+    border-radius: 14px;
+  }
+
+  .booklet-modal-header {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .booklet-modal-header .modal-title {
+    font-size: 0.92rem;
+    line-height: 1.2;
+  }
+
+  .booklet-page-subtitle {
+    font-size: 0.72rem;
+  }
+
+  .booklet-controls-bar {
+    padding: 7px 10px 6px;
+    gap: 6px;
+  }
+
+  .booklet-section-tabs {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .booklet-section-tabs .btn {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.71rem;
+    padding: 5px 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .booklet-mobile-select-wrap {
     display: flex;
+    font-size: 0.76rem;
+    gap: 6px;
+  }
+
+  .booklet-mobile-select {
+    font-size: 0.78rem;
+    padding: 5px 24px 5px 8px;
   }
 
   .booklet-toc {
     display: none;
   }
 
+  .booklet-modal-body {
+    padding: 8px 10px;
+    gap: 0;
+  }
+
+  .booklet-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    gap: 0;
+  }
+
+  .booklet-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    justify-content: center;
+    overflow: hidden;
+    gap: 0;
+  }
+
   .booklet-page-img {
-    max-height: 56vh;
+    max-height: 100%;
+    max-width: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 10px;
+  }
+
+  .booklet-footer {
+    padding: 7px 8px calc(7px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .booklet-nav-bar {
+    gap: 5px;
+  }
+
+  .booklet-nav-bar .btn {
+    font-size: 0.72rem;
+    padding: 5px 8px;
+  }
+}
+
+@media (max-height: 540px) {
+  .booklet-modal-backdrop {
+    padding: 4px;
+  }
+
+  .booklet-modal-card {
+    height: calc(100vh - 8px);
+    height: calc(100dvh - 8px);
+    max-height: calc(100dvh - 8px);
+  }
+
+  .booklet-modal-header {
+    padding: 6px 12px;
+  }
+
+  .booklet-controls-bar {
+    padding: 5px 10px;
+    gap: 4px;
+  }
+
+  .booklet-layout {
+    height: auto;
+    justify-content: flex-start;
+  }
+
+  .booklet-stage {
+    height: auto;
+    overflow: visible;
+    justify-content: flex-start;
+  }
+
+  .booklet-page-img {
+    max-height: none;
+    width: min(100%, 380px);
+    height: auto;
+  }
+
+  .booklet-footer {
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
   }
 }
 

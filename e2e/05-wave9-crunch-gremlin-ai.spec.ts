@@ -130,11 +130,37 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await expect(coachLabel).toHaveText('Live Turn Coach');
     await expect(coachLabel).not.toContainText('On');
 
-    // 2. How to Play opens p.11, Cover (p.1) jumps to p.1, Kid's Guide (p.11) returns to p.11, Gremlin tab shows 2p draft
+    // 2. How to Play opens p.11, fits cleanly within viewport (incl. mobile phone) with body scroll locked, Cover/Kid's/Gremlin all work
     await openNavMenuIfMobile(page);
     await page.getByTestId('nav-howto-btn').click();
     await expect(page.getByTestId('booklet-modal')).toBeVisible();
     await expect(page.getByTestId('booklet-page-label')).toContainText('Page 11 of 12');
+
+    const fitCheck = await page.evaluate(() => {
+      const card = document.querySelector('.booklet-modal-card')?.getBoundingClientRect();
+      const img = document.querySelector('.booklet-page-img')?.getBoundingClientRect();
+      const nextBtn = document.querySelector('[data-testid="booklet-next-btn"]')?.getBoundingClientRect();
+      return {
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        bodyOverflow: document.body.style.overflow,
+        card: card ? { top: card.top, bottom: card.bottom, left: card.left, right: card.right } : null,
+        img: img ? { top: img.top, bottom: img.bottom, left: img.left, right: img.right } : null,
+        nextBtn: nextBtn ? { top: nextBtn.top, bottom: nextBtn.bottom } : null,
+      };
+    });
+    expect(fitCheck.bodyOverflow).toBe('hidden');
+    expect(fitCheck.card).not.toBeNull();
+    expect(fitCheck.card!.top).toBeGreaterThanOrEqual(0);
+    expect(fitCheck.card!.bottom).toBeLessThanOrEqual(fitCheck.vh + 1);
+    expect(fitCheck.card!.left).toBeGreaterThanOrEqual(0);
+    expect(fitCheck.card!.right).toBeLessThanOrEqual(fitCheck.vw + 1);
+    expect(fitCheck.img).not.toBeNull();
+    expect(fitCheck.img!.bottom).toBeLessThanOrEqual(fitCheck.vh + 1);
+    expect(fitCheck.img!.right).toBeLessThanOrEqual(fitCheck.vw + 1);
+    expect(fitCheck.nextBtn).not.toBeNull();
+    expect(fitCheck.nextBtn!.bottom).toBeLessThanOrEqual(fitCheck.vh + 1);
+
     await page.getByTestId('booklet-cover-btn').click();
     await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 12');
     await expect(page.getByTestId('booklet-kids-btn')).toContainText('p.11');
@@ -146,6 +172,7 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await page.getByTestId('booklet-next-btn').click();
     await expect(page.getByTestId('booklet-page-label')).toContainText('Page 2 of 2');
     await page.getByTestId('modal-close-btn').click();
+    await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
 
     // 3. Narrow 500px viewport with 2 Cousin Aviel shields on the Clock
     await page.setViewportSize({ width: 500, height: 844 });
