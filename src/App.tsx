@@ -8,7 +8,11 @@ import {
   requestGremlinTeamAiMove,
 } from './ai/aiClient';
 import { CoopSearchResult, getCoopCanonicalActions } from './ai/coopNet';
-import { applyGremlinTeamActionCode } from './ai/gremlinNet';
+import {
+  GremlinTeamCanon,
+  applyGremlinTeamActionCodeWithCanon,
+  emptyGremlinTeamCanon,
+} from './ai/gremlinNet';
 import { ActionPanel } from './components/ActionPanel';
 import { BoardGrid, SightlineTarget } from './components/BoardGrid';
 import { BookletModal } from './components/BookletModal';
@@ -104,7 +108,8 @@ export default function App() {
     turnKey: string;
     seenPositions: Set<string>;
     steps: number;
-  }>({ turnKey: '', seenPositions: new Set(), steps: 0 });
+    canon: GremlinTeamCanon;
+  }>({ turnKey: '', seenPositions: new Set(), steps: 0, canon: emptyGremlinTeamCanon() });
 
   const [bookletOpen, setBookletOpen] = useState(false);
   const [bookletPage, setBookletPage] = useState(1);
@@ -121,7 +126,12 @@ export default function App() {
     setCoopAiError(null);
     setGremlinAiThinking(false);
     setGremlinAiStatus(null);
-    gremlinAiTurnHistoryRef.current = { turnKey: '', seenPositions: new Set(), steps: 0 };
+    gremlinAiTurnHistoryRef.current = {
+      turnKey: '',
+      seenPositions: new Set(),
+      steps: 0,
+      canon: emptyGremlinTeamCanon(),
+    };
   };
 
   const exitToMenu = () => {
@@ -224,9 +234,11 @@ export default function App() {
         hist.turnKey = turnKey;
         hist.seenPositions = new Set([posSig]);
         hist.steps = 1;
+        hist.canon = emptyGremlinTeamCanon();
       } else if (hist.seenPositions.has(posSig) || hist.steps >= 10) {
         setGremlinAiThinking(false);
         setGremlinAiStatus(`AI Team (${HELPER_DEFS[gremlinState.activeHelperId].name}) finished turn.`);
+        hist.canon = emptyGremlinTeamCanon();
         setGremlinState((prev) =>
           prev && (prev.phase === 'TEAM_TURN' || prev.phase === 'TEAM_SUBSTEP')
             ? applyGremlinTeamEndTurn(prev)
@@ -238,6 +250,11 @@ export default function App() {
         hist.steps += 1;
       }
     }
+
+    const currentCanon: GremlinTeamCanon = aiShouldPlayTeam
+      ? { ...gremlinAiTurnHistoryRef.current.canon }
+      : emptyGremlinTeamCanon();
+    const expectedTurnKey = gremlinAiTurnHistoryRef.current.turnKey;
 
     let cancelled = false;
     setGremlinAiThinking(true);
@@ -260,15 +277,26 @@ export default function App() {
               : prev,
           );
         } else if (aiShouldPlayTeam) {
-          const res = await requestGremlinTeamAiMove(gremlinState, aiStrength);
+          const res = await requestGremlinTeamAiMove(gremlinState, aiStrength, currentCanon);
           if (cancelled) return;
+          const applied = applyGremlinTeamActionCodeWithCanon(
+            gremlinState,
+            res.actionCode,
+            currentCanon,
+            true,
+          );
+          if (gremlinAiTurnHistoryRef.current.turnKey === expectedTurnKey) {
+            gremlinAiTurnHistoryRef.current.canon = applied.canon;
+          }
           setGremlinAiStatus(
             `AI Team (${HELPER_DEFS[gremlinState.activeHelperId].name}): ${res.label}`,
           );
           setGremlinState((prev) =>
-            prev && (prev.phase === 'TEAM_TURN' || prev.phase === 'TEAM_SUBSTEP')
-              ? applyGremlinTeamActionCode(prev, res.actionCode)
-              : prev,
+            prev === gremlinState
+              ? applied.state
+              : prev && (prev.phase === 'TEAM_TURN' || prev.phase === 'TEAM_SUBSTEP')
+                ? applyGremlinTeamActionCodeWithCanon(prev, res.actionCode, currentCanon, true).state
+                : prev,
           );
         }
       } catch (err) {
@@ -686,27 +714,34 @@ export default function App() {
               </button>
             </>
           )}
-          <button
-            type="button"
-            className="nav-btn"
-            data-testid="nav-howto-btn"
-            title={
-              gremlinState
-                ? 'Opens Gremlin Quick Reference (Page 8 of 8)'
-                : "Opens Kid's Guide (Page 11 of 12)"
-            }
-            onClick={() => (gremlinState ? openBooklet(8, 'gremlin') : openBooklet(11, 'coop'))}
-          >
-            How to Play
-          </button>
-          <button
-            type="button"
-            className="nav-btn"
-            data-testid="nav-rulebook-btn"
-            onClick={() => (gremlinState ? openBooklet(1, 'gremlin') : openBooklet(1, 'coop'))}
-          >
-            {gremlinState ? 'Rulebook (8p)' : 'Rulebook (12p)'}
-          </button>
+          {(() => {
+            const isGremlinNav = Boolean(gremlinState) || (!gameState && startMode === 'GREMLIN');
+            return (
+              <>
+                <button
+                  type="button"
+                  className="nav-btn"
+                  data-testid="nav-howto-btn"
+                  title={
+                    isGremlinNav
+                      ? 'Opens Gremlin Quick Reference (Page 8 of 8)'
+                      : "Opens Kid's Guide (Page 11 of 12)"
+                  }
+                  onClick={() => (isGremlinNav ? openBooklet(8, 'gremlin') : openBooklet(11, 'coop'))}
+                >
+                  How to Play
+                </button>
+                <button
+                  type="button"
+                  className="nav-btn"
+                  data-testid="nav-rulebook-btn"
+                  onClick={() => (isGremlinNav ? openBooklet(1, 'gremlin') : openBooklet(1, 'coop'))}
+                >
+                  {isGremlinNav ? 'Rulebook (8p)' : 'Rulebook (12p)'}
+                </button>
+              </>
+            );
+          })()}
           <button
             type="button"
             className="nav-btn"

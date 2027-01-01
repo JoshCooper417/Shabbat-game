@@ -86,7 +86,7 @@ export const GREMLIN_PRESETS: Record<GremlinPresetId, GremlinPresetDef> = {
     label: 'Gentle Gremlin (Parent vs. Family)',
     shortLabel: 'Gentle Gremlin',
     description:
-      'Gremlin skips Abba’s turn (3 plays/round, 6 Red limit, 7 Clocks) — balanced for Family night.',
+      'Recommended for first games & mixed-skill families — Gremlin skips Abba’s turn (3 plays/round, 6 Red limit, 7 Clocks).',
     totalMissions: 14,
     clockLen: 7,
     rhythm: 'skip_abba',
@@ -1578,7 +1578,7 @@ export function applyGremlinPlay(
   // Instant Total Balagan check: the moment balaganLimit rooms are Red Blocked, the Gremlin wins immediately
   const blockedNow = next.rooms.filter((r) => r.state === 'BLOCKED').length;
   if (blockedNow >= next.balaganLimit) {
-    const msg = `Total Balagan! ${card.title} flipped ${blockedNow} rooms Red Blocked — Gremlin wins!`;
+    const msg = `Total Balagan! ${card.title} pushed the house to ${blockedNow} Red Blocked rooms — Gremlin wins!`;
     next = appendGremlinLog(next, 'END', msg);
     return {
       ...next,

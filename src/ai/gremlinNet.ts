@@ -1149,13 +1149,38 @@ export function evalGazGremlinPolicyLogits(
   return evalGazGremlinBoth(params, f, hand, actionCodes).logits;
 }
 
+export interface GremlinTeamCanon {
+  prevMove: number; // -1 if none
+  didHo: boolean;
+  lastHo: number; // -1 if none (0..15 TAKE, 16..31 GIVE)
+}
+
+export function emptyGremlinTeamCanon(): GremlinTeamCanon {
+  return { prevMove: -1, didHo: false, lastHo: -1 };
+}
+
+function hasMommyFreeErrand(state: GremlinGameState): boolean {
+  if (state.phase !== 'TEAM_TURN' || state.activeHelperId !== 'MOMMY' || state.mommyFreeErrandUsed) {
+    return false;
+  }
+  const slot = state.helpers.MOMMY.slotIndex;
+  const room = state.rooms[slot];
+  if (room.state === 'BLOCKED') return false;
+  const rz = room.card.zone;
+  if (state.choreRow.some((c) => c.type === 'ERRAND' && c.zone === rz)) return true;
+  return state.helpers.MOMMY.carriedErrands.some((c) => c.endZone === rz);
+}
+
 interface GremlinTeamActionMapping {
   code: number; // 0..72
   label: string;
   apply: (s: GremlinGameState) => GremlinGameState;
 }
 
-function getGremlinTeamActionMappings(state: GremlinGameState): GremlinTeamActionMapping[] {
+export function getGremlinTeamActionMappings(
+  state: GremlinGameState,
+  canon: GremlinTeamCanon = emptyGremlinTeamCanon(),
+): GremlinTeamActionMapping[] {
   const out: GremlinTeamActionMapping[] = [];
   const seen = new Set<number>();
   const add = (code: number, label: string, apply: (s: GremlinGameState) => GremlinGameState) => {
@@ -1167,8 +1192,14 @@ function getGremlinTeamActionMappings(state: GremlinGameState): GremlinTeamActio
   if (state.phase === 'TEAM_SUBSTEP' && state.pendingSubstep) {
     const sub = state.pendingSubstep;
     if (sub.kind === 'ICE_COFFEE_PICK') {
+      const pick1 = sub.selectedSlots.length > 0 ? sub.selectedSlots[0] : -1;
+      if (sub.selectedSlots.length > 0) {
+        add(18, 'Confirm Ice Coffee', (s) =>
+          applyGremlinTeamSubstep(s, { type: 'CONFIRM_ICE_COFFEE' }),
+        );
+      }
       for (const sl of sub.eligibleSlots) {
-        if (sub.selectedSlots.includes(sl)) continue;
+        if (sl <= pick1 || sub.selectedSlots.includes(sl)) continue;
         add(9 + sl, `Ice Coffee → ${state.rooms[sl].card.name}`, (s) => {
           const s1 = applyGremlinTeamSubstep(s, { type: 'TOGGLE_ICE_COFFEE_SLOT', slotIndex: sl });
           if (
@@ -1180,11 +1211,6 @@ function getGremlinTeamActionMappings(state: GremlinGameState): GremlinTeamActio
           }
           return s1;
         });
-      }
-      if (sub.selectedSlots.length > 0) {
-        add(18, 'Confirm Ice Coffee', (s) =>
-          applyGremlinTeamSubstep(s, { type: 'CONFIRM_ICE_COFFEE' }),
-        );
       }
     } else if (sub.kind === 'SNACK_SUMMONS_PICK') {
       for (const hid of sub.eligibleHelpers) {
@@ -1198,26 +1224,8 @@ function getGremlinTeamActionMappings(state: GremlinGameState): GremlinTeamActio
 
   if (state.phase !== 'TEAM_TURN') return out;
 
-  // Prevent infinite Free Handoff ping-pong loops: each errand may be handed off at most once per helper's turn
-  const handedOffTitlesThisTurn = new Set<string>();
-  let handoffsThisTurn = 0;
-  for (let i = state.log.length - 1; i >= 0; i--) {
-    const entry = state.log[i];
-    if (
-      entry.round !== state.round ||
-      entry.turn !== state.totalTurns ||
-      entry.helperId !== state.activeHelperId
-    ) {
-      break;
-    }
-    if (entry.message.startsWith('Free Handoff:')) {
-      handoffsThisTurn++;
-      const m = entry.message.match(/"([^"]+)"/);
-      if (m) handedOffTitlesThisTurn.add(m[1]);
-    }
-  }
-
   for (const m of getGremlinTeamLegalMoves(state)) {
+    if (m.targetSlot === canon.prevMove) continue;
     const roomName = state.rooms[m.targetSlot].card.name;
     const moveLabel =
       m.kind === 'TURBO_CRAWL'
@@ -1228,53 +1236,102 @@ function getGremlinTeamActionMappings(state: GremlinGameState): GremlinTeamActio
   const { legal } = getGremlinTeamActions(state);
   for (const cand of legal) {
     if (cand.type === 'TIDY_CLUTTERED' || cand.type === 'TIDY_BLOCKED') {
-      add(19, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
+      if (!canon.didHo) add(19, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
     } else if (cand.type === 'TEAM_CHORE') {
-      add(20, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
+      if (!canon.didHo) add(20, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
     } else if (cand.type === 'PICK_UP_ERRAND') {
-      const ch = state.choreRow.find((c) => c.id === cand.choreId);
-      if (ch?.endZone) {
-        add(21 + ZONE_TO_IDX[ch.endZone], cand.label, (s) => applyGremlinTeamAction(s, cand.id));
+      if (!canon.didHo) {
+        const ch = state.choreRow.find((c) => c.id === cand.choreId);
+        if (ch?.endZone) {
+          add(21 + ZONE_TO_IDX[ch.endZone], cand.label, (s) => applyGremlinTeamAction(s, cand.id));
+        }
       }
     } else if (cand.type === 'DELIVER_ERRAND') {
       add(25, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
     } else if (cand.type === 'USE_ICE_COFFEE') {
-      const eligible = state.rooms.filter((r) => r.state === 'CLUTTERED').map((r) => r.slotIndex);
-      for (const sl of eligible) {
-        add(9 + sl, `Ice Coffee → ${state.rooms[sl].card.name}`, (s) => {
-          const s1 = applyGremlinTeamAction(s, cand.id);
-          const s2 = applyGremlinTeamSubstep(s1, { type: 'TOGGLE_ICE_COFFEE_SLOT', slotIndex: sl });
-          if (eligible.length === 1) return applyGremlinTeamSubstep(s2, { type: 'CONFIRM_ICE_COFFEE' });
-          return s2;
-        });
+      if (!canon.didHo) {
+        const eligible = state.rooms.filter((r) => r.state === 'CLUTTERED').map((r) => r.slotIndex);
+        for (const sl of eligible) {
+          const hasHigher = eligible.some((r2) => r2 > sl);
+          add(9 + sl, `Ice Coffee → ${state.rooms[sl].card.name}`, (s) => {
+            const s1 = applyGremlinTeamAction(s, cand.id);
+            const s2 = applyGremlinTeamSubstep(s1, { type: 'TOGGLE_ICE_COFFEE_SLOT', slotIndex: sl });
+            if (!hasHigher) return applyGremlinTeamSubstep(s2, { type: 'CONFIRM_ICE_COFFEE' });
+            return s2;
+          });
+        }
       }
     } else if (cand.type === 'USE_SNACK_SUMMONS') {
-      const slot = state.helpers[state.activeHelperId].slotIndex;
-      for (const hid of state.teamOrder) {
-        if (hid === state.activeHelperId || state.helpers[hid].slotIndex === slot) continue;
-        add(26 + HELPER_TO_IDX[hid], `Summon ${HELPER_DEFS[hid].name}`, (s) => {
-          const s1 = applyGremlinTeamAction(s, cand.id);
-          return applyGremlinTeamSubstep(s1, { type: 'PICK_SNACK_HELPER', helperId: hid });
-        });
+      if (!canon.didHo) {
+        const slot = state.helpers[state.activeHelperId].slotIndex;
+        for (const hid of state.teamOrder) {
+          if (hid === state.activeHelperId || state.helpers[hid].slotIndex === slot) continue;
+          add(26 + HELPER_TO_IDX[hid], `Summon ${HELPER_DEFS[hid].name}`, (s) => {
+            const s1 = applyGremlinTeamAction(s, cand.id);
+            return applyGremlinTeamSubstep(s1, { type: 'PICK_SNACK_HELPER', helperId: hid });
+          });
+        }
       }
     } else if (cand.type === 'USE_EARLY_PREP') {
-      add(30, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
-    } else if (cand.type === 'GIVE_ERRAND' && cand.targetHelperId && cand.choreId) {
-      const ch = state.helpers[state.activeHelperId].carriedErrands.find((c) => c.id === cand.choreId);
-      if (ch?.endZone && handoffsThisTurn < 2 && !handedOffTitlesThisTurn.has(ch.title)) {
-        const code = 41 + HELPER_TO_IDX[cand.targetHelperId] * 4 + ZONE_TO_IDX[ch.endZone];
-        add(code, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
-      }
+      if (!canon.didHo) add(30, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
     } else if (cand.type === 'TAKE_ERRAND' && cand.targetHelperId && cand.choreId) {
       const ch = state.helpers[cand.targetHelperId].carriedErrands.find((c) => c.id === cand.choreId);
-      if (ch?.endZone && handoffsThisTurn < 2 && !handedOffTitlesThisTurn.has(ch.title)) {
-        const code = 57 + HELPER_TO_IDX[cand.targetHelperId] * 4 + ZONE_TO_IDX[ch.endZone];
-        add(code, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
+      if (ch?.endZone) {
+        const c16 = HELPER_TO_IDX[cand.targetHelperId] * 4 + ZONE_TO_IDX[ch.endZone];
+        if (c16 >= canon.lastHo) {
+          add(57 + c16, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
+        }
+      }
+    } else if (cand.type === 'GIVE_ERRAND' && cand.targetHelperId && cand.choreId) {
+      const ch = state.helpers[state.activeHelperId].carriedErrands.find((c) => c.id === cand.choreId);
+      if (ch?.endZone) {
+        const c16 = HELPER_TO_IDX[cand.targetHelperId] * 4 + ZONE_TO_IDX[ch.endZone];
+        if ((16 | c16) >= canon.lastHo) {
+          add(41 + c16, cand.label, (s) => applyGremlinTeamAction(s, cand.id));
+        }
       }
     }
   }
   add(31, 'End Turn', (s) => applyGremlinTeamEndTurn(s));
   return out;
+}
+
+function advanceTeamCanonAndAutoEnd(
+  prev: GremlinGameState,
+  next: GremlinGameState,
+  code: number,
+  canon: GremlinTeamCanon,
+  autoEndAp0: boolean,
+): { state: GremlinGameState; canon: GremlinTeamCanon } {
+  if ((next.phase !== 'TEAM_TURN' && next.phase !== 'TEAM_SUBSTEP') || next.totalTurns !== prev.totalTurns) {
+    return { state: next, canon: emptyGremlinTeamCanon() };
+  }
+  if (next.phase === 'TEAM_SUBSTEP') {
+    return { state: next, canon: { ...canon } };
+  }
+  let nextCanon: GremlinTeamCanon;
+  if (code < 9) {
+    nextCanon = {
+      prevMove: prev.helpers[prev.activeHelperId].slotIndex,
+      didHo: false,
+      lastHo: -1,
+    };
+  } else if (code >= 26 && code <= 29) {
+    nextCanon = emptyGremlinTeamCanon();
+  } else if (code >= 41 && code <= 56) {
+    nextCanon = { prevMove: -1, didHo: true, lastHo: 16 | (code - 41) };
+  } else if (code >= 57 && code <= 72) {
+    nextCanon = { prevMove: -1, didHo: true, lastHo: code - 57 };
+  } else if (code === 31) {
+    nextCanon = emptyGremlinTeamCanon();
+  } else {
+    nextCanon = { prevMove: -1, didHo: canon.didHo, lastHo: canon.lastHo };
+  }
+
+  if (autoEndAp0 && next.phase === 'TEAM_TURN' && next.actionsRemaining === 0 && !hasMommyFreeErrand(next)) {
+    return { state: applyGremlinTeamEndTurn(next), canon: emptyGremlinTeamCanon() };
+  }
+  return { state: next, canon: nextCanon };
 }
 
 function determinizeForTeam(state: GremlinGameState, rng: () => number): GremlinGameState {
@@ -1309,8 +1366,8 @@ function determinizeForGremlin(state: GremlinGameState, rng: () => number): Grem
 }
 
 const GAZ_C_PUCT = 0.85;
-const GAZ_FPU_RED = 0.15;
-const GAZ_MAX_DEPTH = 12;
+const GAZ_FPU_RED = 0.10;
+const GAZ_MAX_DEPTH = 40;
 
 interface GremTreeEdge {
   code: number;
@@ -1343,7 +1400,7 @@ function makeGremTreeNode(isTeam: boolean): GremTreeNode {
   };
 }
 
-function obsKeyTeam(s: GremlinGameState): string {
+function obsKeyTeam(s: GremlinGameState, canon: GremlinTeamCanon): string {
   const rooms = s.rooms.map((r) => r.state[0]).join('');
   let helpers = '';
   for (let h = 0; h < 4; h++) {
@@ -1359,7 +1416,7 @@ function obsKeyTeam(s: GremlinGameState): string {
         ? `IC:${s.pendingSubstep.selectedSlots.join(',')}`
         : 'SN'
       : '';
-  return `T|${s.round}|${s.stepInRound}|${s.activeHelperId}|${s.actionsRemaining}|${s.mommyFreeErrandUsed ? 1 : 0}|${rooms}|${helpers}|${s.doneChores.length}|${row}|${tools}|${s.clockShields.length}|${clkF}|${s.gremlinDiscard.length}|${s.boxedSlowDowns.length}|${sub}`;
+  return `T|${s.round}|${s.stepInRound}|${s.activeHelperId}|${s.actionsRemaining}|${s.mommyFreeErrandUsed ? 1 : 0}|${rooms}|${helpers}|${s.doneChores.length}|${row}|${tools}|${s.clockShields.length}|${clkF}|${s.gremlinDiscard.length}|${s.boxedSlowDowns.length}|${sub}|${canon.prevMove},${canon.didHo ? 1 : 0},${canon.lastHo}`;
 }
 
 function obsKeyGrem(s: GremlinGameState): string {
@@ -1376,12 +1433,44 @@ function obsKeyGrem(s: GremlinGameState): string {
   return `G|${s.round}|${s.stepInRound}|${s.gremlinPlaysRemaining}|${rooms}|${helpers}|${s.doneChores.length}|${row}|${tools}|${s.clockShields.length}|${clkF}|${s.gremlinDiscard.length}|${s.boxedSlowDowns.length}|${hand}`;
 }
 
+function findTeamImmediateWin(
+  root: GremlinGameState,
+  canon: GremlinTeamCanon,
+): GremlinTeamActionMapping | null {
+  if (root.phase !== 'TEAM_TURN') return null;
+  if (root.doneChores.length + 2 < root.totalMissionsTarget) return null;
+  const a1 = getGremlinTeamActionMappings(root, canon);
+  for (const act of a1) {
+    const s1 = advanceTeamCanonAndAutoEnd(root, act.apply(root), act.code, canon, true);
+    if (s1.state.phase === 'TEAM_WIN') return act;
+  }
+  if (
+    root.doneChores.length + 1 >= root.totalMissionsTarget &&
+    (root.actionsRemaining >= 2 ||
+      (root.activeHelperId === 'MOMMY' && !root.mommyFreeErrandUsed))
+  ) {
+    const actH = root.activeHelperId;
+    for (const act of a1) {
+      if (act.code === 31 || act.code === 30) continue;
+      const s1 = advanceTeamCanonAndAutoEnd(root, act.apply(root), act.code, canon, true);
+      if (s1.state.phase !== 'TEAM_TURN' || s1.state.activeHelperId !== actH) continue;
+      const a2 = getGremlinTeamActionMappings(s1.state, s1.canon);
+      for (const act2 of a2) {
+        const s2 = advanceTeamCanonAndAutoEnd(s1.state, act2.apply(s1.state), act2.code, s1.canon, true);
+        if (s2.state.phase === 'TEAM_WIN') return act;
+      }
+    }
+  }
+  return null;
+}
+
 function expandTeamNode(
   node: GremTreeNode,
   s: GremlinGameState,
+  canon: GremlinTeamCanon,
   weights: GremlinWeights,
 ): number {
-  const acts = getGremlinTeamActionMappings(s);
+  const acts = getGremlinTeamActionMappings(s, canon);
   if (acts.length === 0) {
     node.expanded = true;
     node.vPrior = 0.0;
@@ -1460,9 +1549,11 @@ function findOrCreateChild(
 function runMultiPlySim(
   root: GremTreeNode,
   startState: GremlinGameState,
+  startCanon: GremlinTeamCanon,
   weights: GremlinWeights,
 ): void {
   let curState = startState;
+  let curCanon: GremlinTeamCanon = { ...startCanon };
   let curNode = root;
   const path: Array<{ node: GremTreeNode; edge: GremTreeEdge }> = [];
   let leafVTeam = 0.5;
@@ -1479,7 +1570,7 @@ function runMultiPlySim(
     const isTeam = curState.phase !== 'GREMLIN_TURN';
     if (!curNode.expanded) {
       leafVTeam = isTeam
-        ? expandTeamNode(curNode, curState, weights)
+        ? expandTeamNode(curNode, curState, curCanon, weights)
         : expandGremNode(curNode, curState, weights);
       break;
     }
@@ -1488,7 +1579,7 @@ function runMultiPlySim(
     const fpu = Math.max(0, curNode.vPrior - (curNode === root ? 0 : GAZ_FPU_RED));
 
     if (isTeam) {
-      const legalActs = getGremlinTeamActionMappings(curState);
+      const legalActs = getGremlinTeamActionMappings(curState, curCanon);
       if (legalActs.length === 0) {
         leafVTeam = 0.0;
         break;
@@ -1517,7 +1608,16 @@ function runMultiPlySim(
         leafVTeam = curNode.vPrior;
         break;
       }
-      curState = legalMap.get(chosenEdge.code)!.apply(curState);
+      const mappedNext = legalMap.get(chosenEdge.code)!.apply(curState);
+      const advanced = advanceTeamCanonAndAutoEnd(
+        curState,
+        mappedNext,
+        chosenEdge.code,
+        curCanon,
+        true,
+      );
+      curState = advanced.state;
+      curCanon = advanced.canon;
     } else {
       const legalPlays = getGremlinLegalPlays(curState);
       if (legalPlays.length === 0) {
@@ -1550,6 +1650,7 @@ function runMultiPlySim(
       }
       const chosenPlay = playMap.get(chosenEdge.code)!;
       curState = applyGremlinPlay(curState, chosenPlay.cardIndex, chosenPlay.targetSlot);
+      curCanon = emptyGremlinTeamCanon();
     }
 
     path.push({ node: curNode, edge: chosenEdge });
@@ -1569,7 +1670,7 @@ function runMultiPlySim(
       break;
     }
     const nxtTeam = curState.phase !== 'GREMLIN_TURN';
-    const key = nxtTeam ? obsKeyTeam(curState) : obsKeyGrem(curState);
+    const key = nxtTeam ? obsKeyTeam(curState, curCanon) : obsKeyGrem(curState);
     curNode = findOrCreateChild(curNode, chosenEdge.code, nxtTeam, key);
   }
 
@@ -1619,18 +1720,23 @@ export function searchGremlinTeamBestAction(
   weights: GremlinWeights,
   simulations = 120,
   seed = 54321,
+  rootCanon: GremlinTeamCanon = emptyGremlinTeamCanon(),
 ): GremlinTeamSearchResult {
+  if (state.phase === 'TEAM_TURN' && state.actionsRemaining === 0 && !hasMommyFreeErrand(state)) {
+    const v = evalGazValue(weights.team, extractGremlinTeamFeatures(state));
+    return { actionCode: 31, label: 'End Turn', teamWinProb: v, simulations: 0 };
+  }
+
   const rng = mulberry32(seed);
-  const acts = getGremlinTeamActionMappings(state);
+  const acts = getGremlinTeamActionMappings(state, rootCanon);
   if (acts.length === 0) {
     return { actionCode: 31, label: 'End Turn', teamWinProb: 0.5, simulations: 0 };
   }
 
-  // Immediate 1-step win check
-  for (const a of acts) {
-    if (a.apply(state).phase === 'TEAM_WIN') {
-      return { actionCode: a.code, label: a.label, teamWinProb: 1.0, simulations: 0 };
-    }
+  // Immediate 1-step or 2-step same-helper win check (matches C++ find_team_immediate_win)
+  const fastWin = findTeamImmediateWin(state, rootCanon);
+  if (fastWin) {
+    return { actionCode: fastWin.code, label: fastWin.label, teamWinProb: 1.0, simulations: 0 };
   }
   if (acts.length === 1) {
     const v = evalGazValue(weights.team, extractGremlinTeamFeatures(state));
@@ -1645,9 +1751,9 @@ export function searchGremlinTeamBestAction(
   }
 
   const root = makeGremTreeNode(true);
-  expandTeamNode(root, state, weights);
+  expandTeamNode(root, state, rootCanon, weights);
   for (let sim = 0; sim < simulations; sim++) {
-    runMultiPlySim(root, determinizeForTeam(state, rng), weights);
+    runMultiPlySim(root, determinizeForTeam(state, rng), rootCanon, weights);
   }
 
   root.edges.sort(
@@ -1727,8 +1833,9 @@ export function searchGremlinBestPlay(
 
   const root = makeGremTreeNode(false);
   expandGremNode(root, state, weights);
+  const emptyCanon = emptyGremlinTeamCanon();
   for (let sim = 0; sim < simulations; sim++) {
-    runMultiPlySim(root, determinizeForGremlin(state, rng), weights);
+    runMultiPlySim(root, determinizeForGremlin(state, rng), emptyCanon, weights);
   }
 
   root.edges.sort(
@@ -1745,7 +1852,21 @@ export function searchGremlinBestPlay(
   };
 }
 
+export function applyGremlinTeamActionCodeWithCanon(
+  state: GremlinGameState,
+  code: number,
+  canon: GremlinTeamCanon = emptyGremlinTeamCanon(),
+  autoEndAp0 = true,
+): { state: GremlinGameState; canon: GremlinTeamCanon } {
+  const m =
+    getGremlinTeamActionMappings(state, canon).find((x) => x.code === code) ??
+    getGremlinTeamActionMappings(state, emptyGremlinTeamCanon()).find((x) => x.code === code);
+  if (!m) {
+    return { state: applyGremlinTeamEndTurn(state), canon: emptyGremlinTeamCanon() };
+  }
+  return advanceTeamCanonAndAutoEnd(state, m.apply(state), code, canon, autoEndAp0);
+}
+
 export function applyGremlinTeamActionCode(state: GremlinGameState, code: number): GremlinGameState {
-  const m = getGremlinTeamActionMappings(state).find((x) => x.code === code);
-  return m ? m.apply(state) : applyGremlinTeamEndTurn(state);
+  return applyGremlinTeamActionCodeWithCanon(state, code, emptyGremlinTeamCanon(), true).state;
 }

@@ -2,7 +2,11 @@ import { GremlinGameState } from '../engine/gremlin';
 import { GameState } from '../engine/types';
 import type { AiWorkerRequest, AiWorkerResponse } from './aiWorker';
 import type { CoopSearchResult } from './coopNet';
-import type { GremlinPlaySearchResult, GremlinTeamSearchResult } from './gremlinNet';
+import type {
+  GremlinPlaySearchResult,
+  GremlinTeamCanon,
+  GremlinTeamSearchResult,
+} from './gremlinNet';
 
 export type AiStrengthPreset = 'CASUAL' | 'FAST' | 'BALANCED' | 'STRONG';
 
@@ -74,7 +78,13 @@ function getWorker(): Worker {
   return workerInstance;
 }
 
-function postRequest(req: Omit<AiWorkerRequest, 'id' | 'baseUrl'>): Promise<AiWorkerResponse> {
+type AiWorkerRequestPayload = AiWorkerRequest extends infer T
+  ? T extends AiWorkerRequest
+    ? Omit<T, 'id' | 'baseUrl'>
+    : never
+  : never;
+
+function postRequest(req: AiWorkerRequestPayload): Promise<AiWorkerResponse> {
   const id = nextReqId++;
   const baseUrl = getBaseUrl();
   const full = { ...req, id, baseUrl } as AiWorkerRequest;
@@ -100,11 +110,13 @@ export async function requestCoopAiSuggestion(
 export async function requestGremlinTeamAiMove(
   state: GremlinGameState,
   preset: AiStrengthPreset = 'BALANCED',
+  canon?: GremlinTeamCanon,
 ): Promise<GremlinTeamSearchResult> {
   const resp = await postRequest({
     type: 'GREMLIN_TEAM_MOVE',
     state,
     simulations: GREMLIN_SIMS_BY_PRESET[preset],
+    canon,
   });
   if (resp.ok && resp.type === 'GREMLIN_TEAM_MOVE') return resp.result;
   throw new Error('Unexpected AI Worker response');

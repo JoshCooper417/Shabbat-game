@@ -31,11 +31,14 @@ import {
 import {
   GremlinWeightsJson,
   applyGremlinTeamActionCode,
+  applyGremlinTeamActionCodeWithCanon,
+  emptyGremlinTeamCanon,
   evalGazGremlinPolicyLogits,
   evalGazTeamPolicyLogits,
   evalGazValue,
   extractGremlinOwnFeatures,
   extractGremlinTeamFeatures,
+  getGremlinTeamActionMappings,
   parseGremlinWeights,
   searchGremlinBestPlay,
   searchGremlinTeamBestAction,
@@ -733,6 +736,151 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
       expect(res.winProb).toBeLessThanOrEqual(1);
     }
   });
+
+  it('enforces Gremlin TeamCanon pruning, AP=0 auto-end parity, 2-step tactical win check, and Total Balagan message grammar', () => {
+    const base = createGremlinGameState({ seed: 303, presetId: 'STANDARD', controlMode: 'GREMLIN_VS_AI' });
+    const errCard = CHORE_DECK.find((c) => c.type === 'ERRAND')!;
+    const otherErr = CHORE_DECK.find((c) => c.type === 'ERRAND' && c.id !== errCard.id)!;
+    const teamChore = CHORE_DECK.find((c) => c.type === 'TEAM_CHORE' && c.zone === base.rooms[0].card.zone);
+    const ic = TOOL_DECK.find((t) => t.kind === 'ICE_COFFEE')!;
+    const destSlot = base.rooms.find((r) => r.card.zone === errCard.endZone)!.slotIndex;
+    const adjSlot = [1, 3, 4, 5, 7, 0, 2, 6, 8].find((sl) => {
+      const r1 = Math.floor(sl / 3), c1 = sl % 3;
+      const r2 = Math.floor(destSlot / 3), c2 = destSlot % 3;
+      return Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1;
+    })!;
+
+    // 1. AP=0 auto-ends for non-Mommy even when a teammate in the same room carries an errand
+    const ap0NonMommy: GremlinGameState = {
+      ...base,
+      activeHelperId: 'ABBA',
+      actionsRemaining: 1,
+      rooms: base.rooms.map((r, i) => ({ ...r, state: i === 0 ? 'CLUTTERED' : 'CLEAR' })),
+      helpers: {
+        ...base.helpers,
+        ABBA: { ...base.helpers.ABBA, slotIndex: 0, carriedErrands: [errCard] },
+        NAEL: { ...base.helpers.NAEL, slotIndex: 0, carriedErrands: [otherErr] },
+      },
+    };
+    const afterTidy = applyGremlinTeamActionCodeWithCanon(ap0NonMommy, 19, emptyGremlinTeamCanon(), true);
+    expect(afterTidy.state.phase).toBe('GREMLIN_TURN'); // auto-ended straight to Gremlin turn!
+    expect(afterTidy.canon).toEqual(emptyGremlinTeamCanon());
+
+    // ...and searchGremlinTeamBestAction immediately returns End Turn (31) if already at AP=0 for non-Mommy
+    const alreadyAp0 = { ...ap0NonMommy, actionsRemaining: 0 };
+    const ap0Search = searchGremlinTeamBestAction(alreadyAp0, gremWeights, 40, 12);
+    expect(ap0Search.actionCode).toBe(31);
+    expect(ap0Search.simulations).toBe(0);
+
+    // ...but Mommy stays open at AP=0 when she has a legal free Errand delivery/pickup
+    const mommyFree: GremlinGameState = {
+      ...base,
+      activeHelperId: 'MOMMY',
+      actionsRemaining: 1,
+      mommyFreeErrandUsed: false,
+      rooms: base.rooms.map((r, i) => ({ ...r, state: i === adjSlot || i === destSlot ? 'CLEAR' : 'CLUTTERED' })),
+      helpers: {
+        ...base.helpers,
+        MOMMY: { ...base.helpers.MOMMY, slotIndex: adjSlot, carriedErrands: [errCard] },
+      },
+    };
+    const mommyMoved = applyGremlinTeamActionCodeWithCanon(mommyFree, destSlot, emptyGremlinTeamCanon(), true);
+    expect(mommyMoved.state.phase).toBe('TEAM_TURN');
+    expect(mommyMoved.state.activeHelperId).toBe('MOMMY');
+    expect(mommyMoved.state.actionsRemaining).toBe(0);
+    expect(mommyMoved.canon.prevMove).toBe(adjSlot);
+
+    // 2. TeamCanon forbids walking back to prevMove, blocks non-move/non-deliver/non-handoff after didHo, and orders handoffs
+    const hoState: GremlinGameState = {
+      ...base,
+      activeHelperId: 'ABBA',
+      actionsRemaining: 2,
+      readyTools: [ic],
+      choreRow: teamChore ? [teamChore, ...base.choreRow.slice(0, 3)] : base.choreRow,
+      rooms: base.rooms.map((r, i) => ({ ...r, state: i === 0 ? 'CLUTTERED' : 'CLEAR' })),
+      helpers: {
+        ...base.helpers,
+        ABBA: { ...base.helpers.ABBA, slotIndex: 0, carriedErrands: [errCard] },
+        NAEL: { ...base.helpers.NAEL, slotIndex: 0, carriedErrands: [otherErr] },
+        MOMMY: { ...base.helpers.MOMMY, slotIndex: 8, carriedErrands: [] },
+        MEKIMI: { ...base.helpers.MEKIMI, slotIndex: 6, carriedErrands: [] },
+      },
+    };
+    const backMoveCodes = getGremlinTeamActionMappings(hoState, { prevMove: 1, didHo: false, lastHo: -1 }).map((m) => m.code);
+    expect(backMoveCodes).not.toContain(1);
+    expect(backMoveCodes).toContain(3);
+
+    const afterGiveActs = getGremlinTeamActionMappings(hoState, { prevMove: -1, didHo: true, lastHo: 20 }).map((m) => m.code);
+    expect(afterGiveActs).not.toContain(19); // tidy blocked after handoff
+    expect(afterGiveActs).not.toContain(20); // team chore blocked after handoff
+    expect(afterGiveActs).not.toContain(9); // ice coffee blocked after handoff
+    expect(afterGiveActs.every((c) => c < 41 || c >= 41 + 4)).toBe(true); // GIVE code < 20 blocked
+    expect(afterGiveActs.some((c) => c >= 57)).toBe(false); // TAKE (0..15) blocked after GIVE (lastHo=20)
+
+    // 3. Ordered ICE_COFFEE_PICK 2nd picks (only sl > pick1)
+    const icSub: GremlinGameState = {
+      ...base,
+      phase: 'TEAM_SUBSTEP',
+      rooms: base.rooms.map((r, i) => ({ ...r, state: i === 1 || i === 3 || i === 7 ? 'CLUTTERED' : 'CLEAR' })),
+      pendingSubstep: {
+        kind: 'ICE_COFFEE_PICK',
+        toolId: ic.id,
+        selectedSlots: [3],
+        eligibleSlots: [1, 3, 7],
+      },
+    };
+    const icCodes = getGremlinTeamActionMappings(icSub, emptyGremlinTeamCanon()).map((m) => m.code);
+    expect(icCodes).toEqual([18, 9 + 7]); // Confirm + slot 7 only (slot 1 < pick1 excluded)
+
+    // 4. 2-step tactical Team win check (Move -> Deliver) returns immediately with 0 sims
+    const twoStepWin: GremlinGameState = {
+      ...base,
+      activeHelperId: 'ABBA',
+      actionsRemaining: 2,
+      doneChores: CHORE_DECK.slice(0, 13),
+      totalMissionsTarget: 14,
+      choreRow: [],
+      choreDeck: [],
+      boxedChores: CHORE_DECK.slice(13),
+      rooms: base.rooms.map((r) => ({ ...r, state: 'CLEAR' })),
+      helpers: {
+        ...base.helpers,
+        ABBA: { ...base.helpers.ABBA, slotIndex: adjSlot, carriedErrands: [errCard] },
+        NAEL: { ...base.helpers.NAEL, slotIndex: 0, carriedErrands: [] },
+        MOMMY: { ...base.helpers.MOMMY, slotIndex: 8, carriedErrands: [] },
+        MEKIMI: { ...base.helpers.MEKIMI, slotIndex: 6, carriedErrands: [] },
+      },
+    };
+    const fastWin = searchGremlinTeamBestAction(twoStepWin, gremWeights, 120, 77);
+    expect(fastWin.actionCode).toBe(destSlot);
+    expect(fastWin.teamWinProb).toBe(1.0);
+    expect(fastWin.simulations).toBe(0);
+
+    // 5. Total Balagan win message says "pushed the house to" instead of "flipped N rooms"
+    const kCard = SLOW_DOWN_DECK.find((c) => c.kind === 'SINGLE_ZONE' && c.zone === 'KITCHEN')!;
+    const kSlot = base.rooms.find((r) => r.card.zone === 'KITCHEN')!.slotIndex;
+    const preBalagan: GremlinGameState = {
+      ...base,
+      phase: 'GREMLIN_TURN',
+      gremlinPlaysRemaining: 1,
+      balaganLimit: 6,
+      rooms: base.rooms.map((r, i) => ({
+        ...r,
+        state: i === kSlot ? 'CLUTTERED' : i < 5 || (kSlot < 5 && i === 5) ? 'BLOCKED' : 'CLEAR',
+      })),
+      helpers: {
+        ...base.helpers,
+        ABBA: { ...base.helpers.ABBA, slotIndex: (kSlot + 1) % 9 },
+      },
+      gremlinHand: [kCard],
+    };
+    const postBalagan = applyGremlinPlay(preBalagan, 0, kSlot);
+    expect(postBalagan.phase).toBe('GREMLIN_WIN');
+    expect(postBalagan.lossKind).toBe('TOTAL_BALAGAN');
+    expect(postBalagan.lossReason).toContain('pushed the house to 6 Red Blocked rooms');
+    expect(postBalagan.lossReason).not.toContain('flipped 6 rooms');
+  });
 });
+
 
 

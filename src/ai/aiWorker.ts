@@ -11,6 +11,7 @@ import {
 } from './coopNet';
 import {
   GremlinPlaySearchResult,
+  GremlinTeamCanon,
   GremlinTeamSearchResult,
   GremlinWeights,
   GremlinWeightsJson,
@@ -32,6 +33,7 @@ export type AiWorkerRequest =
       type: 'GREMLIN_TEAM_MOVE';
       state: GremlinGameState;
       simulations: number;
+      canon?: GremlinTeamCanon;
       baseUrl: string;
     }
   | {
@@ -83,7 +85,7 @@ self.onmessage = async (event: MessageEvent<AiWorkerRequest>) => {
     } else if (req.type === 'GREMLIN_TEAM_MOVE') {
       const weights = await loadGremlinWeights(req.baseUrl);
       const seed = (Date.now() ^ (req.state.totalTurns * 2654435761)) >>> 0;
-      const result = searchGremlinTeamBestAction(req.state, weights, req.simulations, seed);
+      const result = searchGremlinTeamBestAction(req.state, weights, req.simulations, seed, req.canon);
       const msg: AiWorkerResponse = { id: req.id, ok: true, type: 'GREMLIN_TEAM_MOVE', result };
       self.postMessage(msg);
     } else if (req.type === 'GREMLIN_PLAY') {

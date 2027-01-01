@@ -137,7 +137,7 @@ export function GremlinBoardView({
     if (state.phase !== 'GREMLIN_WIN' || state.lossKind !== 'SHABBAT_CLOCK') return null;
     if (state.lossReason?.includes('Time Flies')) return null;
     const tfFlips = state.log.filter(
-      (e) => e.kind === 'EVENT' && e.message.includes('Friday Afternoon flipped (Time Flies)'),
+      (e) => e.kind === 'EVENT' && e.message.includes('Friday Afternoon flipped (Time Flies'),
     );
     const tfThisRound = tfFlips.filter((e) => e.round === state.round);
     if (tfThisRound.length > 0) {
@@ -151,7 +151,10 @@ export function GremlinBoardView({
         ? `Time Flies flipped 1 extra Clock card in Round ${rounds[0]}.`
         : `Time Flies flipped ${tfFlips.length} extra Clock cards earlier (Rounds ${rounds.join(', ')}).`;
     }
-    if (state.boxedSlowDowns.some((c) => c.kind === 'TIME_FLIES')) {
+    const tfWasBlocked = state.log.some(
+      (e) => e.kind === 'EVENT' && e.message.includes('blocked Time Flies'),
+    );
+    if (!tfWasBlocked && state.boxedSlowDowns.some((c) => c.kind === 'TIME_FLIES')) {
       return 'Time Flies flipped 1 extra Clock card earlier in the game.';
     }
     return null;
@@ -734,6 +737,46 @@ export function GremlinBoardView({
                     );
                   })}
                 </div>
+                {(() => {
+                  if (
+                    safeSelectedCardIdx === null ||
+                    !selectedCard ||
+                    selectedCard.kind === 'TIME_FLIES'
+                  ) {
+                    return null;
+                  }
+                  const zones =
+                    selectedCard.kind === 'SINGLE_ZONE' && selectedCard.zone
+                      ? [selectedCard.zone]
+                      : selectedCard.kind === 'DOUBLE_TROUBLE' && selectedCard.zones
+                        ? selectedCard.zones
+                        : [];
+                  const allBlocked =
+                    zones.length > 0 &&
+                    zones.every((z) =>
+                      state.rooms
+                        .filter((r) => r.card.zone === z)
+                        .every((r) => r.state === 'BLOCKED'),
+                    );
+                  const firstDiscardPlay = allBlocked
+                    ? legalGremlinPlays.find((p) => p.cardIndex === safeSelectedCardIdx)
+                    : null;
+                  if (!allBlocked || !firstDiscardPlay) return null;
+                  return (
+                    <button
+                      type="button"
+                      data-testid="gremlin-discard-all-blocked-btn"
+                      className="btn btn-gold btn-block"
+                      onClick={() => {
+                        setSelectedCardIdx(null);
+                        setHoveredSlot(null);
+                        onGremlinPlay(firstDiscardPlay.cardIndex, firstDiscardPlay.targetSlot);
+                      }}
+                    >
+                      {`Discard “${selectedCard.title}” (All rooms Blocked — no effect)`}
+                    </button>
+                  );
+                })()}
                 {doubleZones && (
                   <div className="gremlin-double-preview" data-testid="gremlin-double-preview">
                     <strong>Double Trouble 2nd hit:</strong>{' '}

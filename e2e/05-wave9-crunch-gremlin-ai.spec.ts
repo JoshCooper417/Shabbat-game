@@ -869,7 +869,118 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v4
     await expect(page.locator('.coach-card')).toContainText('Clear Selected (2)');
     await expect(page.locator('.coach-card')).not.toContainText('Pick a 2nd Cluttered room');
   });
+
+  test('verifies Mode 2 setup navbar label, Aviel-blocked Time Flies note suppression, and 1-click all-Blocked discard', async ({
+    page,
+  }) => {
+    await page.goto('/?seed=19');
+    await openNavMenuIfMobile(page);
+    await expect(page.getByTestId('nav-rulebook-btn')).toHaveText('Rulebook (12p)');
+    const mobileToggle = page.getByTestId('mobile-menu-toggle');
+    if (await mobileToggle.isVisible() && (await mobileToggle.getAttribute('aria-expanded')) === 'true') {
+      await mobileToggle.click();
+    }
+
+    // Selecting Mode 2 on Start Screen immediately updates navbar to Rulebook (8p)
+    await page.getByTestId('mode-GREMLIN').click();
+    await expect(page.getByTestId('gremlin-preset-desc')).toContainText('Gremlin');
+    await page.getByTestId('gremlin-preset-GENTLE_FAMILY').click();
+    await expect(page.getByTestId('gremlin-preset-desc')).toContainText(
+      'Recommended for first games & mixed-skill families',
+    );
+    await openNavMenuIfMobile(page);
+    await expect(page.getByTestId('nav-rulebook-btn')).toHaveText('Rulebook (8p)');
+    if (await mobileToggle.isVisible() && (await mobileToggle.getAttribute('aria-expanded')) === 'true') {
+      await mobileToggle.click();
+    }
+
+    await page.getByTestId('gremlin-preset-STANDARD').click();
+    await page.getByTestId('gremlin-ctrl-PASS_AND_PLAY').click();
+    await page.getByTestId('start-gremlin-btn').click();
+    await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
+
+    // 1. All-Blocked Single-Zone Gremlin card shows direct 1-click discard button
+    await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      const allSlows = [
+        ...cur.gremlinHand,
+        ...cur.gremlinDeck,
+        ...cur.gremlinDiscard,
+        ...cur.boxedSlowDowns,
+      ];
+      const kitchenCard = allSlows.find((c) => c.kind === 'SINGLE_ZONE' && c.zone === 'KITCHEN')!;
+      const other1 = allSlows.find((c) => c.id !== kitchenCard.id && c.kind === 'SINGLE_ZONE')!;
+      const other2 = allSlows.find(
+        (c) => c.id !== kitchenCard.id && c.id !== other1.id && c.kind === 'SINGLE_ZONE',
+      )!;
+      const used = new Set([kitchenCard.id, other1.id, other2.id]);
+      api.loadGremlinScenario({
+        ...cur,
+        round: 2,
+        phase: 'GREMLIN_TURN',
+        stepInRound: 1,
+        gremlinPlaysRemaining: 1,
+        gremlinPlayInRound: 1,
+        activeHelperId: cur.gremlinHelperId,
+        rooms: cur.rooms.map((r) =>
+          r.card.zone === 'KITCHEN' ? { ...r, state: 'BLOCKED' } : { ...r, state: 'CLEAR' },
+        ),
+        gremlinHand: [kitchenCard, other1, other2],
+        gremlinDeck: allSlows.filter((c) => !used.has(c.id)),
+        gremlinDiscard: [],
+        boxedSlowDowns: [],
+      });
+    });
+
+    await page.getByTestId('gremlin-hand-card-0').click();
+    const discardBtn = page.getByTestId('gremlin-discard-all-blocked-btn');
+    await expect(discardBtn).toBeVisible();
+    await expect(discardBtn).toContainText('All rooms Blocked — no effect');
+    await discardBtn.click();
+    await expect(page.getByTestId('gremlin-last-note')).toContainText('already Blocked');
+
+    // 2. When Cousin Aviel blocked Time Flies!, endgame modal must NOT falsely say Time Flies flipped a Clock card
+    await page.evaluate(() => {
+      const api = window.__SHABBAT_E2E__!;
+      const cur = api.getGremlinState()!;
+      const allSlows = [
+        ...cur.gremlinHand,
+        ...cur.gremlinDeck,
+        ...cur.gremlinDiscard,
+        ...cur.boxedSlowDowns,
+      ];
+      const tf = allSlows.find((c) => c.kind === 'TIME_FLIES')!;
+      api.loadGremlinScenario({
+        ...cur,
+        round: 8,
+        phase: 'GREMLIN_WIN',
+        lossKind: 'SHABBAT_CLOCK',
+        lossReason: 'End of Round 8 flipped Shabbat Begins!',
+        boxedSlowDowns: [tf],
+        gremlinHand: cur.gremlinHand.filter((c) => c.id !== tf.id),
+        gremlinDeck: cur.gremlinDeck.filter((c) => c.id !== tf.id),
+        gremlinDiscard: cur.gremlinDiscard.filter((c) => c.id !== tf.id),
+        log: [
+          ...cur.log,
+          {
+            id: 1001,
+            round: 1,
+            turn: 2,
+            helperId: cur.gremlinHelperId,
+            kind: 'EVENT',
+            message:
+              'Gremlin Play 1/4 (Time Flies! · returned to box at Oven): Cousin Aviel Drops By! blocked Time Flies (returned to box) and returned to the box.',
+          },
+        ],
+      });
+    });
+
+    await expect(page.getByTestId('gremlin-endgame-modal')).toBeVisible();
+    await expect(page.getByTestId('gremlin-time-flies-note')).toHaveCount(0);
+  });
 });
+
 
 
 
