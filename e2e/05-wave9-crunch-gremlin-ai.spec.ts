@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openNavMenuIfMobile } from './helpers/browserAgent';
 
-test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3', () => {
+test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v4', () => {
   test('enforces Zero Crunch (1 Event/turn even at <=3 Clocks), Clean House Cleanup Phase, and runs AI Coach Worker', async ({
     page,
   }) => {
@@ -54,66 +54,77 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     expect(stateAfterAdvance.phase).toBe('TURN');
   });
 
-  test('plays a full Gremlin Pass-and-Play round with privacy curtain and 3-card refill loop', async ({
+  test('plays a full Mode 2 (1v4) Pass-and-Play Round-1 Head Start into interleaved Round-2 Gremlin privacy curtain', async ({
     page,
   }) => {
     await page.goto('/?seed=19');
     await page.getByTestId('mode-GREMLIN').click();
     await page.getByTestId('gremlin-ctrl-PASS_AND_PLAY').click();
-    await page.getByTestId('gremlin-missions-10').click();
-    await page.getByTestId('gremlin-helper-MEKIMI').click();
+    await page.getByTestId('gremlin-preset-FAMILY_EASY').click();
+    await page.getByTestId('gremlin-missions-14').click();
     await page.getByTestId('start-gremlin-btn').click();
 
     await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
+    await expect(page.getByTestId('gremlin-r1-headstart')).toBeVisible();
 
-    // End all 3 Team Shabbat turns -> Privacy Curtain appears
-    for (let i = 0; i < 3; i++) {
+    // Round 1 Head Start: all 4 Helpers end turn with ZERO privacy curtains!
+    for (let i = 0; i < 4; i++) {
+      await expect(page.getByTestId('gremlin-privacy-curtain')).toHaveCount(0);
       await page.getByTestId('gremlin-team-end-turn').click();
     }
+    // Round 2 begins: Gremlin woke up with 3 cards; Abba acts first
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Team Shabbat: Abba');
+    await expect(page.getByTestId('gremlin-r1-headstart')).toHaveCount(0);
+    await page.getByTestId('gremlin-team-end-turn').click();
+
+    // Interleaved Privacy Curtain appears before Gremlin Play 1/4!
     await expect(page.getByTestId('gremlin-privacy-curtain')).toBeVisible();
+    await expect(page.getByTestId('gremlin-curtain-continue')).toContainText('Play 1/4');
     await page.getByTestId('gremlin-curtain-continue').click();
     await expect(page.getByTestId('gremlin-hand-box')).toBeVisible();
 
-    // Play 3 Gremlin Slow-Down cards one at a time
-    for (let play = 0; play < 3; play++) {
-      await page.getByTestId('gremlin-hand-card-0').click();
-      const targetRoom = page.locator('[data-testid^="gremlin-room-"].gremlin-target').first();
-      await expect(targetRoom).toBeVisible();
-      await targetRoom.click();
-    }
+    // Play 1 Gremlin Slow-Down card -> hand refills to 3 and TEAM_CURTAIN opens for Nael
+    await page.getByTestId('gremlin-hand-card-0').click();
+    const targetRoom = page.locator('[data-testid^="gremlin-room-"].gremlin-target').first();
+    await expect(targetRoom).toBeVisible();
+    await targetRoom.click();
 
-    // Verify 72-card conservation and end-of-round transition (TEAM_CURTAIN or GREMLIN_WIN)
+    // Verify 72-card conservation and transition to Nael's curtain (or instant GREMLIN_WIN)
     const count = await page.evaluate(() => window.__SHABBAT_E2E__!.countGremlinCards());
     expect(count).toBe(72);
     const gState = await page.evaluate(() => window.__SHABBAT_E2E__!.getGremlinState()!);
     expect(['TEAM_CURTAIN', 'GREMLIN_WIN']).toContain(gState.phase);
+    if (gState.phase === 'TEAM_CURTAIN') {
+      expect(gState.activeHelperId).toBe('NAEL');
+      expect(gState.gremlinHand.length).toBe(3);
+    }
   });
 
-  test('runs Gremlin GAZ1 Web Worker AI automatically in Team vs. AI Gremlin mode', async ({
+  test('runs Gremlin GAZ2 (36x112) Web Worker AI automatically in Team vs. AI Gremlin mode', async ({
     page,
   }) => {
     await page.goto('/?seed=27');
     await page.getByTestId('mode-GREMLIN').click();
     await page.getByTestId('gremlin-ctrl-TEAM_VS_AI').click();
+    await expect(page.getByTestId('gremlin-ai-CASUAL')).toBeVisible();
     await page.getByTestId('gremlin-ai-FAST').click();
     await page.getByTestId('start-gremlin-btn').click();
 
     await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
+    await expect(page.getByTestId('gremlin-r1-headstart')).toHaveCount(0);
 
-    // End all 3 Team turns -> AI Gremlin automatically plays all 3 Slow-Down cards via Web Worker and advances to Round 2!
-    for (let i = 0; i < 3; i++) {
-      await page.getByTestId('gremlin-team-end-turn').click();
-    }
+    // STANDARD has Gremlin active in Round 1: Abba ends turn -> AI Gremlin plays Play 1/4 via Web Worker and passes to Nael!
+    await page.getByTestId('gremlin-team-end-turn').click();
 
     await expect
       .poll(
         async () => {
           const s = await page.evaluate(() => window.__SHABBAT_E2E__!.getGremlinState());
-          return s ? `${s.round}:${s.phase}` : 'none';
+          return s ? `${s.round}:${s.phase}:${s.activeHelperId}` : 'none';
         },
         { timeout: 30_000 },
       )
-      .toMatch(/^(2:TEAM_TURN|\d+:GREMLIN_WIN)$/);
+      .toMatch(/^(1:TEAM_TURN:NAEL|\d+:GREMLIN_WIN:.*)$/);
 
     const count = await page.evaluate(() => window.__SHABBAT_E2E__!.countGremlinCards());
     expect(count).toBe(72);
@@ -168,9 +179,9 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await expect(page.getByTestId('booklet-page-label')).toContainText('Page 11 of 12');
     await expect(page.getByTestId('booklet-page-label')).toContainText("Kid's first-game guide");
     await page.getByTestId('booklet-tab-gremlin').click();
-    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 2');
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 1 of 8');
     await page.getByTestId('booklet-next-btn').click();
-    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 2 of 2');
+    await expect(page.getByTestId('booklet-page-label')).toContainText('Page 2 of 8');
     await page.getByTestId('modal-close-btn').click();
     await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
 
@@ -250,8 +261,8 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await page.goto('/?seed=19');
     await page.getByTestId('mode-GREMLIN').click();
     await page.getByTestId('gremlin-ctrl-PASS_AND_PLAY').click();
-    await page.getByTestId('gremlin-missions-10').click();
-    await page.getByTestId('gremlin-helper-MOMMY').click();
+    await page.getByTestId('gremlin-preset-FAMILY_EASY').click();
+    await page.getByTestId('gremlin-missions-14').click();
     await page.getByTestId('start-gremlin-btn').click();
     await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
 
@@ -285,18 +296,20 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await expect(page.getByTestId('gremlin-carried-strip')).toContainText('Abba');
     await expect(page.getByTestId('gremlin-carried-strip')).toContainText(carriedTitle);
 
-    // 3. After last Team helper ends turn, side panel names Mommy as Gremlin (not Team!) behind curtain
-    for (let i = 0; i < 3; i++) {
+    // 3. Round 1 Head Start: end all 4 Team turns -> Clock #1 -> Round 2 Abba -> end turn -> Gremlin Play 1/4 curtain
+    for (let i = 0; i < 4; i++) {
       await page.getByTestId('gremlin-team-end-turn').click();
     }
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Team Shabbat: Abba');
+    await page.getByTestId('gremlin-team-end-turn').click();
+
     await expect(page.getByTestId('gremlin-privacy-curtain')).toBeVisible();
-    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Gremlin’s Turn (Mommy)');
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Gremlin’s Turn · Hand hidden (Play 1/4)');
     await expect(page.getByTestId('gremlin-turn-heading')).not.toContainText('Team Shabbat');
 
-    // Reveal hand -> heading shows Gremlin's Turn (Mommy)
+    // Reveal hand -> heading shows Gremlin's Turn · Play 1/4 this round
     await page.getByTestId('gremlin-curtain-continue').click();
-    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Gremlin’s Turn (Mommy)');
-    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('3 plays left');
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Gremlin’s Turn · Play 1/4 this round');
 
     // 4. Abba standing in a Cluttered room matching Gremlin's card: labeled "Guarded by Abba",
     //    NOT highlighted red as .gremlin-target, and clicking confirms Abba's Clutter Guard cancels the flip
@@ -350,19 +363,26 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     );
     expect(roomStateAfter).toBe('CLUTTERED');
 
-    // 5. On GREMLIN_WIN end screen, side panel still names Gremlin, never Team Shabbat
-    await page.evaluate(() => {
+    // 5. On GREMLIN_WIN end screen, side panel still names Gremlin, never Team Shabbat, and artwork uses lastGremlinCard
+    const winCard = await page.evaluate(() => {
       const api = window.__SHABBAT_E2E__!;
       const cur = api.getGremlinState()!;
+      const card =
+        cur.gremlinDeck.find((c) => c.kind === 'SINGLE_ZONE') ?? cur.gremlinHand[0];
       api.loadGremlinScenario({
         ...cur,
         phase: 'GREMLIN_WIN',
         lossKind: 'TOTAL_BALAGAN',
-        lossReason: 'Total Balagan! 5 rooms are Red Blocked — Gremlin wins!',
+        lastGremlinCard: card,
+        lossReason: `Total Balagan! 6 rooms are Red Blocked (final blow: ${card.title}) — Gremlin wins!`,
       });
+      return { title: card.title, frontImage: card.frontImage };
     });
     await expect(page.getByTestId('gremlin-endgame-modal')).toBeVisible();
-    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Balagan Gremlin (Mommy) Wins!');
+    await expect(page.locator('.gremlin-end-art')).toHaveAttribute('alt', winCard.title);
+    const endArtSrc = await page.locator('.gremlin-end-art').getAttribute('src');
+    expect(endArtSrc).toContain(winCard.frontImage);
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('The Balagan Gremlin Wins!');
     await expect(page.getByTestId('gremlin-turn-heading')).not.toContainText('Team Shabbat');
   });
 
@@ -406,31 +426,36 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await expect(page.getByTestId('ai-thinking-banner')).toHaveCount(0);
     await expect(page.getByTestId('gremlin-team-end-turn')).toBeEnabled();
 
-    // 3. End all 3 Team turns -> AI Gremlin plays 3 cards + End-of-Round Clock flip, all listed in persistent recap panel
-    for (let i = 0; i < 3; i++) {
-      await page.getByTestId('gremlin-team-end-turn').click();
+    // Navbar switches to 8p Mode 2 rulebook and Gremlin topbar has no duplicate Menu button
+    await openNavMenuIfMobile(page);
+    await expect(page.getByTestId('nav-rulebook-btn')).toHaveText('Rulebook (8p)');
+    await expect(page.locator('.gremlin-topbar button', { hasText: 'Menu' })).toHaveCount(0);
+    const mobileToggle = page.getByTestId('mobile-menu-toggle');
+    if (await mobileToggle.isVisible() && (await mobileToggle.getAttribute('aria-expanded')) === 'true') {
+      await mobileToggle.click();
     }
+
+    // 3. STANDARD has Gremlin active in Round 1: Abba ends turn -> AI Gremlin plays Play 1/4
+    await expect(page.getByTestId('gremlin-turn-heading')).toContainText('Team Shabbat: Abba');
+    await page.getByTestId('gremlin-team-end-turn').click();
+
     await expect
       .poll(
         async () => {
           const s = await page.evaluate(() => window.__SHABBAT_E2E__!.getGremlinState());
-          return s ? `${s.round}:${s.phase}` : 'none';
+          return s ? `${s.round}:${s.phase}:${s.activeHelperId}` : 'none';
         },
         { timeout: 30_000 },
       )
-      .toMatch(/^(2:TEAM_TURN|\d+:GREMLIN_WIN)$/);
+      .toMatch(/^(1:TEAM_TURN:NAEL|\d+:GREMLIN_WIN:.*)$/);
 
     const recap = page.getByTestId('gremlin-ai-recap');
     await expect(recap).toBeVisible();
     await expect(recap).toContainText('What AI Gremlin');
-    await expect(recap).toContainText('Gremlin Play 1/3');
+    await expect(recap).toContainText('Gremlin Play 1/4');
     const gState = await page.evaluate(() => window.__SHABBAT_E2E__!.getGremlinState()!);
-    if (gState.round === 2) {
-      await expect(recap).toContainText('Gremlin Play 2/3');
-      await expect(recap).toContainText('Gremlin Play 3/3');
-      await expect(recap).toContainText(/(Friday Afternoon flipped|Cousin Aviel)/);
-
-      // Recap box is tall enough to show all 4 entries without clipping
+    if (gState.phase === 'TEAM_TURN' && gState.round === 1) {
+      // Recap box shows entry without clipping
       const recapOverflow = await page.evaluate(() => {
         const list = document.querySelector('.gremlin-recap-list') as HTMLElement;
         return { scrollH: list.scrollHeight, clientH: list.clientHeight };
@@ -523,12 +548,12 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await page.getByTestId('nav-menu-btn').click();
     await page.getByTestId('mode-GREMLIN').click();
     await page.getByTestId('gremlin-ctrl-PASS_AND_PLAY').click();
-    await page.getByTestId('gremlin-helper-MOMMY').click();
+    await page.getByTestId('gremlin-preset-STANDARD').click();
     await page.getByTestId('start-gremlin-btn').click();
     await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
 
-    // Starts with 6 face-down clocks -> "5 safe flips left"
-    await expect(page.getByTestId('gremlin-clock-meter')).toContainText('Clock: 5 safe flips left');
+    // Starts with 7 face-down clocks -> "6 safe flips left"
+    await expect(page.getByTestId('gremlin-clock-meter')).toContainText('Clock: 6 safe flips left');
 
     // Measure Gremlin 3x3 board width with 0 errands carried
     const widthBefore = await page
@@ -550,7 +575,7 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
         activeHelperId: 'NAEL',
         stepInRound: 1,
         actionsRemaining: 2,
-        clockRow: cur.clockRow.map((c, idx) => (idx < 4 ? { ...c, flipped: true } : c)),
+        clockRow: cur.clockRow.map((c, idx) => (idx < 5 ? { ...c, flipped: true } : c)),
         rooms: cur.rooms.map((r) => (r.slotIndex === 4 ? { ...r, state: 'BLOCKED' } : r)),
         helpers: {
           ...cur.helpers,
@@ -574,7 +599,7 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     const hintsDetails = page.getByTestId('gremlin-disabled-hints');
     await expect(hintsDetails).toBeVisible();
     await hintsDetails.locator('summary').click();
-    await expect(hintsDetails).toContainText('Needs 2+ Team Helpers here (or Abba alone).');
+    await expect(hintsDetails).toContainText('Needs 2+ Helpers here (or Abba alone).');
 
     // 1 face-down clock left -> "0 safe flips left" + danger class; 0 actions -> "Take a free action or end your turn."
     await page.evaluate(() => {
@@ -583,7 +608,7 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
       api.loadGremlinScenario({
         ...cur,
         actionsRemaining: 0,
-        clockRow: cur.clockRow.map((c, idx) => (idx < 5 ? { ...c, flipped: true } : c)),
+        clockRow: cur.clockRow.map((c, idx) => (idx < 6 ? { ...c, flipped: true } : c)),
       });
     });
     await expect(page.getByTestId('gremlin-clock-meter')).toContainText('Clock: 0 safe flips left');
@@ -611,7 +636,7 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
             helperId: cur.gremlinHelperId,
             kind: 'EVENT',
             message:
-              'Gremlin Play 2/3 (Time Flies! at Oven): Friday Afternoon flipped (Time Flies). Oven turned sideways (Cluttered).',
+              'Gremlin Play 2/4 (Time Flies! at Oven): Friday Afternoon flipped (Time Flies). Oven turned sideways (Cluttered).',
           },
         ],
       });
@@ -635,13 +660,13 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     expect(btnCentered).toBeLessThan(6);
   });
 
-  test('verifies Gremlin playtest fixes: tool descriptions, no pre-select, Double Trouble preview, Aviel clock total, Ice Coffee emerald highlight & 2-room copy, no stray dot, and 3rd card note', async ({
+  test('verifies Gremlin playtest fixes: tool descriptions, no pre-select, Double Trouble preview, Aviel clock total, Ice Coffee emerald highlight & 2-room copy, no stray dot, and 4th card note', async ({
     page,
   }) => {
     await page.goto('/?seed=19');
     await page.getByTestId('mode-GREMLIN').click();
     await page.getByTestId('gremlin-ctrl-PASS_AND_PLAY').click();
-    await page.getByTestId('gremlin-helper-MOMMY').click();
+    await page.getByTestId('gremlin-preset-STANDARD').click();
     await page.getByTestId('start-gremlin-btn').click();
     await expect(page.getByTestId('gremlin-board-view')).toBeVisible();
 
@@ -672,7 +697,7 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
         toolDiscard: [],
         boxedTools: [],
         clockShields: [av2],
-        clockRow: cur.clockRow.map((c, idx) => (idx < 2 ? { ...c, flipped: true } : c)), // 4 face-down -> 3 base + 1 Aviel = 4 total
+        clockRow: cur.clockRow.map((c, idx) => (idx < 3 ? { ...c, flipped: true } : c)), // 4 face-down (of 7) -> 3 base + 1 Aviel = 4 total
         rooms: cur.rooms.map((r, i) => ({
           ...r,
           state: i === 1 || i === 7 ? 'CLUTTERED' : 'CLEAR',
@@ -690,13 +715,13 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     // Tool buttons show 1-line description including "1 Action"
     await expect(page.locator('[data-testid^="gremlin-action-USE_"]').nth(0)).toContainText('1 Action');
     await expect(page.getByTestId('gremlin-board-view')).toContainText(
-      'Clear 1 or 2 Cluttered rooms anywhere.',
+      'Clear 1 or 2 Cluttered rooms anywhere (doesn’t work on Blocked rooms).',
     );
     await expect(page.getByTestId('gremlin-board-view')).toContainText(
       'Pull a teammate into your room.',
     );
     await expect(page.getByTestId('gremlin-board-view')).toContainText(
-      'Blocks the next Clock flip.',
+      'Blocks the next Clock flip (then returns to the box).',
     );
 
     // Team Chore zone pill says "Team · Any <Zone>"
@@ -752,7 +777,7 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
       const cur = api.getGremlinState()!;
       api.loadGremlinScenario({
         ...cur,
-        clockRow: cur.clockRow.map((c, idx) => (idx < 5 ? { ...c, flipped: true } : c)),
+        clockRow: cur.clockRow.map((c, idx) => (idx < 6 ? { ...c, flipped: true } : c)),
       });
     });
     await expect(page.getByTestId('gremlin-clock-meter')).toHaveText(
@@ -760,7 +785,7 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     );
     await expect(page.getByTestId('gremlin-clock-meter')).not.toHaveClass(/danger/);
 
-    // 2. Gremlin Turn: Double Trouble card preview + no pre-selected card + 3rd card result in Round 2 note
+    // 2. Gremlin Turn (Round 2 Play 3/4 -> Mekimi -> Play 4/4): Double Trouble preview + no pre-selected card + Round 3 note
     await page.evaluate(() => {
       const api = window.__SHABBAT_E2E__!;
       const cur = api.getGremlinState()!;
@@ -776,10 +801,12 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
       const used = new Set([dbl.id, single.id, single2.id]);
       api.loadGremlinScenario({
         ...cur,
+        round: 2,
         phase: 'GREMLIN_TURN',
-        stepInRound: 3,
+        stepInRound: 5,
         activeHelperId: cur.gremlinHelperId,
         gremlinPlaysRemaining: 2,
+        gremlinPlayInRound: 3,
         rooms: cur.rooms.map((r) => ({ ...r, state: 'CLEAR' })),
         clockShields: [],
         clockRow: cur.clockRow.map((c) => ({ ...c, flipped: false })),
@@ -799,16 +826,21 @@ test.describe('Clean House Zero Crunch, AI Coach Worker, and Balagan Gremlin 1v3
     await expect(page.getByTestId('gremlin-double-preview')).toBeVisible();
     expect(await page.locator('[data-testid^="gremlin-auto-hit-"]').count()).toBeGreaterThanOrEqual(1);
 
-    // Play Double Trouble -> selection resets back to 0 cards selected!
+    // Play Double Trouble (Play 3/4) -> selection resets back to 0 and passes to Mekimi curtain
     await page.locator('[data-testid^="gremlin-room-"].gremlin-target').first().click();
+    await expect(page.getByTestId('gremlin-curtain-continue')).toBeVisible();
+    await page.getByTestId('gremlin-curtain-continue').click();
+    await page.getByTestId('gremlin-team-end-turn').click();
+    await page.getByTestId('gremlin-curtain-continue').click();
+
     await expect(page.locator('.gremlin-hand-card.selected')).toHaveCount(0);
     await expect(page.locator('[data-testid^="gremlin-room-"].gremlin-target')).toHaveCount(0);
 
-    // Play 3rd card -> Round 2 message includes "Gremlin Play 3/3" and "Round 2 begins"
+    // Play 4th card -> Round 2 end message includes "Gremlin Play 4/4" and "Round 3 begins"
     await page.getByTestId('gremlin-hand-card-0').click();
     await page.locator('[data-testid^="gremlin-room-"].gremlin-target').first().click();
-    await expect(page.getByTestId('gremlin-last-note')).toContainText('Gremlin Play 3/3');
-    await expect(page.getByTestId('gremlin-last-note')).toContainText('Round 2 begins');
+    await expect(page.getByTestId('gremlin-last-note')).toContainText('Gremlin Play 4/4');
+    await expect(page.getByTestId('gremlin-last-note')).toContainText('Round 3 begins');
     await page.getByTestId('gremlin-curtain-continue').click();
 
     // 3. Regular game: Ice Coffee with 2 rooms selected shows "2 Rooms Selected" and doesn't ask for a 2nd room

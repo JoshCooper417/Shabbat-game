@@ -1611,7 +1611,8 @@ def _cli_eval_and_score(args: argparse.Namespace) -> int:
         raise ValueError("seed_end must be >= seed_start")
 
     if args.mode == "1v3_gremlin":
-        base = [str(GREMLIN_AZ), "--eval", "--seeds", str(s0), str(count), "--threads", str(args.threads)]
+        grem_bin = str(getattr(args, "grem_bin", GREMLIN_AZ) or GREMLIN_AZ)
+        base = [grem_bin, "--eval", "--seeds", str(s0), str(count), "--threads", str(args.threads)]
         if args.config_json:
             base += ["--config-json", str(args.config_json)]
         else:
@@ -1814,6 +1815,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ev.add_argument("--out")
     p_ev.add_argument("--append-ledger")
     p_ev.add_argument("--coop-bin", default=str(SHABBAT_LAB), help="Optional override path for shabbat_lab binary")
+    p_ev.add_argument("--grem-bin", default=str(GREMLIN_AZ), help="Optional override path for shabbat_gremlin_az binary")
     p_ev.set_defaults(func=_cli_eval_and_score)
 
     p_rk = sub.add_parser("rank", help="Rank scorecards via Hard Gates -> Pareto -> Tchebycheff")

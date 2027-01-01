@@ -43,11 +43,240 @@ export type GremlinLossReason = 'SHABBAT_CLOCK' | 'TOTAL_BALAGAN' | null;
 
 export type GremlinControlMode = 'PASS_AND_PLAY' | 'TEAM_VS_AI' | 'GREMLIN_VS_AI';
 
+export type GremlinRhythm = 'raw4' | 'skip_abba' | 'kids_only' | 'raw5';
+
+export type GremlinPresetId =
+  | 'STANDARD'
+  | 'GENTLE_FAMILY'
+  | 'FAMILY_EASY'
+  | 'KIDS_MODE'
+  | 'KID_GREMLIN';
+
+export interface GremlinPresetDef {
+  id: GremlinPresetId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  totalMissions: number;
+  clockLen: number;
+  rhythm: GremlinRhythm;
+  gremPlays: number;
+  balaganLimit: number;
+  r1GremSkip: boolean;
+  naelWithMommy: boolean;
+}
+
+export const GREMLIN_PRESETS: Record<GremlinPresetId, GremlinPresetDef> = {
+  STANDARD: {
+    id: 'STANDARD',
+    label: 'Standard (Even Match)',
+    shortLabel: 'Standard',
+    description:
+      'All 9 rooms Cluttered · Nael starts with Mommy · 7 Clocks · 4 Gremlin plays/round from Round 1 · 6 Red Blocked triggers Total Balagan.',
+    totalMissions: 14,
+    clockLen: 7,
+    rhythm: 'raw4',
+    gremPlays: 4,
+    balaganLimit: 6,
+    r1GremSkip: false,
+    naelWithMommy: true,
+  },
+  GENTLE_FAMILY: {
+    id: 'GENTLE_FAMILY',
+    label: 'Gentle Gremlin (Parent vs. Family)',
+    shortLabel: 'Gentle Gremlin',
+    description:
+      'Gremlin skips Abba’s turn (3 plays/round, 6 Red limit, 7 Clocks) — balanced for Family night.',
+    totalMissions: 14,
+    clockLen: 7,
+    rhythm: 'skip_abba',
+    gremPlays: 3,
+    balaganLimit: 6,
+    r1GremSkip: false,
+    naelWithMommy: true,
+  },
+  FAMILY_EASY: {
+    id: 'FAMILY_EASY',
+    label: 'Round-1 Head Start (Easier Family)',
+    shortLabel: 'R1 Head Start',
+    description:
+      'Gremlin skips Round 1 and wakes up at the end of Round 1 (4 plays/round, 6 Red limit).',
+    totalMissions: 14,
+    clockLen: 7,
+    rhythm: 'raw4',
+    gremPlays: 4,
+    balaganLimit: 6,
+    r1GremSkip: true,
+    naelWithMommy: true,
+  },
+  KIDS_MODE: {
+    id: 'KIDS_MODE',
+    label: 'Kids Mode (Parent vs. Young Kids)',
+    shortLabel: 'Kids Mode',
+    description:
+      'Gremlin plays only after Nael & Mekimi (2 plays/round, 6 Red limit, 7 Clocks) — ages 6+ intro.',
+    totalMissions: 14,
+    clockLen: 7,
+    rhythm: 'kids_only',
+    gremPlays: 2,
+    balaganLimit: 6,
+    r1GremSkip: false,
+    naelWithMommy: true,
+  },
+  KID_GREMLIN: {
+    id: 'KID_GREMLIN',
+    label: 'Kid Gremlin (15 Missions)',
+    shortLabel: 'Kid Gremlin',
+    description:
+      '15 Missions instead of 14! Best when a younger kid plays Gremlin against an experienced Team.',
+    totalMissions: 15,
+    clockLen: 7,
+    rhythm: 'raw4',
+    gremPlays: 4,
+    balaganLimit: 6,
+    r1GremSkip: false,
+    naelWithMommy: true,
+  },
+};
+
+export const GREMLIN_PRESET_ORDER: readonly GremlinPresetId[] = [
+  'STANDARD',
+  'GENTLE_FAMILY',
+  'FAMILY_EASY',
+  'KIDS_MODE',
+  'KID_GREMLIN',
+];
+
+export function canonicalGremPlaysFor(rhythm: GremlinRhythm): number {
+  switch (rhythm) {
+    case 'raw4':
+      return 4;
+    case 'skip_abba':
+      return 3;
+    case 'kids_only':
+      return 2;
+    case 'raw5':
+      return 5;
+  }
+}
+
+export function gremlinRhythmIndex(rhythm: GremlinRhythm): number {
+  switch (rhythm) {
+    case 'raw4':
+      return 4;
+    case 'skip_abba':
+      return 5;
+    case 'kids_only':
+      return 6;
+    case 'raw5':
+      return 7;
+  }
+}
+
+export function stepsPerRoundFor(
+  _rhythm: GremlinRhythm,
+  gremPlays: number,
+  r1GremSkip: boolean,
+  round: number,
+): number {
+  if (r1GremSkip && round === 1) return 4;
+  return 4 + gremPlays;
+}
+
+export function isGremStepFor(
+  rhythm: GremlinRhythm,
+  r1GremSkip: boolean,
+  step: number,
+  round: number,
+): boolean {
+  if (r1GremSkip && round === 1) return false;
+  if (rhythm === 'raw4') return step === 1 || step === 3 || step === 5 || step === 7;
+  if (rhythm === 'skip_abba') return step === 2 || step === 4 || step === 6;
+  if (rhythm === 'kids_only') return step === 2 || step === 5;
+  // raw5
+  return step === 1 || step === 3 || step === 5 || step === 7 || step === 8;
+}
+
+export function teamIdxForStep(
+  rhythm: GremlinRhythm,
+  r1GremSkip: boolean,
+  step: number,
+  round: number,
+): number {
+  if (r1GremSkip && round === 1) return step < 4 ? step : 3;
+  if (rhythm === 'raw4' || rhythm === 'raw5') return Math.floor(step / 2);
+  if (rhythm === 'skip_abba') return step === 0 ? 0 : step === 1 ? 1 : step === 3 ? 2 : 3;
+  // kids_only
+  return step <= 1 ? step : step - 1;
+}
+
+export function gremPlayNumForStep(
+  rhythm: GremlinRhythm,
+  r1GremSkip: boolean,
+  step: number,
+  round: number,
+): number {
+  let n = 0;
+  for (let i = 0; i <= step; i++) {
+    if (isGremStepFor(rhythm, r1GremSkip, i, round)) n++;
+  }
+  return n;
+}
+
+export function remTeamHelpersAfter(
+  rhythm: GremlinRhythm,
+  gremPlays: number,
+  r1GremSkip: boolean,
+  step: number,
+  round: number,
+): number {
+  const spr = stepsPerRoundFor(rhythm, gremPlays, r1GremSkip, round);
+  let n = 0;
+  for (let i = step + 1; i < spr; i++) {
+    if (!isGremStepFor(rhythm, r1GremSkip, i, round)) n++;
+  }
+  return n;
+}
+
+export function remGremPlaysFrom(
+  rhythm: GremlinRhythm,
+  gremPlays: number,
+  r1GremSkip: boolean,
+  step: number,
+  round: number,
+): number {
+  const spr = stepsPerRoundFor(rhythm, gremPlays, r1GremSkip, round);
+  let n = 0;
+  for (let i = step; i < spr; i++) {
+    if (isGremStepFor(rhythm, r1GremSkip, i, round)) n++;
+  }
+  return n;
+}
+
+function consecutiveGremPlaysFrom(
+  rhythm: GremlinRhythm,
+  gremPlays: number,
+  r1GremSkip: boolean,
+  step: number,
+  round: number,
+): number {
+  const spr = stepsPerRoundFor(rhythm, gremPlays, r1GremSkip, round);
+  let n = 0;
+  for (let i = step; i < spr && isGremStepFor(rhythm, r1GremSkip, i, round); i++) n++;
+  return n;
+}
+
 export interface GremlinSetupOptions {
   seed?: number;
-  totalMissions?: number; // Default 10 (dial 8 / 9 / 10 / 11, or 6..18)
-  gremlinHelperId?: HelperId; // Optional manual override; random if omitted
+  presetId?: GremlinPresetId;
+  totalMissions?: number; // Default 14 (preset value)
+  clockLen?: number; // Default 7 (preset value)
+  startClutter?: number; // Default 9
+  naelWithMommy?: boolean; // Default true ({0, 8, 8, 6})
   controlMode?: GremlinControlMode;
+  rhythm?: GremlinRhythm;
+  balaganLimit?: number;
+  r1GremSkip?: boolean;
 }
 
 export interface GremlinPlayCandidate {
@@ -55,39 +284,50 @@ export interface GremlinPlayCandidate {
   card: SlowDownCardDef;
   targetSlot: number; // 0..8
   roomName: string;
-  actionCode: number; // cardIndex * 9 + targetSlot (matches GAZ1 0..26)
+  actionCode: number; // cardIndex * 9 + targetSlot (matches GAZ2 0..26)
 }
 
 export interface GremlinGameState {
   seed: number;
   controlMode: GremlinControlMode;
+  presetId: GremlinPresetId;
+  rhythm: GremlinRhythm;
+  gremPlays: number; // 2, 3, 4, or 5 Gremlin plays per round (Round 2+ when r1GremSkip)
+  balaganLimit: number; // 6 (default) or 5 (hard)
+  clockLen: number; // 7 (default: 6 Friday Afternoon + Shabbat Begins!)
+  startClutter: number; // 9 (all rooms start Cluttered)
+  naelWithMommy: boolean; // true = {ABBA:0, NAEL:8, MOMMY:8, MEKIMI:6}
+  r1GremSkip: boolean; // true = Round 1 Head Start; Gremlin draws 3 cards at Round 2
   totalMissionsTarget: number;
-  gremlinHelperId: HelperId;
-  teamOrder: HelperId[]; // 3 Helpers in clockwise SEAT_ORDER skipping gremlinHelperId
+  teamOrder: HelperId[]; // Always all 4 Helpers: ABBA, NAEL, MOMMY, MEKIMI
+  gremlinPos: number; // Last room the Gremlin struck (starts at Center slot 4; never blocks)
+  gremlinHasActed: boolean; // false until Gremlin plays its 1st Slow-Down card
+  lastGremlinCard: SlowDownCardDef | null; // Most recently played Slow-Down card (for Balagan modal)
   round: number;
-  stepInRound: number; // 0..2 = Team helpers, 3..5 = Gremlin plays 1..3
+  stepInRound: number; // Indexed over stepsPerRoundFor(...)
   totalTurns: number;
-  activeHelperId: HelperId; // Active Team helper during TEAM_TURN, or gremlinHelperId during GREMLIN_TURN
+  activeHelperId: HelperId; // Active Team Helper (or next Team Helper on curtains)
   actionsRemaining: number; // 2 per Team turn
   mommyFreeErrandUsed: boolean;
-  gremlinPlaysRemaining: number; // 3 -> 2 -> 1 -> 0 during Gremlin turn
+  gremlinPlaysRemaining: number; // Consecutive Gremlin plays remaining in this window (1; 2->1 on raw5 end)
+  gremlinPlayInRound: number; // 1-indexed play count in current round during GREMLIN_TURN, else 0
   phase: GremlinPhase;
   rooms: RoomSlot[]; // length 9
   boxedRooms: RoomCardDef[]; // length 3
-  helpers: Record<HelperId, HelperState>; // Gremlin starts in Center (slot 4)
+  helpers: Record<HelperId, HelperState>;
   choreRow: ChoreCardDef[]; // refills to 4
   choreDeck: ChoreCardDef[];
   doneChores: ChoreCardDef[];
   boxedChores: ChoreCardDef[];
-  clockRow: ClockCard[]; // 6 cards (5 Friday Afternoon + Shabbat Begins!)
-  boxedClockCards: ClockCard[]; // 4 boxed
+  clockRow: ClockCard[]; // 7 cards (6 Friday Afternoon + Shabbat Begins!)
+  boxedClockCards: ClockCard[]; // 3 boxed
   clockShields: ToolCardDef[];
   readyTools: ToolCardDef[]; // starts with 2, max 3 via Team Chore refills
-  toolDeck: ToolCardDef[]; // starts with 8
+  toolDeck: ToolCardDef[]; // starts with 8 (all 10 Tools incl. 3 Cousin Aviels)
   toolDiscard: ToolCardDef[];
-  boxedTools: ToolCardDef[]; // spent Cousin Aviel shields
-  gremlinHand: SlowDownCardDef[]; // 3 cards private hand
-  gremlinDeck: SlowDownCardDef[]; // starts with 15
+  boxedTools: ToolCardDef[]; // spent Cousin Aviel shields (boxed after blocking 1 Clock Flip)
+  gremlinHand: SlowDownCardDef[]; // empty during R1 Head Start, else 3 cards
+  gremlinDeck: SlowDownCardDef[]; // 18 during R1 Head Start, else 15
   gremlinDiscard: SlowDownCardDef[];
   boxedSlowDowns: SlowDownCardDef[]; // Time Flies after use
   pendingSubstep: PendingSubstep | null;
@@ -120,35 +360,66 @@ function getHelperName(id: HelperId): string {
   return HELPER_DEFS[id].name;
 }
 
-function getTeamMatesInSlot(state: GremlinGameState, slotIndex: number, excludeId: HelperId): HelperId[] {
+function getTeamMatesInSlot(
+  state: GremlinGameState,
+  slotIndex: number,
+  excludeId: HelperId,
+): HelperId[] {
   return state.teamOrder.filter((id) => id !== excludeId && state.helpers[id].slotIndex === slotIndex);
 }
 
 function isAbbaGuardingSlot(state: GremlinGameState, slotIndex: number): boolean {
-  if (state.gremlinHelperId === 'ABBA') return false;
   return state.helpers.ABBA.slotIndex === slotIndex && state.rooms[slotIndex].state === 'CLUTTERED';
 }
 
 function hasNaelClutteredBoost(state: GremlinGameState, slotIndex: number): boolean {
-  if (state.gremlinHelperId === 'NAEL') return false;
   if (state.rooms[slotIndex].state !== 'CLUTTERED') return false;
   if (state.helpers.NAEL.slotIndex !== slotIndex) return false;
   const teamHere = state.teamOrder.filter((id) => state.helpers[id].slotIndex === slotIndex);
   return teamHere.length >= 2;
 }
 
+function refillGremlinHandTo3(state: GremlinGameState): GremlinGameState {
+  const hand = [...state.gremlinHand];
+  let deck = [...state.gremlinDeck];
+  let discard = [...state.gremlinDiscard];
+  while (hand.length < 3) {
+    if (deck.length === 0) {
+      if (discard.length === 0) break;
+      const rng = mulberry32(state.seed + state.totalTurns * 6151 + state.round * 97 + hand.length);
+      deck = shuffleWithRng(discard, rng);
+      discard = [];
+    }
+    const [top, ...rest] = deck;
+    hand.push(top);
+    deck = rest;
+  }
+  return { ...state, gremlinHand: hand, gremlinDeck: deck, gremlinDiscard: discard };
+}
+
 export function createGremlinGameState(options: GremlinSetupOptions = {}): GremlinGameState {
   const seed = options.seed ?? Math.floor(Math.random() * 1_000_000) + 1;
   const rng = mulberry32(seed);
-  const totalMissions = Math.max(4, Math.min(CHORE_DECK.length, Math.round(options.totalMissions ?? 10)));
+  const presetId: GremlinPresetId = options.presetId ?? 'STANDARD';
+  const preset = GREMLIN_PRESETS[presetId];
+  const rhythm: GremlinRhythm = options.rhythm ?? preset.rhythm;
+  const gremPlays = canonicalGremPlaysFor(rhythm);
+  const balaganLimit = Math.max(3, Math.min(7, Math.round(options.balaganLimit ?? preset.balaganLimit)));
+  const clockLen = Math.max(4, Math.min(8, Math.round(options.clockLen ?? preset.clockLen)));
+  const startClutter = Math.max(1, Math.min(9, Math.round(options.startClutter ?? 9)));
+  const naelWithMommy = options.naelWithMommy ?? preset.naelWithMommy;
+  const r1GremSkip = options.r1GremSkip ?? preset.r1GremSkip;
+  const totalMissions = Math.max(
+    4,
+    Math.min(CHORE_DECK.length, Math.round(options.totalMissions ?? preset.totalMissions)),
+  );
   const controlMode: GremlinControlMode = options.controlMode ?? 'PASS_AND_PLAY';
 
-  // 1. Pick Gremlin randomly from all 4 Helpers (unless overridden)
-  const gremlinHelperId: HelperId =
-    options.gremlinHelperId ?? SEAT_ORDER[Math.floor(rng() * SEAT_ORDER.length)];
-  const teamOrder = SEAT_ORDER.filter((id) => id !== gremlinHelperId);
+  // Exact RNG order matching sim_cpp/src/gremlin_az.cpp GAZ2_ALL4_MODE:
+  // 1. All 4 Helpers are on Team Shabbat
+  const teamOrder: HelperId[] = [...SEAT_ORDER];
 
-  // 2. Build 3x3 House guaranteeing all 4 Zones, 2 starting Cluttered (Top-Center & Bottom-Center)
+  // 2. Build 3x3 House guaranteeing all 4 Zones; turn all 9 rooms sideways (Cluttered)
   const shuffledRooms = shuffleWithRng(ROOM_DECK, rng);
   const gridCards: RoomCardDef[] = shuffledRooms.slice(0, 9);
   const boxedRooms: RoomCardDef[] = shuffledRooms.slice(9);
@@ -165,70 +436,69 @@ export function createGremlinGameState(options: GremlinSetupOptions = {}): Greml
   const rooms: RoomSlot[] = gridCards.map((card, slotIndex) => ({
     slotIndex,
     card,
-    state: slotIndex === 1 || slotIndex === 7 ? 'CLUTTERED' : 'CLEAR',
+    state: 'CLUTTERED',
   }));
 
-  // 3. Place Helpers: Gremlin in Center (slot 4), Team Shabbat in printed corners
+  // 3. Place all 4 Helpers (naelWithMommy: Abba=0, Nael+Mommy=8, Mekimi=6)
   const helpers: Record<HelperId, HelperState> = {
-    ABBA: {
-      id: 'ABBA',
-      slotIndex: gremlinHelperId === 'ABBA' ? 4 : HELPER_DEFS.ABBA.startSlot,
-      carriedErrands: [],
-    },
-    NAEL: {
-      id: 'NAEL',
-      slotIndex: gremlinHelperId === 'NAEL' ? 4 : HELPER_DEFS.NAEL.startSlot,
-      carriedErrands: [],
-    },
-    MOMMY: {
-      id: 'MOMMY',
-      slotIndex: gremlinHelperId === 'MOMMY' ? 4 : HELPER_DEFS.MOMMY.startSlot,
-      carriedErrands: [],
-    },
-    MEKIMI: {
-      id: 'MEKIMI',
-      slotIndex: gremlinHelperId === 'MEKIMI' ? 4 : HELPER_DEFS.MEKIMI.startSlot,
-      carriedErrands: [],
-    },
+    ABBA: { id: 'ABBA', slotIndex: naelWithMommy ? 0 : HELPER_DEFS.ABBA.startSlot, carriedErrands: [] },
+    NAEL: { id: 'NAEL', slotIndex: naelWithMommy ? 8 : HELPER_DEFS.NAEL.startSlot, carriedErrands: [] },
+    MOMMY: { id: 'MOMMY', slotIndex: naelWithMommy ? 8 : HELPER_DEFS.MOMMY.startSlot, carriedErrands: [] },
+    MEKIMI: { id: 'MEKIMI', slotIndex: naelWithMommy ? 6 : HELPER_DEFS.MEKIMI.startSlot, carriedErrands: [] },
   };
 
-  // 4. Separate Tools (2 face-up, 8 in Tool Deck)
+  // 4. Separate Tools (2 face-up Ready Tools, 8 in Tool Deck — all 3 Cousin Aviels included)
   const shuffledTools = shuffleWithRng(TOOL_DECK, rng);
   const readyTools = shuffledTools.slice(0, 2);
   const toolDeck = shuffledTools.slice(2);
 
-  // 5. Separate Slow-Downs (all 18 in Gremlin Deck, draw 3 into private hand)
+  // 5. Separate Slow-Downs (all 18 in Gremlin Deck; draw 3 now unless Round-1 Head Start skips it)
   const shuffledSlows = shuffleWithRng(SLOW_DOWN_DECK, rng);
-  const gremlinHand = shuffledSlows.slice(0, 3);
-  const gremlinDeck = shuffledSlows.slice(3);
+  const gremlinHand = r1GremSkip ? [] : shuffledSlows.slice(0, 3);
+  const gremlinDeck = r1GremSkip ? shuffledSlows : shuffledSlows.slice(3);
 
-  // 6. Deal Missions (default 10: 4 face-up, rest in Mission Deck, rest boxed)
+  // 6. Deal random Missions (default 14: 4 face-up, 10 in deck, 4 boxed)
   const shuffledChores = shuffleWithRng(CHORE_DECK, rng);
   const activeChores = shuffledChores.slice(0, totalMissions);
   const boxedChores = shuffledChores.slice(totalMissions);
   const choreRow = activeChores.slice(0, 4);
   const choreDeck = activeChores.slice(4);
 
-  // 7. 6-card Shabbat Clock (5 Friday Afternoon + Shabbat Begins!, 4 boxed)
+  // 7. Shabbat Clock (default 7: 6 Friday Afternoon + Shabbat Begins!, 3 boxed)
+  const afternoonCount = clockLen - 1;
   const afternoonPool = CLOCK_DECK.filter((c) => !c.isShabbatBegins).map((c) => ({ ...c }));
   const shabbatBegins = CLOCK_DECK.find((c) => c.isShabbatBegins)!;
-  const clockRow = [...afternoonPool.slice(0, 5), { ...shabbatBegins }];
-  const boxedClockCards = afternoonPool.slice(5);
+  const clockRow = [...afternoonPool.slice(0, afternoonCount), { ...shabbatBegins }];
+  const boxedClockCards = afternoonPool.slice(afternoonCount);
 
-  const firstTeamHelper = teamOrder[0];
+  const setupNote = r1GremSkip
+    ? `All 4 Helpers vs. The Balagan Gremlin! All 9 rooms start Cluttered${naelWithMommy ? ' and Nael starts with Mommy' : ''}. Round 1 Head Start: the Gremlin wakes up and draws 3 cards at the end of Round 1!`
+    : `All 4 Helpers vs. The Balagan Gremlin! All 9 rooms start Cluttered${naelWithMommy ? ', Nael starts with Mommy,' : ''} and the Gremlin plays right from Round 1.`;
+
   return {
     seed,
     controlMode,
+    presetId,
+    rhythm,
+    gremPlays,
+    balaganLimit,
+    clockLen,
+    startClutter,
+    naelWithMommy,
+    r1GremSkip,
     totalMissionsTarget: totalMissions,
-    gremlinHelperId,
     teamOrder,
+    gremlinPos: 4,
+    gremlinHasActed: false,
+    lastGremlinCard: null,
     round: 1,
     stepInRound: 0,
     totalTurns: 1,
-    activeHelperId: firstTeamHelper,
+    activeHelperId: teamOrder[0],
     actionsRemaining: 2,
     mommyFreeErrandUsed: false,
     gremlinPlaysRemaining: 0,
+    gremlinPlayInRound: 0,
     phase: 'TEAM_TURN',
     rooms,
     boxedRooms,
@@ -251,7 +521,7 @@ export function createGremlinGameState(options: GremlinSetupOptions = {}): Greml
     pendingSubstep: null,
     lastNotes: [],
     highlightedSlots: [],
-    lastActionNote: `${getHelperName(gremlinHelperId)} is the Friday Balagan Gremlin! Team Shabbat (${teamOrder.map(getHelperName).join(', ')}) starts.`,
+    lastActionNote: setupNote,
     lossKind: null,
     lossReason: null,
     log: [
@@ -260,7 +530,7 @@ export function createGremlinGameState(options: GremlinSetupOptions = {}): Greml
         round: 1,
         turn: 1,
         kind: 'SETUP',
-        message: `Balagan Gremlin game started (${totalMissions} Missions, 6 Clocks, 5-Blocked limit). Gremlin: ${getHelperName(gremlinHelperId)}.`,
+        message: `Mode 2 started (${preset.shortLabel}: ${totalMissions} Missions, ${clockLen} Clocks, ${balaganLimit}-Blocked limit, ${gremPlays} Gremlin plays/rd${naelWithMommy ? ', Nael with Mommy' : ''}${r1GremSkip ? ', Round 1 Head Start' : ', Gremlin active R1'}).`,
       },
     ],
     nextLogId: 2,
@@ -270,7 +540,6 @@ export function createGremlinGameState(options: GremlinSetupOptions = {}): Greml
 export function getGremlinTeamLegalMoves(state: GremlinGameState): LegalMove[] {
   if (state.phase !== 'TEAM_TURN' || state.actionsRemaining <= 0) return [];
   const activeId = state.activeHelperId;
-  if (activeId === state.gremlinHelperId) return [];
   const currentSlot = state.helpers[activeId].slotIndex;
 
   if (activeId === 'MEKIMI') {
@@ -301,7 +570,6 @@ export function getGremlinTeamActions(state: GremlinGameState): {
   if (state.phase !== 'TEAM_TURN') return { legal, disabledHints };
 
   const activeId = state.activeHelperId;
-  if (activeId === state.gremlinHelperId) return { legal, disabledHints };
   const activeHelper = state.helpers[activeId];
   const slot = activeHelper.slotIndex;
   const room = state.rooms[slot];
@@ -325,7 +593,7 @@ export function getGremlinTeamActions(state: GremlinGameState): {
         type: 'TIDY_CLUTTERED',
         category: 'TIDY',
         label: `Tidy ${room.card.name}`,
-        detail: 'Turn this Cluttered room upright to Clear (1 Action).',
+        detail: 'Tidy this Cluttered room to Clear (1 Action).',
       });
     } else if (isBlocked) {
       if (hasMateHere || activeId === 'ABBA') {
@@ -337,13 +605,13 @@ export function getGremlinTeamActions(state: GremlinGameState): {
           detail:
             activeId === 'ABBA' && !hasMateHere
               ? 'Abba Solo Cleanup flips this Blocked room to Clear alone.'
-              : 'With 2+ Team Helpers here, flip this Blocked room to Clear.',
+              : 'With 2+ Helpers here, flip this Blocked room to Clear.',
           bonusTag: activeId === 'ABBA' && !hasMateHere ? 'Solo Cleanup' : undefined,
         });
       } else {
         disabledHints.push({
           label: `Unblock ${room.card.name}`,
-          reason: 'Needs 2+ Team Helpers here (or Abba alone).',
+          reason: 'Needs 2+ Helpers here (or Abba alone).',
         });
       }
     }
@@ -369,7 +637,9 @@ export function getGremlinTeamActions(state: GremlinGameState): {
               ? '1 Action · Finish together (Toolbox full: 3/3).'
               : '1 Action · Finish together (no Tools left in deck).',
           bonusTag: naelBoost
-            ? 'Learning Tower Power'
+            ? canRefillTool
+              ? 'Learning Tower Power · +1 Tool Refill'
+              : 'Learning Tower Power'
             : canRefillTool
               ? '+1 Tool Refill'
               : undefined,
@@ -378,7 +648,11 @@ export function getGremlinTeamActions(state: GremlinGameState): {
         disabledHints.push({
           label: `Team Chore: ${chore.title}`,
           reason: !hasMateHere
-            ? 'Needs a Team Shabbat teammate in this room.'
+            ? isCluttered
+              ? 'Needs a teammate here and a Clear room (or Nael).'
+              : isBlocked
+                ? 'Needs a teammate here and cannot be done in a Blocked room.'
+                : 'Needs a teammate in this room.'
             : isBlocked
               ? 'Cannot finish Team Chores in a Blocked room.'
               : 'Tidy first (or team up with Nael here).',
@@ -398,7 +672,7 @@ export function getGremlinTeamActions(state: GremlinGameState): {
     const mommyBonusTag = mommyHasFreeErrand
       ? mommyLegalErrandCount > 1
         ? '1 FREE this turn · Errand Express'
-        : 'FREE (1/turn) · Errand Express'
+        : 'FREE · Errand Express'
       : undefined;
 
     for (const errand of matchingPickups) {
@@ -455,7 +729,7 @@ export function getGremlinTeamActions(state: GremlinGameState): {
     }
   }
 
-  // 4. Free Handoff (Team Helpers only)
+  // 4. Free Handoff (all 4 Helpers)
   if (hasMateHere) {
     for (const mateId of matesHere) {
       for (const carried of activeHelper.carriedErrands) {
@@ -489,7 +763,7 @@ export function getGremlinTeamActions(state: GremlinGameState): {
     }
   }
 
-  // 5. Household Tools (Snack Summons pulls Team Helpers ONLY, never Gremlin)
+  // 5. Household Tools (all 4 Helpers are eligible targets for Snack Summons)
   if (hasAP) {
     const seen = new Set<ToolKind>();
     const hasCluttered = state.rooms.some((r) => r.state === 'CLUTTERED');
@@ -510,7 +784,7 @@ export function getGremlinTeamActions(state: GremlinGameState): {
             toolId: tool.id,
             cardImage: tool.frontImage,
             label: 'Use: Ice Coffee Boost',
-            detail: '1 Action · Clear 1 or 2 Cluttered rooms anywhere.',
+            detail: '1 Action · Clear 1 or 2 Cluttered rooms anywhere (doesn’t work on Blocked rooms).',
           });
         } else {
           disabledHints.push({
@@ -532,7 +806,7 @@ export function getGremlinTeamActions(state: GremlinGameState): {
         } else {
           disabledHints.push({
             label: 'Use: Strategic Snack Summons',
-            reason: 'Every Team Helper is already in your room.',
+            reason: 'Every Helper is already in your room.',
           });
         }
       } else if (tool.kind === 'EARLY_PREP') {
@@ -544,7 +818,7 @@ export function getGremlinTeamActions(state: GremlinGameState): {
             toolId: tool.id,
             cardImage: tool.frontImage,
             label: 'Use: Cousin Aviel Drops By!',
-            detail: '1 Action · Blocks the next Clock flip.',
+            detail: '1 Action · Blocks the next Clock flip (then returns to the box).',
             bonusTag: 'One-Time Shield',
           });
         } else {
@@ -594,35 +868,171 @@ function isTeamWin(state: GremlinGameState): boolean {
   return state.teamOrder.every((id) => state.helpers[id].carriedErrands.length === 0);
 }
 
-function advanceAfterTeamHelperTurn(state: GremlinGameState): GremlinGameState {
-  const nextStep = state.stepInRound + 1;
-  if (nextStep < 3) {
-    const nextHelper = state.teamOrder[nextStep];
+function triggerGremlinClockFlip(
+  state: GremlinGameState,
+  sourceLabel: string,
+): { state: GremlinGameState; note: EventEffectNote; lost: boolean } {
+  if (state.clockShields.length > 0) {
+    const [shield, ...rest] = state.clockShields;
     return {
-      ...state,
-      stepInRound: nextStep,
-      totalTurns: state.totalTurns + 1,
-      activeHelperId: nextHelper,
-      actionsRemaining: 2,
-      mommyFreeErrandUsed: false,
-      phase: 'TEAM_TURN',
-      pendingSubstep: null,
+      state: {
+        ...state,
+        clockShields: rest,
+        boxedTools: [...state.boxedTools, shield],
+      },
+      note: {
+        kind: 'CLOCK_SHIELDED',
+        text: `Cousin Aviel Drops By! blocked ${sourceLabel} and returned to the box.`,
+      },
+      lost: false,
     };
   }
-  // All 3 Team Helpers finished -> Gremlin plays 3 Slow-Down cards!
-  const needsCurtain = state.controlMode === 'PASS_AND_PLAY';
+  const idx = state.clockRow.findIndex((c) => !c.flipped);
+  if (idx < 0) {
+    return { state, note: { kind: 'CLOCK_FLIP', text: 'Clock already finished.' }, lost: false };
+  }
+  const card = state.clockRow[idx];
+  const nextClockRow = state.clockRow.map((c, i) => (i === idx ? { ...c, flipped: true } : c));
+  if (card.isShabbatBegins) {
+    return {
+      state: {
+        ...state,
+        clockRow: nextClockRow,
+        phase: 'GREMLIN_WIN',
+        lossKind: 'SHABBAT_CLOCK',
+        lossReason: `${sourceLabel} flipped Shabbat Begins!`,
+      },
+      note: { kind: 'CLOCK_FLIP', text: `Shabbat Begins! flipped from ${sourceLabel}.` },
+      lost: true,
+    };
+  }
   return {
-    ...state,
-    stepInRound: 3,
-    totalTurns: state.totalTurns + 1,
-    activeHelperId: state.gremlinHelperId,
-    actionsRemaining: 0,
+    state: { ...state, clockRow: nextClockRow },
+    note: { kind: 'CLOCK_FLIP', text: `Friday Afternoon flipped (${sourceLabel}).` },
+    lost: false,
+  };
+}
+
+function advanceTurn(
+  state: GremlinGameState,
+  wasGremlinTurn: boolean,
+  prefixNote: string,
+  playNotes: EventEffectNote[],
+  highlighted: number[],
+): GremlinGameState {
+  let next = state;
+  let nextStep = state.stepInRound + 1;
+  let nextRound = state.round;
+  let extraNotes = [...playNotes];
+  let suffixNote = '';
+  const spr = stepsPerRoundFor(state.rhythm, state.gremPlays, state.r1GremSkip, state.round);
+
+  if (nextStep >= spr) {
+    const eorClk = triggerGremlinClockFlip(next, `End of Round ${next.round}`);
+    next = eorClk.state;
+    extraNotes = [...extraNotes, eorClk.note];
+    if (eorClk.lost) {
+      next = appendGremlinLog(
+        next,
+        'END',
+        `End of Round ${next.round}: Shabbat Begins! flipped — Gremlin wins!`,
+      );
+      return {
+        ...next,
+        gremlinPlaysRemaining: 0,
+        gremlinPlayInRound: 0,
+        lastNotes: extraNotes,
+        highlightedSlots: highlighted,
+        lastActionNote: prefixNote ? `${prefixNote} ${eorClk.note.text}` : eorClk.note.text,
+      };
+    }
+
+    const blockedCount = next.rooms.filter((r) => r.state === 'BLOCKED').length;
+    if (blockedCount >= next.balaganLimit) {
+      const msg = `Total Balagan! ${blockedCount} rooms are Red Blocked at End of Round ${next.round} — Gremlin wins!`;
+      next = appendGremlinLog(next, 'END', msg);
+      return {
+        ...next,
+        gremlinPlaysRemaining: 0,
+        gremlinPlayInRound: 0,
+        phase: 'GREMLIN_WIN',
+        lossKind: 'TOTAL_BALAGAN',
+        lossReason: msg,
+        lastNotes: extraNotes,
+        highlightedSlots: highlighted,
+        lastActionNote: msg,
+      };
+    }
+
+    nextRound = next.round + 1;
+    nextStep = 0;
+    next = appendGremlinLog(next, 'ROUND', eorClk.note.text);
+    next = { ...next, round: nextRound, stepInRound: nextStep };
+    suffixNote = ` ${eorClk.note.text}`;
+
+    if (next.r1GremSkip && nextRound === 2 && next.gremlinHand.length === 0) {
+      next = refillGremlinHandTo3(next);
+      const wakeMsg = 'The Balagan Gremlin wakes up and draws 3 Slow-Down cards!';
+      next = appendGremlinLog(next, 'ROUND', wakeMsg);
+      suffixNote += ` ${wakeMsg}`;
+    } else {
+      next = appendGremlinLog(next, 'ROUND', `Round ${nextRound} begins.`);
+      suffixNote += ` Round ${nextRound} begins (${blockedCount}/${next.balaganLimit} Blocked).`;
+    }
+  }
+
+  const nextTotalTurns = next.totalTurns + 1;
+  const gStep = isGremStepFor(next.rhythm, next.r1GremSkip, nextStep, nextRound);
+  if (gStep) {
+    const playNum = gremPlayNumForStep(next.rhythm, next.r1GremSkip, nextStep, nextRound);
+    const consecPlays = consecutiveGremPlaysFrom(
+      next.rhythm,
+      next.gremPlays,
+      next.r1GremSkip,
+      nextStep,
+      nextRound,
+    );
+    const needsCurtain = next.controlMode === 'PASS_AND_PLAY' && !wasGremlinTurn;
+    return {
+      ...next,
+      round: nextRound,
+      stepInRound: nextStep,
+      totalTurns: nextTotalTurns,
+      actionsRemaining: 0,
+      mommyFreeErrandUsed: false,
+      gremlinPlaysRemaining: consecPlays,
+      gremlinPlayInRound: playNum,
+      phase: needsCurtain ? 'GREMLIN_CURTAIN' : 'GREMLIN_TURN',
+      pendingSubstep: null,
+      lastNotes: extraNotes,
+      highlightedSlots: highlighted,
+      lastActionNote: prefixNote + suffixNote,
+    };
+  }
+
+  const ti = teamIdxForStep(next.rhythm, next.r1GremSkip, nextStep, nextRound);
+  const nextHelper = next.teamOrder[ti];
+  const needsTeamCurtain = next.controlMode === 'PASS_AND_PLAY' && wasGremlinTurn;
+  if (suffixNote && !wasGremlinTurn) {
+    suffixNote += ` ${getHelperName(nextHelper)} is up.`;
+  } else if (wasGremlinTurn && suffixNote) {
+    suffixNote += ` ${getHelperName(nextHelper)} is up.`;
+  }
+  return {
+    ...next,
+    round: nextRound,
+    stepInRound: nextStep,
+    totalTurns: nextTotalTurns,
+    activeHelperId: nextHelper,
+    actionsRemaining: 2,
     mommyFreeErrandUsed: false,
-    gremlinPlaysRemaining: 3,
-    phase: needsCurtain ? 'GREMLIN_CURTAIN' : 'GREMLIN_TURN',
+    gremlinPlaysRemaining: 0,
+    gremlinPlayInRound: 0,
+    phase: needsTeamCurtain ? 'TEAM_CURTAIN' : 'TEAM_TURN',
     pendingSubstep: null,
-    lastNotes: [],
-    highlightedSlots: [],
+    lastNotes: extraNotes,
+    highlightedSlots: highlighted,
+    lastActionNote: prefixNote + suffixNote,
   };
 }
 
@@ -637,11 +1047,16 @@ function finalizeTeamStep(state: GremlinGameState, note: string): GremlinGameSta
     );
     return { ...next, phase: 'TEAM_WIN', pendingSubstep: null, lastActionNote: note };
   }
-  const cand: GremlinGameState = { ...next, phase: 'TEAM_TURN', pendingSubstep: null, lastActionNote: note };
+  const cand: GremlinGameState = {
+    ...next,
+    phase: 'TEAM_TURN',
+    pendingSubstep: null,
+    lastActionNote: note,
+  };
   if (cand.actionsRemaining > 0) return cand;
   const { legal } = getGremlinTeamActions(cand);
   if (legal.some((a) => a.isFree)) return cand;
-  return advanceAfterTeamHelperTurn(cand);
+  return advanceTurn(cand, false, note, cand.lastNotes, cand.highlightedSlots);
 }
 
 export function applyGremlinTeamMove(state: GremlinGameState, targetSlot: number): GremlinGameState {
@@ -670,7 +1085,13 @@ export function applyGremlinTeamEndTurn(state: GremlinGameState): GremlinGameSta
   const activeId = state.activeHelperId;
   const note = `${getHelperName(activeId)} ended their turn.`;
   const next = appendGremlinLog(state, 'ACTION', note, activeId);
-  return advanceAfterTeamHelperTurn({ ...next, actionsRemaining: 0, lastActionNote: note });
+  return advanceTurn(
+    { ...next, actionsRemaining: 0, lastActionNote: note },
+    false,
+    note,
+    next.lastNotes,
+    next.highlightedSlots,
+  );
 }
 
 export function applyGremlinTeamAction(state: GremlinGameState, actionId: string): GremlinGameState {
@@ -857,7 +1278,7 @@ export function applyGremlinTeamAction(state: GremlinGameState, actionId: string
           toolId: cand.toolId,
           eligibleHelpers,
         },
-        lastActionNote: `Strategic Snack Summons: pick a Team Helper to summon into ${room.card.name}.`,
+        lastActionNote: `Strategic Snack Summons: pick a teammate to summon into ${room.card.name}.`,
       };
     }
 
@@ -1071,69 +1492,6 @@ function applyGremlinSlotHit(
   };
 }
 
-function triggerGremlinClockFlip(
-  state: GremlinGameState,
-  sourceLabel: string,
-): { state: GremlinGameState; note: EventEffectNote; lost: boolean } {
-  if (state.clockShields.length > 0) {
-    const [shield, ...rest] = state.clockShields;
-    return {
-      state: {
-        ...state,
-        clockShields: rest,
-        boxedTools: [...state.boxedTools, shield],
-      },
-      note: {
-        kind: 'CLOCK_SHIELDED',
-        text: `Cousin Aviel Drops By! blocked ${sourceLabel} and returned to the box.`,
-      },
-      lost: false,
-    };
-  }
-  const idx = state.clockRow.findIndex((c) => !c.flipped);
-  if (idx < 0) {
-    return { state, note: { kind: 'CLOCK_FLIP', text: 'Clock already finished.' }, lost: false };
-  }
-  const card = state.clockRow[idx];
-  const nextClockRow = state.clockRow.map((c, i) => (i === idx ? { ...c, flipped: true } : c));
-  if (card.isShabbatBegins) {
-    return {
-      state: {
-        ...state,
-        clockRow: nextClockRow,
-        phase: 'GREMLIN_WIN',
-        lossKind: 'SHABBAT_CLOCK',
-        lossReason: `${sourceLabel} flipped Shabbat Begins!`,
-      },
-      note: { kind: 'CLOCK_FLIP', text: `Shabbat Begins! flipped from ${sourceLabel}.` },
-      lost: true,
-    };
-  }
-  return {
-    state: { ...state, clockRow: nextClockRow },
-    note: { kind: 'CLOCK_FLIP', text: `Friday Afternoon flipped (${sourceLabel}).` },
-    lost: false,
-  };
-}
-
-function refillGremlinHandTo3(state: GremlinGameState): GremlinGameState {
-  let hand = [...state.gremlinHand];
-  let deck = [...state.gremlinDeck];
-  let discard = [...state.gremlinDiscard];
-  while (hand.length < 3) {
-    if (deck.length === 0) {
-      if (discard.length === 0) break;
-      const rng = mulberry32(state.seed + state.totalTurns * 6151 + state.round * 97 + hand.length);
-      deck = shuffleWithRng(discard, rng);
-      discard = [];
-    }
-    const [top, ...rest] = deck;
-    hand.push(top);
-    deck = rest;
-  }
-  return { ...state, gremlinHand: hand, gremlinDeck: deck, gremlinDiscard: discard };
-}
-
 export function applyGremlinPlay(
   state: GremlinGameState,
   cardIndex: number,
@@ -1149,28 +1507,35 @@ export function applyGremlinPlay(
   const notes: EventEffectNote[] = [];
   const highlighted: number[] = [targetSlot];
 
-  // Remove played card from hand and move Gremlin figure straight into targetSlot
+  // Remove played card from hand and move Gremlin marker into targetSlot
   let next: GremlinGameState = {
     ...state,
     gremlinHand: state.gremlinHand.filter((_, i) => i !== cardIndex),
-    helpers: {
-      ...state.helpers,
-      [state.gremlinHelperId]: {
-        ...state.helpers[state.gremlinHelperId],
-        slotIndex: targetSlot,
-      },
-    },
+    gremlinPos: targetSlot,
+    gremlinHasActed: true,
+    lastGremlinCard: card,
   };
 
   if (card.kind === 'TIME_FLIES') {
     next = { ...next, boxedSlowDowns: [...next.boxedSlowDowns, card] };
-    const clk = triggerGremlinClockFlip(next, 'Time Flies');
+    const clk = triggerGremlinClockFlip(next, 'Time Flies (returned to box)');
     next = clk.state;
     notes.push(clk.note);
     if (clk.lost) {
       next = refillGremlinHandTo3(next);
-      next = appendGremlinLog(next, 'END', `Gremlin played Time Flies and won via Shabbat Begins!`, state.gremlinHelperId);
-      return { ...next, lastNotes: notes, highlightedSlots: highlighted, lastActionNote: clk.note.text };
+      next = appendGremlinLog(
+        next,
+        'END',
+        'Gremlin played Time Flies (returned to box) and won via Shabbat Begins!',
+      );
+      return {
+        ...next,
+        gremlinPlaysRemaining: 0,
+        gremlinPlayInRound: 0,
+        lastNotes: notes,
+        highlightedSlots: highlighted,
+        lastActionNote: clk.note.text,
+      };
     }
     const hit = applyGremlinSlotHit(next, targetSlot);
     next = hit.state;
@@ -1206,19 +1571,19 @@ export function applyGremlinPlay(
 
   // Immediately refill Gremlin hand back to 3 cards after EACH play
   next = refillGremlinHandTo3(next);
-  const playsLeft = state.gremlinPlaysRemaining - 1;
-  const playNum = 4 - state.gremlinPlaysRemaining;
-  const summary = `Gremlin Play ${playNum}/3 (${card.title} at ${play.roomName}): ${notes.map((n) => n.text).join(' ')}`;
-  next = appendGremlinLog(next, 'EVENT', summary, state.gremlinHelperId);
+  const playNum = gremPlayNumForStep(next.rhythm, next.r1GremSkip, next.stepInRound, next.round);
+  const summary = `Gremlin Play ${playNum}/${next.gremPlays} (${card.title}${card.kind === 'TIME_FLIES' ? ' · returned to box' : ''} at ${play.roomName}): ${notes.map((n) => n.text).join(' ')}`;
+  next = appendGremlinLog(next, 'EVENT', summary);
 
-  // Instant Total Balagan check: the moment 5 rooms are Red Blocked, the Gremlin wins immediately
+  // Instant Total Balagan check: the moment balaganLimit rooms are Red Blocked, the Gremlin wins immediately
   const blockedNow = next.rooms.filter((r) => r.state === 'BLOCKED').length;
-  if (blockedNow >= 5) {
-    const msg = `Total Balagan! ${blockedNow} rooms are Red Blocked — Gremlin wins!`;
-    next = appendGremlinLog(next, 'END', msg, state.gremlinHelperId);
+  if (blockedNow >= next.balaganLimit) {
+    const msg = `Total Balagan! ${card.title} flipped ${blockedNow} rooms Red Blocked — Gremlin wins!`;
+    next = appendGremlinLog(next, 'END', msg);
     return {
       ...next,
       gremlinPlaysRemaining: 0,
+      gremlinPlayInRound: 0,
       phase: 'GREMLIN_WIN',
       lossKind: 'TOTAL_BALAGAN',
       lossReason: msg,
@@ -1228,71 +1593,30 @@ export function applyGremlinPlay(
     };
   }
 
-  if (playsLeft > 0) {
-    return {
-      ...next,
-      stepInRound: state.stepInRound + 1,
-      totalTurns: state.totalTurns + 1,
-      gremlinPlaysRemaining: playsLeft,
-      lastNotes: notes,
-      highlightedSlots: highlighted,
-      lastActionNote: summary,
-    };
-  }
-
-  // End of Round (after Gremlin's 3rd card): Clock Flip, then 5+ Red Blocked check
-  const eorClk = triggerGremlinClockFlip(next, `End of Round ${next.round}`);
-  next = eorClk.state;
-  notes.push(eorClk.note);
-  if (eorClk.lost) {
-    next = appendGremlinLog(next, 'END', `End of Round ${next.round}: Shabbat Begins! flipped — Gremlin wins!`, state.gremlinHelperId);
-    return { ...next, gremlinPlaysRemaining: 0, lastNotes: notes, highlightedSlots: highlighted, lastActionNote: eorClk.note.text };
-  }
-
-  const blockedCount = next.rooms.filter((r) => r.state === 'BLOCKED').length;
-  if (blockedCount >= 5) {
-    const msg = `Total Balagan! ${blockedCount} rooms are Red Blocked at End of Round ${next.round} — Gremlin wins!`;
-    next = appendGremlinLog(next, 'END', msg, state.gremlinHelperId);
-    return {
-      ...next,
-      gremlinPlaysRemaining: 0,
-      phase: 'GREMLIN_WIN',
-      lossKind: 'TOTAL_BALAGAN',
-      lossReason: msg,
-      lastNotes: notes,
-      highlightedSlots: highlighted,
-      lastActionNote: msg,
-    };
-  }
-
-  const nextRound = next.round + 1;
-  const firstTeam = next.teamOrder[0];
-  const needsTeamCurtain = next.controlMode === 'PASS_AND_PLAY';
-  next = appendGremlinLog(next, 'ROUND', eorClk.note.text);
-  next = appendGremlinLog(next, 'ROUND', `Round ${nextRound} begins. ${getHelperName(firstTeam)} starts for Team Shabbat.`);
-  return {
-    ...next,
-    round: nextRound,
-    stepInRound: 0,
-    totalTurns: next.totalTurns + 1,
-    activeHelperId: firstTeam,
-    actionsRemaining: 2,
-    mommyFreeErrandUsed: false,
-    gremlinPlaysRemaining: 0,
-    phase: needsTeamCurtain ? 'TEAM_CURTAIN' : 'TEAM_TURN',
-    lastNotes: notes,
-    highlightedSlots: highlighted,
-    lastActionNote: `${summary} ${eorClk.note.text} Round ${nextRound} begins (${blockedCount}/5 Blocked). ${getHelperName(firstTeam)} is up.`,
-  };
+  return advanceTurn(next, true, summary, notes, highlighted);
 }
 
 export function countAllGremlinCards(state: GremlinGameState): number {
   const helpers = 4;
   const rooms = state.rooms.length + state.boxedRooms.length;
   const carried = SEAT_ORDER.reduce((acc, id) => acc + state.helpers[id].carriedErrands.length, 0);
-  const chores = state.choreRow.length + state.choreDeck.length + state.doneChores.length + state.boxedChores.length + carried;
-  const tools = state.readyTools.length + state.toolDeck.length + state.toolDiscard.length + state.clockShields.length + state.boxedTools.length;
-  const slows = state.gremlinHand.length + state.gremlinDeck.length + state.gremlinDiscard.length + state.boxedSlowDowns.length;
+  const chores =
+    state.choreRow.length +
+    state.choreDeck.length +
+    state.doneChores.length +
+    state.boxedChores.length +
+    carried;
+  const tools =
+    state.readyTools.length +
+    state.toolDeck.length +
+    state.toolDiscard.length +
+    state.clockShields.length +
+    state.boxedTools.length;
+  const slows =
+    state.gremlinHand.length +
+    state.gremlinDeck.length +
+    state.gremlinDiscard.length +
+    state.boxedSlowDowns.length;
   const clocks = state.clockRow.length + state.boxedClockCards.length;
   return helpers + rooms + chores + tools + slows + clocks;
 }

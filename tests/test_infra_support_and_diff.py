@@ -150,6 +150,61 @@ class TestSupportGate(unittest.TestCase):
         self.assertGreaterEqual(fg["cost"], 3.0)
         self.assertTrue(any("allow_lure" in m for m in fg["card_conflicts"]))
 
+    def test_gremlin_all4_default_fields_zero_cost(self) -> None:
+        from support_gate import GREM_BASELINE
+
+        self.assertEqual(compute_fiddliness("1v3_gremlin", dict(GREM_BASELINE))["cost"], 0.0)
+
+        k1_cfg = {
+            "total_chores": 15,
+            "rhythm": "raw4",
+            "balagan_limit": 6,
+            "clock_len": 7,
+            "start_tools": 2,
+            "grem_plays": 4,
+            "tool_on_team_chore": True,
+            "box_aviel": True,
+            "allow_lure": False,
+            "start_clutter": 8,
+            "chore_row_size": 4,
+            "start_center": False,
+            "all_team_chores": True,
+            "grem_hand_size": 3,
+            "dt_choose_both": False,
+        }
+        fk1 = compute_fiddliness("1v3_gremlin", k1_cfg)
+        self.assertEqual(fk1["cost"], 3.0)
+        self.assertTrue(fk1["tier2_ok"])
+
+        k1_noatc = dict(k1_cfg, all_team_chores=False)
+        fk1_n = compute_fiddliness("1v3_gremlin", k1_noatc)
+        self.assertEqual(fk1_n["cost"], 2.0)
+        self.assertTrue(fk1_n["tier1_ok"])
+
+        w3d_cfg = {
+            "total_chores": 13,
+            "rhythm": "raw4",
+            "balagan_limit": 6,
+            "clock_len": 6,
+            "start_tools": 1,
+            "grem_plays": 4,
+            "tool_on_team_chore": True,
+            "box_aviel": True,
+            "allow_lure": False,
+            "start_clutter": 5,
+            "chore_row_size": 5,
+        }
+        self.assertEqual(compute_fiddliness("1v3_gremlin", w3d_cfg)["cost"], 3.0)
+
+        b1_cfg = dict(k1_cfg, clock_len=6, total_chores=14, start_clutter=9, r1_grem_skip=False)
+        self.assertEqual(compute_fiddliness("1v3_gremlin", b1_cfg)["cost"], 3.0)
+        b1_r1s = dict(b1_cfg, r1_grem_skip=True)
+        fb1 = compute_fiddliness("1v3_gremlin", b1_r1s)
+        self.assertEqual(fb1["cost"], 4.0)
+        self.assertTrue(fb1["tier2_ok"])
+        b4_r1s = dict(b1_r1s, total_chores=15, all_team_chores=False)
+        self.assertEqual(compute_fiddliness("1v3_gremlin", b4_r1s)["cost"], 3.0)
+
     def test_support_gate_cli_exit_codes_and_exploratory_flag(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             p_ok = _write_json(td, "ok.json", self.coop_mf["base_ruleset"])
@@ -265,6 +320,104 @@ class TestRulesetDiffChecklist(unittest.TestCase):
         self.assertTrue(cl["reprint_required"])
         self.assertEqual([x["field"] for x in cl["card_conflicts"]], ["box_aviel"])
         self.assertEqual([x["field"] for x in cl["setup_only"]], ["clock_len"])
+
+
+class TestCardInvariants(unittest.TestCase):
+    """Verify tests/fixtures/card_invariants.json matches src/data/cards.ts verbatim."""
+
+    def test_card_invariants_match_cards_ts(self) -> None:
+        inv_path = REPO_ROOT / "tests" / "fixtures" / "card_invariants.json"
+        self.assertTrue(inv_path.is_file(), "Missing tests/fixtures/card_invariants.json")
+        inv = json.loads(inv_path.read_text(encoding="utf-8"))
+
+        # Load exact counts & rulesText directly from src/data/cards.ts via Node 22
+        js = (
+            "import fs from 'node:fs';"
+            "import { registerHooks } from 'node:module';"
+            "import path from 'node:path';"
+            "import { fileURLToPath, pathToFileURL } from 'node:url';"
+            "const root = process.cwd();"
+            "registerHooks({"
+            "  resolve(s, c, n) {"
+            "    if ((s.startsWith('./') || s.startsWith('../')) && !path.extname(s) && c.parentURL) {"
+            "      const b = path.resolve(path.dirname(fileURLToPath(c.parentURL)), s);"
+            "      for (const e of ['.ts', '.tsx', '/index.ts']) { if (fs.existsSync(b + e)) return n(pathToFileURL(b + e).href, c); }"
+            "    }"
+            "    return n(s, c);"
+            "  },"
+            "  load(u, c, n) {"
+            "    if (u.endsWith('.ts')) {"
+            "      const src = fs.readFileSync(fileURLToPath(u), 'utf8');"
+            "      const names = [...src.matchAll(/^\\s*export\\s+(?:interface|type)\\s+([A-Za-z0-9_]+)/gm)].map(m => m[1]);"
+            "      const res = n(u, c);"
+            "      if (names.length && (typeof res.source === 'string' || res.source instanceof Uint8Array)) {"
+            "        const t = typeof res.source === 'string' ? res.source : Buffer.from(res.source).toString('utf8');"
+            "        return { ...res, source: t + '\\n' + [...new Set(names)].map(x => `export const ${x} = undefined;`).join('\\n') + '\\n' };"
+            "      }"
+            "      return res;"
+            "    }"
+            "    return n(u, c);"
+            "  }"
+            "});"
+            "const m = await import(pathToFileURL(path.join(root, 'src/data/cards.ts')).href);"
+            "console.log(JSON.stringify({"
+            "  helpers: Object.values(m.HELPER_DEFS).map(h => ({ id: h.id, powers: h.powers.map(p => p.text) })),"
+            "  rooms: m.ROOM_DECK.length,"
+            "  chores: m.CHORE_DECK.map(c => ({ id: c.id, type: c.type, rulesText: c.rulesText })),"
+            "  tools: m.TOOL_DECK.map(t => ({ kind: t.kind, title: t.title, rulesText: t.rulesText })),"
+            "  slow_downs: m.SLOW_DOWN_DECK.map(s => ({ id: s.id, kind: s.kind, zone: s.zone ?? null, rulesText: s.rulesText })),"
+            "  clocks: { fri: m.CLOCK_DECK.filter(c => !c.isShabbatBegins).length, shab: m.CLOCK_DECK.filter(c => c.isShabbatBegins).length },"
+            "}));"
+        )
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", js],
+            cwd=str(REPO_ROOT), capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        live = json.loads(proc.stdout)
+
+        c = inv["counts"]
+        self.assertEqual(c["total_cards"], 72)
+        self.assertEqual(c["helpers"], len(live["helpers"]))
+        self.assertEqual(c["rooms"], live["rooms"])
+        self.assertEqual(c["rooms_dealt_per_game"], 9)
+        self.assertEqual(c["chores"], len(live["chores"]))
+        self.assertEqual(c["chores_team"], sum(1 for x in live["chores"] if x["type"] == "TEAM_CHORE"))
+        self.assertEqual(c["chores_errand"], sum(1 for x in live["chores"] if x["type"] == "ERRAND"))
+        self.assertEqual(c["tools"], len(live["tools"]))
+        self.assertEqual(c["slow_downs"], len(live["slow_downs"]))
+        self.assertEqual(c["clocks_friday_afternoon"], live["clocks"]["fri"])
+        self.assertEqual(c["clocks_shabbat_begins"], live["clocks"]["shab"])
+        self.assertEqual(
+            c["single_zone_slow_downs_by_zone"],
+            {"KITCHEN": 3, "DOWNSTAIRS": 4, "TABLE": 4, "UPSTAIRS": 4},
+        )
+        self.assertEqual(c["tools_by_kind"], {"ICE_COFFEE": 4, "SNACK_SUMMONS": 3, "EARLY_PREP": 3})
+
+        # Verify verbatim rulesText matches src/data/cards.ts
+        live_helper_texts = {h["id"]: h["powers"] for h in live["helpers"]}
+        for h in inv["helpers"]:
+            self.assertEqual([p["rulesText"] for p in h["powers"]], live_helper_texts[h["id"]])
+
+        live_tool_text = {t["kind"]: t["rulesText"] for t in live["tools"]}
+        for t in inv["tools"]:
+            self.assertEqual(t["rulesText"], live_tool_text[t["kind"]])
+
+        live_chore_text = {x["id"]: x["rulesText"] for x in live["chores"]}
+        for m in inv["missions"]:
+            self.assertEqual(m["rulesText"], live_chore_text[m["id"]])
+
+        live_slow_text = {x["id"]: x["rulesText"] for x in live["slow_downs"]}
+        for s in inv["slow_downs"]:
+            self.assertEqual(s["rulesText"], live_slow_text[s["id"]])
+
+        # Verify key hard-invariant verbatim clauses appear in printed tool/slow-down text
+        all_text = " ".join(list(live_tool_text.values()) + list(live_slow_text.values()))
+        for hi in inv["hard_invariants"]:
+            self.assertIn(hi["verbatim_clause"], all_text, f"Missing clause for {hi['id']}")
+
+        self.assertIn("mode2_override_contract", inv)
+        self.assertEqual(inv["mode2_override_contract"]["approved_policy"], "strict_printed_fidelity_and_reduce_overrides")
 
 
 if __name__ == "__main__":

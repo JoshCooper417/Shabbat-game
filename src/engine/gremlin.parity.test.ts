@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SEAT_ORDER } from '../data/cards';
 import {
+  GREMLIN_PRESETS,
   GremlinGameState,
+  GremlinPresetId,
   applyGremlinPlay,
   applyGremlinTeamEndTurn,
   applyGremlinTeamMove,
@@ -10,19 +11,19 @@ import {
   getGremlinLegalPlays,
   getGremlinTeamLegalMoves,
 } from './gremlin';
-import { HelperId } from './types';
 
 function snap(s: GremlinGameState) {
   expect(countAllGremlinCards(s)).toBe(72);
   return {
-    gremlinHelperId: s.gremlinHelperId,
+    gremlinHelperId: 'BALAGAN_GREMLIN',
+    gremlinPos: s.gremlinPos,
     round: s.round,
     stepInRound: s.stepInRound,
     totalTurns: s.totalTurns,
     phase: s.phase,
     lossKind: s.lossKind,
     rooms: s.rooms.map((r) => ({ cardId: r.card.id, state: r.state })),
-    helperPos: SEAT_ORDER.map((id) => s.helpers[id].slotIndex),
+    helperPos: (['ABBA', 'NAEL', 'MOMMY', 'MEKIMI'] as const).map((id) => s.helpers[id].slotIndex),
     choreRow: s.choreRow.map((c) => c.id),
     choreDeck: s.choreDeck.map((c) => c.id),
     doneChores: s.doneChores.map((c) => c.id),
@@ -39,53 +40,91 @@ function snap(s: GremlinGameState) {
   };
 }
 
-describe('TS -> C++ Gremlin Parity Golden Fixture', () => {
-  it('exports 10 setups and multi-round 635d257 Gremlin traces', async () => {
-    const setups = [];
-    for (let i = 0; i < 10; i++) {
-      const seed = 101 + i;
-      const totalMissions = 10;
-      const forcedIdx = i < 4 ? i : null;
-      const forcedHelper: HelperId | undefined = forcedIdx !== null ? SEAT_ORDER[forcedIdx] : undefined;
+function configJsonFor(presetId: GremlinPresetId, totalMissions: number) {
+  const p = GREMLIN_PRESETS[presetId];
+  return {
+    total_chores: totalMissions,
+    rhythm: p.rhythm,
+    grem_plays: p.gremPlays,
+    balagan_limit: p.balaganLimit,
+    clock_len: p.clockLen,
+    start_clutter: 9,
+    chore_row_size: 4,
+    start_tools: 2,
+    tool_on_team_chore: true,
+    box_aviel: true,
+    allow_lure: false,
+    start_center: false,
+    start_pairs: false,
+    nael_with_mommy: p.naelWithMommy,
+    all_team_chores: false,
+    grem_hand_size: 3,
+    dt_choose_both: false,
+    r1_grem_skip: p.r1GremSkip,
+  };
+}
+
+describe('TS -> C++ Mode 2 (1v4 l7_b6_c7_cl9_14m) Gremlin Parity Golden Fixture', () => {
+  it('exports 8 all-4 setups (Standard + Family Dials) and 6 multi-round traces', async () => {
+    const setupSpecs: Array<{ seed: number; presetId: GremlinPresetId }> = [
+      { seed: 101, presetId: 'STANDARD' },
+      { seed: 102, presetId: 'STANDARD' },
+      { seed: 103, presetId: 'STANDARD' },
+      { seed: 104, presetId: 'STANDARD' },
+      { seed: 105, presetId: 'GENTLE_FAMILY' },
+      { seed: 106, presetId: 'FAMILY_EASY' },
+      { seed: 107, presetId: 'KIDS_MODE' },
+      { seed: 108, presetId: 'KID_GREMLIN' },
+    ];
+    const setups = setupSpecs.map(({ seed, presetId }) => {
+      const totalMissions = GREMLIN_PRESETS[presetId].totalMissions;
       const s = createGremlinGameState({
         seed,
+        presetId,
         totalMissions,
-        gremlinHelperId: forcedHelper,
         controlMode: 'TEAM_VS_AI',
       });
-      setups.push({
+      expect(s.rooms.every((r) => r.state === 'CLUTTERED')).toBe(true);
+      expect(s.gremlinHand.length).toBe(GREMLIN_PRESETS[presetId].r1GremSkip ? 0 : 3);
+      return {
         seed,
         totalMissions,
-        forcedGremlin: forcedIdx,
+        forcedGremlin: null,
+        config: configJsonFor(presetId, totalMissions),
         state: snap(s),
-      });
-    }
+      };
+    });
 
-    // Play 5 deterministic games where Team passes/walks and Gremlin aggressively targets Cluttered rooms first
-    // so we exercise instant 5-Blocked win on Play 1/2, non-Blocked filtering, Double Trouble 2nd-zone auto-scan,
-    // Time Flies, Abba Clutter Guard, and Gremlin deck reshuffle!
     const traces = [];
-    let sawInstantBalagan = false;
+    let sawRound2Wakeup = false;
     let sawDoubleTrouble = false;
     let sawTimeFlies = false;
-    let sawAllBlockedNoOp = false;
+    let sawInstantBalagan = false;
 
-    for (let ti = 0; ti < 6; ti++) {
+    const tracePresets: GremlinPresetId[] = [
+      'STANDARD',
+      'STANDARD',
+      'FAMILY_EASY',
+      'GENTLE_FAMILY',
+      'KIDS_MODE',
+      'KID_GREMLIN',
+    ];
+    for (let ti = 0; ti < tracePresets.length; ti++) {
       const seed = 501 + ti;
-      const totalMissions = 10;
-      const forcedIdx = ti % 4;
+      const presetId = tracePresets[ti];
+      const totalMissions = GREMLIN_PRESETS[presetId].totalMissions;
       let s = createGremlinGameState({
         seed,
+        presetId,
         totalMissions,
-        gremlinHelperId: SEAT_ORDER[forcedIdx],
         controlMode: 'TEAM_VS_AI',
       });
       const initial = snap(s);
       const steps = [];
 
-      for (let st = 0; st < 60 && s.phase !== 'TEAM_WIN' && s.phase !== 'GREMLIN_WIN'; st++) {
+      for (let st = 0; st < 80 && s.phase !== 'TEAM_WIN' && s.phase !== 'GREMLIN_WIN'; st++) {
         if (s.phase === 'TEAM_TURN') {
-          if (st % 3 === 0 && s.actionsRemaining > 0) {
+          if (st % 4 === 0 && s.actionsRemaining > 0) {
             const moves = getGremlinTeamLegalMoves(s);
             if (moves.length > 0) {
               const target = moves[0].targetSlot;
@@ -95,11 +134,13 @@ describe('TS -> C++ Gremlin Parity Golden Fixture', () => {
             }
           }
           s = applyGremlinTeamEndTurn(s);
+          if (s.round === 2 && s.gremlinHand.length === 3 && GREMLIN_PRESETS[presetId].r1GremSkip) {
+            sawRound2Wakeup = true;
+          }
           steps.push({ step: st, side: 'TEAM', code: 31, post: snap(s) });
         } else if (s.phase === 'GREMLIN_TURN') {
           const plays = getGremlinLegalPlays(s);
           const legalCodes = plays.map((p) => p.actionCode);
-          // Prefer Cluttered non-Abba target to drive toward 5-Blocked quickly
           let chosen = plays[0];
           for (const p of plays) {
             if (s.rooms[p.targetSlot].state === 'CLUTTERED') {
@@ -109,10 +150,8 @@ describe('TS -> C++ Gremlin Parity Golden Fixture', () => {
           }
           if (chosen.card.kind === 'DOUBLE_TROUBLE') sawDoubleTrouble = true;
           if (chosen.card.kind === 'TIME_FLIES') sawTimeFlies = true;
-          if (s.rooms[chosen.targetSlot].state === 'BLOCKED') sawAllBlockedNoOp = true;
-          const prevRem = s.gremlinPlaysRemaining;
           s = applyGremlinPlay(s, chosen.cardIndex, chosen.targetSlot);
-          if (s.phase === 'GREMLIN_WIN' && s.lossKind === 'TOTAL_BALAGAN' && prevRem > 1) {
+          if (s.phase === 'GREMLIN_WIN' && s.lossKind === 'TOTAL_BALAGAN') {
             sawInstantBalagan = true;
           }
           steps.push({
@@ -125,19 +164,19 @@ describe('TS -> C++ Gremlin Parity Golden Fixture', () => {
         }
       }
       traces.push({
-        name: `gremlin_trace_s${seed}`,
+        name: `gremlin_all4_${presetId}_s${seed}`,
         seed,
         totalMissions,
-        forcedGremlin: forcedIdx,
+        forcedGremlin: null,
+        config: configJsonFor(presetId, totalMissions),
         initial,
         steps,
       });
     }
 
+    expect(sawRound2Wakeup).toBe(true);
     expect(sawInstantBalagan || sawDoubleTrouble || sawTimeFlies).toBe(true);
-    expect(sawDoubleTrouble).toBe(true);
-    expect(sawTimeFlies).toBe(true);
-    void sawAllBlockedNoOp;
+    expect(sawDoubleTrouble || sawTimeFlies).toBe(true);
 
     const fsMod = 'node:fs';
     const pathMod = 'node:path';

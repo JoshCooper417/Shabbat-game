@@ -62,6 +62,18 @@ GREM_BASELINE: dict[str, Any] = {
     "allow_lure": False,
 }
 
+GREM_ALL4_DEFAULTS: dict[str, Any] = {
+    "start_clutter": 2,
+    "chore_row_size": 4,
+    "start_center": False,
+    "start_pairs": False,
+    "nael_with_mommy": False,
+    "all_team_chores": False,
+    "grem_hand_size": 3,
+    "dt_choose_both": False,
+    "r1_grem_skip": False,
+}
+
 WAVE5_FLAGS = ("one_more_thing", "baton_pass", "rush_hour_surge", "double_or_nothing")
 
 # Live Track A slots overwritten by single Wave 5 overlays in sim_cpp/src/features.cpp:283-298
@@ -89,6 +101,7 @@ TIER_0_FIELDS = frozenset({
     "starting_toolbox_count",
     "event_deck_tool_count",
     "starting_clutter_slots",
+    "start_clutter",
     "balagan_limit",
     "start_tools",
     "name",
@@ -99,6 +112,7 @@ TIER_1_FIELDS = frozenset({
     "event_draw_on_clock_remaining",
     "end_of_round_blocked_tax_threshold",
     "chore_row_target",
+    "chore_row_size",
     "zone_blocked_lockout",
     "max_blocked_meltdown",
     "errand_carry_limit",
@@ -114,6 +128,13 @@ TIER_1_FIELDS = frozenset({
     "final_sprint_boost",
     "buddy_tidy_free",
     "calm_cleanup",
+    "start_center",
+    "start_pairs",
+    "nael_with_mommy",
+    "all_team_chores",
+    "grem_hand_size",
+    "dt_choose_both",
+    "r1_grem_skip",
 })
 
 TIER_2_FIELDS = frozenset({
@@ -239,6 +260,8 @@ def compute_fiddliness(mode: str, cfg: dict[str, Any]) -> dict[str, Any]:
         if k in ("name", "difficulty"):
             continue
         bv = base.get(k)
+        if is_1v3 and bv is None and k in GREM_ALL4_DEFAULTS:
+            bv = GREM_ALL4_DEFAULTS[k]
         cv = cfg.get(k, bv)
         if cv == bv:
             continue

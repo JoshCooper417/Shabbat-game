@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-12-30T09:13:01Z",
-  "rules_version": "coop_12pp_editorial_visual_v3+gremlin_pending",
-  "base_commit": "154e4ab",
+  "updated_at": "2027-01-01T04:59:58Z",
+  "rules_version": "coop_12pp_editorial_visual_v3+gremlin_all4_m14_b6_c7_nwm_8pp_v2",
+  "base_commit": "4053de7",
   "printed_deck_frozen": true,
   "coop_pdfs": {
     "pocket_2p75x3p75": {
@@ -37,9 +37,9 @@
     "coop_int8_sha256": "d13a329b58cb157b20445d92396878307cd663fb0b686546deae586542f5781e",
     "coop_float32_checkpoint": "ft_c2.bin",
     "coop_float32_sha256": "f668dfb6d3a4572f2bf983f0402d7ee47118090464f85398a2ede64d4dc8087c",
-    "gremlin_int8_sha256": "9dc080a620fb89cac49a3bc69996a49f7dc34856e4c4073864eb193fa466fa1d",
-    "gremlin_float32_checkpoint": "gaz2_gen22_gremlin.bin",
-    "gremlin_float32_sha256": "1454c32da81b2deb417038355e1ad22f22538b897c07770f62d4f98d36ec5a18"
+    "gremlin_int8_sha256": "e82abf0f5ba4dcb260b4c8be041279ccc6641d1d97f7c5581383f7405d6f500e",
+    "gremlin_float32_checkpoint": "champ_l7_gremlin_nwm.bin",
+    "gremlin_float32_sha256": "2ff1f5e798a9535c4d615d8c9b9ef5174e3c8e2076fd328b213681060301cd21"
   },
   "drive_ids": {
     "coop_checkpoint_folder_id": "1R6cDW2wRFMeLneDN2jC0zAgfthiHwVbj",
@@ -50,7 +50,13 @@
     "archive_folder_id": "1ooFo9lVdupAuBrZLBtlbRovAVSs9OwKJ",
     "a5_pdf_drive_id": "1cyG5dllTS3frhi4Ya8qG9tdlPT-pGpls",
     "a6_pdf_drive_id": "1ig6K6hKLHo24DF_VuA8iI6h0oXJpoxk8",
-    "pocket_pdf_drive_id": "14avES3K4wpkBhxBAZo2O_KNVqaWLGJPf"
+    "pocket_pdf_drive_id": "14avES3K4wpkBhxBAZo2O_KNVqaWLGJPf",
+    "gremlin_champ_l7_drive_id": "18fxbY4cIdxWQ23hz-WP5hjDEZB8OuBVO",
+    "gremlin_champ_l7_train_json_drive_id": "1JQ_bXXAp6Ri2iemG_WA_Nk4Fg8ELsoTm",
+    "gremlin_a5_pdf_drive_id": "1AvC3LYmpgd45ZY_de8pLaTnhPNc1QQV_",
+    "gremlin_a6_pdf_drive_id": "124KD_hsHBGbKtPeCacoocW3mOwiU5QRz",
+    "gremlin_pocket_pdf_drive_id": "1VLiQw_-wwbogMd-Lw9UPbE750NSYU3-G",
+    "gremlin_booklet_pocket_pdf_drive_id": "1_BsLN7YfHDFTm7nACvWX93wfS5M7jOm8"
   },
   "coop_booklet_pages": {
     "01": {
@@ -104,12 +110,73 @@
   },
   "gremlin_booklet_pages": {
     "01": {
-      "webp_sha256": "2019ddc9f41ccaf0186313f1c364aa9a0d6e6117d690a0230d668b4b15507bb7",
-      "status": "DRAFT_PENDING_TUNING"
+      "png_sha256": "e23523074585fd5b84a8ab7b6f69b0d693aae586d71734d50d193d12f3b67d94",
+      "webp_sha256": "0f710c93928a9b82d2c05f9cc1093df27d2b77df4f73eb8dd311d752ff251d40",
+      "status": "FINAL_RETAIL_8PP"
     },
     "02": {
-      "webp_sha256": "3b6b685d81251fedf4e4af72d6659b7269ed11685cd748e8ade20dd5696d21db",
-      "status": "DRAFT_PENDING_TUNING"
+      "png_sha256": "3b0d6f1759b6b70fdd31e81f1740deb94d92124c2a2816daf2a5522f56ce132a",
+      "webp_sha256": "c0738b2fe4a16d464da6c7c4291f98cfd864c7ac26a34272a7ed6bde531f3c96",
+      "status": "FINAL_RETAIL_8PP"
+    },
+    "03": {
+      "png_sha256": "7f2c800c53f1e78ad9a956785fe4c0ebd5ca04dae27abc5c28f268ac3a076488",
+      "webp_sha256": "58860c0b0225df2cb14783a570763ebf5c3db0dccbb57a0db86db3b0344ddfe3",
+      "status": "FINAL_RETAIL_8PP"
+    },
+    "04": {
+      "png_sha256": "ac4548debc090533339785f55e065cfd6d834a4284b16764f5c407b8a7fa3d15",
+      "webp_sha256": "24d7ac88a3da7ead3a3200b1cd9a1d9a5d1fb1c6527bd9997d2a2a26fc50916c",
+      "status": "FINAL_RETAIL_8PP"
+    },
+    "05": {
+      "png_sha256": "95ff96b69cff2347d0a9bab01f2e123b33f2ce45225ac130a39cebbeca8a5d81",
+      "webp_sha256": "8b71052197179160d41ff243c7c76611e559636432361957e6de5cac6bb9a093",
+      "status": "FINAL_RETAIL_8PP"
+    },
+    "06": {
+      "png_sha256": "e16ec9da879487a28002544f4b6bb49c2e0c9dac9af1c51ccb284037f0ad2b9a",
+      "webp_sha256": "f789103c111d1eab786a7ab3e3c99593bf56395adb11c5d73e15f05b64af1f51",
+      "status": "FINAL_RETAIL_8PP"
+    },
+    "07": {
+      "png_sha256": "c490f741b5ffd6af4cc4ea6bad0be16ab330ac894aa964369848a702c0282a00",
+      "webp_sha256": "f2ce61a10e42b55ee385c93c4bd94d1d622413da07c4ad40d7285052735cba6a",
+      "status": "FINAL_RETAIL_8PP"
+    },
+    "08": {
+      "png_sha256": "47a306407951210a5e65515abd9778ecb6b04392ff5eb2f745e140dab79c952f",
+      "webp_sha256": "11a025e9cbb6dc2af4c9a73a3c39b1f0dbddb7e7801a467a75b44546820a43ec",
+      "status": "FINAL_RETAIL_8PP"
+    }
+  },
+  "gremlin_pdfs": {
+    "pocket_2p75x3p75": {
+      "path": "print-pack/04_Small_Booklet/Preparing_for_Shabbat_Gremlin_Rulebook_8pp_Pocket_2.75x3.75.pdf",
+      "sha256": "8ddbfc588060d6c1f4fabdae000446952f6d8d1f09355a563926b9689acfe346",
+      "pages": 8,
+      "size_pt": [
+        198.0,
+        270.0
+      ]
+    },
+    "a4_fold_to_a5_duplex": {
+      "path": "print-pack/04_Small_Booklet/Preparing_for_Shabbat_Gremlin_Rulebook_8pp_A4_Fold_to_A5_Duplex.pdf",
+      "sha256": "db870a1dbce1b83ed1d28d509786d6fd5b130e2d7c782181f68b3f34f0226edd",
+      "pages": 4,
+      "size_pt": [
+        841.9,
+        595.3
+      ]
+    },
+    "a4_cut_fold_to_a6_duplex": {
+      "path": "print-pack/04_Small_Booklet/Preparing_for_Shabbat_Gremlin_Rulebook_8pp_A4_Cut_and_Fold_to_A6_Duplex.pdf",
+      "sha256": "02bb77aae9c14c02582b8f932f99c3b398f26a62772db46a9f83152f035ad896",
+      "pages": 4,
+      "size_pt": [
+        595.3,
+        841.9
+      ]
     }
   }
 }

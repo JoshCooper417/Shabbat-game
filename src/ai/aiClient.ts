@@ -4,17 +4,19 @@ import type { AiWorkerRequest, AiWorkerResponse } from './aiWorker';
 import type { CoopSearchResult } from './coopNet';
 import type { GremlinPlaySearchResult, GremlinTeamSearchResult } from './gremlinNet';
 
-export type AiStrengthPreset = 'FAST' | 'BALANCED' | 'STRONG';
+export type AiStrengthPreset = 'CASUAL' | 'FAST' | 'BALANCED' | 'STRONG';
 
 export const COOP_SIMS_BY_PRESET: Record<AiStrengthPreset, number> = {
+  CASUAL: 15,
   FAST: 30,
   BALANCED: 150,
   STRONG: 500,
 };
 
 export const GREMLIN_SIMS_BY_PRESET: Record<AiStrengthPreset, number> = {
-  FAST: 30,
-  BALANCED: 100,
+  CASUAL: 0,
+  FAST: 40,
+  BALANCED: 120,
   STRONG: 250,
 };
 

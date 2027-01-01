@@ -76,14 +76,14 @@ export function BookletModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={section === 'gremlin' ? 'Shabbat Gremlin Rules (Draft)' : 'Official Cooperative Rulebook'}
+      aria-label={section === 'gremlin' ? 'Official Balagan Gremlin Rulebook' : 'Official Cooperative Rulebook'}
     >
       <div className="modal-card booklet-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header booklet-modal-header">
           <div className="booklet-header-text">
             <h2 className="modal-title">
               {section === 'gremlin'
-                ? 'Shabbat Gremlin Rules (Draft — Tuning Pending)'
+                ? 'Official Balagan Gremlin Rulebook (8 Pages)'
                 : 'Official Cooperative Rulebook (12 Pages)'}
             </h2>
             <div className="booklet-page-subtitle" data-testid="booklet-page-label">
@@ -119,7 +119,7 @@ export function BookletModal({
               className={`btn btn-sm ${section === 'gremlin' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => switchSection('gremlin')}
             >
-              Gremlin Rules (2p Draft)
+              Balagan Gremlin (8p)
             </button>
           </div>
 
@@ -203,13 +203,43 @@ export function BookletModal({
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => switchSection('coop')}
-              >
-                Back to Co-op (12p)
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setPageIdx(0)}
+                >
+                  Cover (p.1)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setPageIdx(3)}
+                >
+                  Setup (p.4)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setPageIdx(6)}
+                >
+                  Dials (p.7)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setPageIdx(7)}
+                >
+                  Quick Ref (p.8)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => switchSection('coop')}
+                >
+                  Back to Co-op (12p)
+                </button>
+              </>
             )}
             <button
               type="button"

@@ -1624,7 +1624,7 @@ def recompute_full_scorecard(
         sub_v0: dict[int, list[float]] = {}
         for r, vr in zip(rows, vr_for_drama):
             gh = int(r["gremlin_helper"])
-            if vr and 0 <= gh < 4:
+            if vr and 0 <= gh <= 4:
                 sub_v0.setdefault(gh, []).append(vr[0])
         ss = 0.0
         cnt = 0
@@ -1737,7 +1737,12 @@ def recompute_full_scorecard(
             if 0 <= gh < 4:
                 sub_wins.setdefault(gh, []).append(y)
         sub_wrs = [sum(vs) / len(vs) for vs in sub_wins.values() if vs]
-        min_sub_n = min(len(vs) for vs in sub_wins.values() if vs) if sub_wins else 1
+        if sub_wins:
+            min_sub_n = min(len(vs) for vs in sub_wins.values() if vs)
+        elif rows and all(int(r["gremlin_helper"]) == 4 for r in rows):
+            min_sub_n = n
+        else:
+            min_sub_n = 1
         variety["subset_gap"] = (max(sub_wrs) - min(sub_wrs)) if sub_wrs else 0.0
 
     computed: dict[str, Any] = {
@@ -1942,6 +1947,8 @@ def validate_stage_logs(
     stage_logs_path: pathlib.Path | None,
     require_present: bool,
     check_vault_disjoint: bool,
+    vault_seed_start: int = VAULT_SEED_START,
+    vault_seed_end: int | None = None,
 ) -> tuple[bool, str, bool]:
     """Returns (ok, detail, skipped)."""
     if stage_logs_path is None:
@@ -1994,16 +2001,25 @@ def validate_stage_logs(
             inter = sorted(stages[a] & stages[b])
             if inter:
                 overlaps.append(f"{a}&{b}={len(inter)}(sample={inter[:5]})")
+        ve = (vault_seed_start + 99) if vault_seed_end is None else vault_seed_end
         vault_overlaps = []
         if check_vault_disjoint:
+            active_vault_seeds = frozenset(range(vault_seed_start, ve + 1))
+            is_default_vault = (vault_seed_start, ve) == (VAULT_SEED_START, VAULT_SEED_END)
             for k, v in sorted(stages.items()):
-                inter = sorted(v & VAULT_SEEDS)
-                if inter:
-                    vault_overlaps.append(f"{k}&vault={len(inter)}(sample={inter[:5]})")
+                spent_inter = sorted(v & VAULT_SEEDS)
+                if spent_inter:
+                    tag = "vault" if is_default_vault else f"vault_spent_{VAULT_SEED_START}_{VAULT_SEED_END}"
+                    vault_overlaps.append(f"{k}&{tag}={len(spent_inter)}(sample={spent_inter[:5]})")
+                if not is_default_vault:
+                    cur_inter = sorted(v & active_vault_seeds)
+                    if cur_inter:
+                        vault_overlaps.append(f"{k}&vault_{vault_seed_start}_{ve}={len(cur_inter)}(sample={cur_inter[:5]})")
         ok = not dup_names and not empty and not overlaps and not vault_overlaps and not sha_mismatches
         sizes = {k: len(v) for k, v in sorted(stages.items())}
         detail = (
-            f"stages={sizes} dup_names={dup_names} empty={empty} "
+            f"stages={sizes} vault_range={vault_seed_start}..{ve} spent_vault={VAULT_SEED_START}..{VAULT_SEED_END} "
+            f"dup_names={dup_names} empty={empty} "
             f"overlaps={overlaps} vault_overlaps={vault_overlaps} sha_mismatches={sha_mismatches}"
         )
         return ok, detail, False
@@ -2230,12 +2246,18 @@ def probe3_full_12rubric_audit(
     ledger_path: pathlib.Path,
     stage_logs_path: pathlib.Path | None,
     mode: str,
+    vault_seed_start: int = VAULT_SEED_START,
+    vault_seed_end: int | None = None,
 ) -> list[dict[str, Any]]:
     probe = "probe3"
     if not ledger_path.exists():
         rec.record(probe, "ledger_load", False, f"missing ledger: {ledger_path}")
         ok, detail, skipped = validate_stage_logs(
-            stage_logs_path, require_present=(mode == "promotion"), check_vault_disjoint=(mode == "promotion")
+            stage_logs_path,
+            require_present=(mode == "promotion"),
+            check_vault_disjoint=(mode == "promotion"),
+            vault_seed_start=vault_seed_start,
+            vault_seed_end=vault_seed_end,
         )
         if skipped:
             rec.skip(probe, "stage_logs_disjoint", detail)
@@ -2280,6 +2302,8 @@ def probe3_full_12rubric_audit(
         stage_logs_path,
         require_present=(mode == "promotion"),
         check_vault_disjoint=(mode == "promotion"),
+        vault_seed_start=vault_seed_start,
+        vault_seed_end=vault_seed_end,
     )
     if skipped:
         rec.skip(probe, "stage_logs_disjoint", detail)
@@ -4007,21 +4031,40 @@ def probe_vault(
     vault_model: pathlib.Path | None = None,
     vault_manifest: pathlib.Path | None = None,
     vault_coop_bin: pathlib.Path | None = None,
+    vault_grem_bin: pathlib.Path | None = None,
+    vault_seed_start: int = VAULT_SEED_START,
+    vault_seed_end: int | None = None,
 ) -> None:
     probe = "vault"
+    ve = (vault_seed_start + 99) if vault_seed_end is None else vault_seed_end
+    check_name = f"sealed_holdout_{vault_seed_start}_{ve}"
+    if vault_seed_start < VAULT_SEED_START or ve != vault_seed_start + 99:
+        rec.record(
+            probe,
+            check_name,
+            False,
+            f"invalid vault range {vault_seed_start}..{ve} (must start >= {VAULT_SEED_START} and span 100 seeds)",
+        )
+        return
     if run_mode != "promotion":
-        rec.skip(probe, "sealed_holdout_9001_9100", "runs only in --mode promotion")
+        rec.skip(probe, check_name, "runs only in --mode promotion")
         return
 
-    sl_ok, sl_detail, _ = validate_stage_logs(stage_logs_path, require_present=True, check_vault_disjoint=True)
+    sl_ok, sl_detail, _ = validate_stage_logs(
+        stage_logs_path,
+        require_present=True,
+        check_vault_disjoint=True,
+        vault_seed_start=vault_seed_start,
+        vault_seed_end=ve,
+    )
     if not sl_ok:
-        rec.record(probe, "sealed_holdout_9001_9100", False, f"stage_logs_failed: {sl_detail}")
+        rec.record(probe, check_name, False, f"stage_logs_failed: {sl_detail}")
         return
 
     if vault_candidate is not None:
         cfg, cerr = try_load_json(vault_candidate)
         if cfg is None or not isinstance(cfg, dict):
-            rec.record(probe, "sealed_holdout_9001_9100", False, f"bad vault candidate: {cerr}")
+            rec.record(probe, check_name, False, f"bad vault candidate: {cerr}")
             return
     else:
         cfg = coop_ruleset(15, 6, "crunch3_only_final", difficulty="STANDARD", event_draw_on_clock_remaining=3)
@@ -4032,28 +4075,28 @@ def probe_vault(
     expected_model_sha: str | None = None
     if vault_model is not None:
         if not vault_model.is_file():
-            rec.record(probe, "sealed_holdout_9001_9100", False, f"vault_model not found: {vault_model}")
+            rec.record(probe, check_name, False, f"vault_model not found: {vault_model}")
             return
         model_path = vault_model
         expected_model_sha = file_sha256(vault_model)
         if vault_manifest is not None:
             if not vault_manifest.is_file():
-                rec.record(probe, "sealed_holdout_9001_9100", False, f"vault_manifest not found: {vault_manifest}")
+                rec.record(probe, check_name, False, f"vault_manifest not found: {vault_manifest}")
                 return
             manifest_path = vault_manifest
         else:
             train_json_path = pathlib.Path(str(vault_model) + ".train.json")
             if not train_json_path.is_file():
-                rec.record(probe, "sealed_holdout_9001_9100", False, f"missing sidecar train metadata: {train_json_path}")
+                rec.record(probe, check_name, False, f"missing sidecar train metadata: {train_json_path}")
                 return
             tj, tj_err = try_load_json(train_json_path)
             if not isinstance(tj, dict) or not isinstance(tj.get("support_manifest"), dict):
-                rec.record(probe, "sealed_holdout_9001_9100", False, f"missing support_manifest dict in {train_json_path}: {tj_err}")
+                rec.record(probe, check_name, False, f"missing support_manifest dict in {train_json_path}: {tj_err}")
                 return
             sm = tj["support_manifest"]
             sm_sha = sm.get("model_sha256")
             if sm_sha != expected_model_sha:
-                rec.record(probe, "sealed_holdout_9001_9100", False, f"support_manifest.model_sha256={sm_sha!r} != vault_model sha256={expected_model_sha}")
+                rec.record(probe, check_name, False, f"support_manifest.model_sha256={sm_sha!r} != vault_model sha256={expected_model_sha}")
                 return
             manifest_path = write_json(tmp / "vault_support_manifest.json", sm)
     else:
@@ -4061,10 +4104,17 @@ def probe_vault(
         manifest_path = paths.grem_manifest if is_1v3 else paths.coop_manifest
 
     selected_coop_bin: pathlib.Path | None = None
-    if not is_1v3:
+    selected_grem_bin: pathlib.Path | None = None
+    if is_1v3:
+        if vault_grem_bin is not None:
+            if not vault_grem_bin.is_file():
+                rec.record(probe, check_name, False, f"vault_grem_bin not found: {vault_grem_bin}")
+                return
+            selected_grem_bin = vault_grem_bin
+    else:
         if vault_coop_bin is not None:
             if not vault_coop_bin.is_file():
-                rec.record(probe, "sealed_holdout_9001_9100", False, f"vault_coop_bin not found: {vault_coop_bin}")
+                rec.record(probe, check_name, False, f"vault_coop_bin not found: {vault_coop_bin}")
                 return
             selected_coop_bin = vault_coop_bin
         elif vault_model is not None:
@@ -4076,7 +4126,7 @@ def probe_vault(
                     if magic == 0x4D415A32 and version == 4 and (slot_dim, glob_dim, acts_dim) != (32, 144, 46):
                         selected_coop_bin = paths.coop_spare_bin
             except OSError as exc:
-                rec.record(probe, "sealed_holdout_9001_9100", False, f"failed reading vault_model header: {exc}")
+                rec.record(probe, check_name, False, f"failed reading vault_model header: {exc}")
                 return
 
     cfg_p = write_json(tmp / "vault_cfg.json", cfg)
@@ -4088,7 +4138,7 @@ def probe_vault(
         "--model", str(model_path),
         "--config-json" if is_1v3 else "--ruleset-json", str(cfg_p),
         "--master-sims", "150" if is_1v3 else "200",
-        "--seed-start", str(VAULT_SEED_START), "--seed-end", str(VAULT_SEED_END),
+        "--seed-start", str(vault_seed_start), "--seed-end", str(ve),
         "--threads", "4",
         "--support-manifest", str(manifest_path),
         "--max-fiddliness", "4.0",
@@ -4096,15 +4146,17 @@ def probe_vault(
     ]
     if selected_coop_bin is not None:
         cmd += ["--coop-bin", str(selected_coop_bin)]
+    if selected_grem_bin is not None:
+        cmd += ["--grem-bin", str(selected_grem_bin)]
     if not is_1v3:
         cmd += ["--oracle-beam1", "800", "--oracle-beam2", "4000"]
     proc = run_cmd(cmd, timeout=900)
     if proc.returncode != 0 or not out_p.exists():
-        rec.record(probe, "sealed_holdout_9001_9100", False, f"rc={proc.returncode} {tail_output(proc)}")
+        rec.record(probe, check_name, False, f"rc={proc.returncode} {tail_output(proc)}")
         return
     sc, err = try_load_json(out_p)
     if sc is None or not isinstance(sc, dict):
-        rec.record(probe, "sealed_holdout_9001_9100", False, f"JSON err: {err}")
+        rec.record(probe, check_name, False, f"JSON err: {err}")
         return
     _, h_issues, _, _ = check_ledger_entry_hygiene(sc, set())
     master_name = "master_master.json" if is_1v3 else "master.json"
@@ -4113,6 +4165,8 @@ def probe_vault(
     sha_issues: list[str] = []
     seed_ok = False
     vr_len_ok = False
+    w_mc: float | None = None
+    w_cm: float | None = None
     try:
         _, recount_diffs = recompute_full_scorecard(
             rdir,
@@ -4124,8 +4178,13 @@ def probe_vault(
         )
         mraw = load_json(rdir / master_name)
         mrows = mraw["rows"]
-        seed_ok = [int(r["seed"]) for r in mrows] == list(range(VAULT_SEED_START, VAULT_SEED_END + 1))
+        seed_ok = [int(r["seed"]) for r in mrows] == list(range(vault_seed_start, ve + 1))
         vr_len_ok = len(mrows) == 100 and all(len(r.get("v_r", [])) == int(r["rounds_played"]) for r in mrows)
+        if is_1v3:
+            mc_rows = load_json(rdir / "master_child.json").get("rows", [])
+            cm_rows = load_json(rdir / "child_master.json").get("rows", [])
+            w_mc = (sum(1 for r in mc_rows if bool(r["won"])) / len(mc_rows)) if mc_rows else None
+            w_cm = (sum(1 for r in cm_rows if bool(r["won"])) / len(cm_rows)) if cm_rows else None
         if expected_model_sha is not None:
             sha_files = (
                 ("master_master.json", "mix_master.json", "child_master.json", "master_child.json")
@@ -4144,12 +4203,17 @@ def probe_vault(
     ok = not h_issues and not recount_diffs and not sha_issues and seed_ok and vr_len_ok and stale_abs and g.get("passed") is True
     rec.record(
         probe,
-        "sealed_holdout_9001_9100",
+        check_name,
         ok,
-        f"mode={v_mode} w_master={sc.get('skill', {}).get('w_master')} tcheb={sc.get('tchebycheff_loss')} "
-        f"net_health={sc.get('net_health')} passed={g.get('passed')} failed={g.get('failed')} "
+        f"vault_range={vault_seed_start}..{ve} spent_vault={VAULT_SEED_START}..{VAULT_SEED_END} "
+        f"mode={v_mode} w_master={sc.get('skill', {}).get('w_master')} w_mc={w_mc} w_cm={w_cm} "
+        f"tcheb={sc.get('tchebycheff_loss')} skill={sc.get('skill')} fairness={sc.get('fairness')} "
+        f"agency={sc.get('agency')} drama={sc.get('drama')} pacing={sc.get('pacing')} "
+        f"net_health={sc.get('net_health')} passed={g.get('passed')} failed={g.get('failed')} flags={fl} "
         f"hygiene={h_issues} seed_ok={seed_ok} vr_len_ok={vr_len_ok} sha_issues={sha_issues} "
-        f"coop_bin={selected_coop_bin.name if selected_coop_bin else 'default'} recount_diffs={recount_diffs}",
+        f"coop_bin={selected_coop_bin.name if selected_coop_bin else 'default'} "
+        f"grem_bin={selected_grem_bin.name if selected_grem_bin else 'default'} "
+        f"pillars={sc.get('pillars')} variety={sc.get('variety')} recount_diffs={recount_diffs}",
     )
 
 
@@ -4172,11 +4236,21 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--vault-model", type=pathlib.Path, default=None, help="Optional trained .bin checkpoint for sealed holdout vault 9001..9100")
     ap.add_argument("--vault-manifest", type=pathlib.Path, default=None, help="Optional support manifest JSON for --vault-model")
     ap.add_argument("--vault-coop-bin", type=pathlib.Path, default=None, help="Optional Co-op binary passed via --coop-bin to scorecard.py eval-and-score")
+    ap.add_argument("--vault-grem-bin", type=pathlib.Path, default=None, help="Optional Gremlin binary passed via --grem-bin to scorecard.py eval-and-score")
+    ap.add_argument("--vault-seed-start", type=int, default=VAULT_SEED_START, help="Start seed for 100-seed sealed holdout vault (must be >= 9001; end = start + 99; default 9001)")
     return ap.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    if args.vault_seed_start < VAULT_SEED_START:
+        print(
+            f"ERROR: --vault-seed-start must be >= {VAULT_SEED_START}, got {args.vault_seed_start}",
+            file=sys.stderr,
+        )
+        return 2
+    vault_seed_start = int(args.vault_seed_start)
+    vault_seed_end = vault_seed_start + 99
     if args.probes is None:
         selected = set(ALL_PROBES)
     else:
@@ -4204,7 +4278,14 @@ def main() -> int:
         tmp = pathlib.Path(tmpdir)
         if "probe3" in selected:
             ledger_entries = probe3_full_12rubric_audit(
-                paths, rec, args.audit_dir, args.ledger, args.stage_logs, args.mode
+                paths,
+                rec,
+                args.audit_dir,
+                args.ledger,
+                args.stage_logs,
+                args.mode,
+                vault_seed_start=vault_seed_start,
+                vault_seed_end=vault_seed_end,
             )
         elif args.ledger.exists() and (selected & {"probe2", "probe2b", "probe1b"}):
             for ln in args.ledger.read_text(encoding="utf-8").splitlines():
@@ -4236,6 +4317,9 @@ def main() -> int:
                 vault_model=args.vault_model,
                 vault_manifest=args.vault_manifest,
                 vault_coop_bin=args.vault_coop_bin,
+                vault_grem_bin=args.vault_grem_bin,
+                vault_seed_start=vault_seed_start,
+                vault_seed_end=vault_seed_end,
             )
 
     n_pass = sum(1 for r in rec.results if r["status"] == "PASS")

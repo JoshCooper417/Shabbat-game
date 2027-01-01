@@ -924,6 +924,146 @@ class TestTextPlayCLI(unittest.TestCase):
             self.assertIn("[0]", cur_g)
             self.assertIn("[8]", cur_g)
 
+    def test_gremlin_text_play_human_freedom_and_recap(self) -> None:
+        def _pick(out: str, substr: str) -> str:
+            for ln in out.splitlines():
+                st = ln.strip()
+                if ": " in st:
+                    idx, rest = st.split(": ", 1)
+                    if idx.isdigit() and substr in rest:
+                        return idx
+            raise AssertionError(f"Action containing {substr!r} not found in:\n{out}")
+
+        with tempfile.TemporaryDirectory() as td:
+            cfg = _write_json(td, "gc_tp.json", {
+                "total_chores": 10, "rhythm": "end3", "grem_plays": 3, "start_tools": 3,
+            })
+
+            # 1) Team side: readable labels, public piles, zero leaks, < 2000 bytes, full Gremlin recap
+            sess_t = str(Path(td) / "gt_full.sess")
+            rt0 = _run([
+                str(GREMLIN_AZ), "--text-play", "--config-json", cfg,
+                "--seed", "1001", "--side", "team",
+                "--model", str(GREM_MODEL), "--ai-sims", "10", "--session", sess_t,
+            ])
+            self.assertEqual(rt0.returncode, 0, rt0.stderr)
+            self.assertLess(len(rt0.stdout), 2000)
+            self.assertIn("Pile:M=", rt0.stdout)
+            self.assertIn("TF=", rt0.stdout)
+            self.assertIn("Chores:", rt0.stdout)
+            self.assertNotIn("Your Hand", rt0.stdout)
+            self.assertNotRegex(rt0.stdout, r"card\s+[0-2]:")
+            self.assertNotRegex(rt0.stdout, r"\b(pickup|snack|give|take)\s+\d")
+            self.assertIn("MOVE(s", rt0.stdout)
+            self.assertIn("END_TURN", rt0.stdout)
+
+            # Advance across Team's 3 turns to trigger Gremlin AI round and verify full Recap
+            cur = rt0.stdout
+            saw_recap = False
+            for _ in range(8):
+                r_nxt = _run([
+                    str(GREMLIN_AZ), "--text-play", "--session", sess_t,
+                    "--model", str(GREM_MODEL), "--ai-sims", "10",
+                    "--move", _pick(cur, "END_TURN"),
+                ])
+                self.assertEqual(r_nxt.returncode, 0, r_nxt.stderr)
+                self.assertLess(len(r_nxt.stdout), 2000)
+                self.assertNotIn("Your Hand", r_nxt.stdout)
+                self.assertNotRegex(r_nxt.stdout, r"card\s+[0-2]:")
+                cur = r_nxt.stdout
+                if "Recap:" in cur and cur.count("GREM [") >= 3:
+                    saw_recap = True
+                    break
+            self.assertTrue(saw_recap, f"Expected full 3-play Gremlin Recap in Team view:\n{cur}")
+
+            # 2) Gremlin side: readable hand/moves, full Team Recap, public piles, < 2000 bytes
+            sess_g = str(Path(td) / "gg_full.sess")
+            rg0 = _run([
+                str(GREMLIN_AZ), "--text-play", "--config-json", cfg,
+                "--seed", "1001", "--side", "gremlin",
+                "--model", str(GREM_MODEL), "--ai-sims", "10", "--session", sess_g,
+            ])
+            self.assertEqual(rg0.returncode, 0, rg0.stderr)
+            self.assertLess(len(rg0.stdout), 2000)
+            self.assertIn("Recap:", rg0.stdout)
+            self.assertIn("Pile:M=", rg0.stdout)
+            self.assertIn("Your Hand", rg0.stdout)
+            self.assertIn("PLAY card ", rg0.stdout)
+            self.assertNotRegex(rg0.stdout, r"\bplay\s+[0-2]\s+\d")
+
+            # Play Gremlin to GAME_OVER and check final board rendering
+            cur_g = rg0.stdout
+            for _ in range(30):
+                if "GAME_OVER:" in cur_g:
+                    break
+                rg_step = _run([
+                    str(GREMLIN_AZ), "--text-play", "--session", sess_g,
+                    "--model", str(GREM_MODEL), "--ai-sims", "10", "--move", "0",
+                ])
+                self.assertEqual(rg_step.returncode, 0, rg_step.stderr)
+                cur_g = rg_step.stdout
+            self.assertIn("GAME_OVER:", cur_g)
+            self.assertIn("Rooms:", cur_g)
+            self.assertIn("Pos:", cur_g)
+            self.assertIn("Loss=", cur_g)
+
+            # 3) AP=0 Free Handoff window: keep turn open with GIVE/TAKE + END_TURN
+            # Scan a few seeds to find a Team turn where active Helper can PICKUP an errand
+            # (AP 2->1) and MOVE onto a teammate's room (AP 1->0) or SNACK a teammate in (AP 1->0).
+            checked_ap0 = False
+            for seed in range(1001, 1040):
+                sess_ho = str(Path(td) / f"ho_{seed}.sess")
+                r0 = _run([
+                    str(GREMLIN_AZ), "--text-play", "--config-json", cfg,
+                    "--seed", str(seed), "--side", "team",
+                    "--model", str(GREM_MODEL), "--ai-sims", "10", "--session", sess_ho,
+                ])
+                if r0.returncode != 0 or "PICKUP(" not in r0.stdout or "AP=2/2" not in r0.stdout:
+                    continue
+                r1 = _run([
+                    str(GREMLIN_AZ), "--text-play", "--session", sess_ho,
+                    "--model", str(GREM_MODEL), "--ai-sims", "10",
+                    "--move", _pick(r0.stdout, "PICKUP("),
+                ])
+                if r1.returncode != 0 or "AP=1/2" not in r1.stdout:
+                    continue
+                # Prefer SNACK(teammate) or MOVE into a teammate's slot
+                snack_line = next((ln for ln in r1.stdout.splitlines() if ": SNACK(" in ln), None)
+                move_to_mate = None
+                if not snack_line:
+                    # Parse Pos line to find teammates' slots
+                    pos_line = next((ln for ln in r1.stdout.splitlines() if "| Pos:" in ln), "")
+                    grem_name = next((p.split("=")[1] for p in r1.stdout.splitlines()[0:3] for p in p.split() if p.startswith("Grem=")), "")
+                    mate_slots = []
+                    if "| Pos:" in pos_line:
+                        for tok in pos_line.split("| Pos:", 1)[1].split():
+                            if "(G)" in tok or "@" not in tok:
+                                continue
+                            nm, sl = tok.split("@", 1)
+                            if nm != grem_name and nm not in r1.stdout.split("Act=", 1)[1].split("@", 1)[0]:
+                                mate_slots.append(sl)
+                    for sl in mate_slots:
+                        cand = next((ln for ln in r1.stdout.splitlines() if f": MOVE({sl} " in ln), None)
+                        if cand:
+                            move_to_mate = cand
+                            break
+                chosen_line = snack_line or move_to_mate
+                if not chosen_line:
+                    continue
+                mid = chosen_line.strip().split(":", 1)[0]
+                r2 = _run([
+                    str(GREMLIN_AZ), "--text-play", "--session", sess_ho,
+                    "--model", str(GREM_MODEL), "--ai-sims", "10", "--move", mid,
+                ])
+                self.assertEqual(r2.returncode, 0, r2.stderr)
+                self.assertIn("AP=0/2", r2.stdout)
+                self.assertIn("GIVE(", r2.stdout)
+                self.assertIn("END_TURN", r2.stdout)
+                self.assertIn("AP:0 free actions", r2.stdout)
+                checked_ap0 = True
+                break
+            self.assertTrue(checked_ap0, "Could not exercise AP=0 free handoff window in seeds 1001..1039")
+
 
 if __name__ == "__main__":
     unittest.main()

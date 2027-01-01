@@ -47,8 +47,14 @@ export const BOOKLET_PAGES: readonly { page: number; title: string; image: strin
 ];
 
 export const GREMLIN_BOOKLET_PAGES: readonly { page: number; title: string; image: string }[] = [
-  { page: 1, title: 'Bonus: The Friday Balagan Gremlin', image: 'assets/booklet/gremlin_booklet_page_01.webp' },
-  { page: 2, title: 'Gremlin rules and skill dial', image: 'assets/booklet/gremlin_booklet_page_02.webp' },
+  { page: 1, title: 'Cover', image: 'assets/booklet/gremlin_booklet_page_01.webp' },
+  { page: 2, title: 'Welcome & how to win', image: 'assets/booklet/gremlin_booklet_page_02.webp' },
+  { page: 3, title: "Team Shabbat's turn", image: 'assets/booklet/gremlin_booklet_page_03.webp' },
+  { page: 4, title: 'Setup (5 quick steps)', image: 'assets/booklet/gremlin_booklet_page_04.webp' },
+  { page: 5, title: 'Table layout', image: 'assets/booklet/gremlin_booklet_page_05.webp' },
+  { page: 6, title: "The Gremlin's turn", image: 'assets/booklet/gremlin_booklet_page_06.webp' },
+  { page: 7, title: 'Matchup dials & tricky moments', image: 'assets/booklet/gremlin_booklet_page_07.webp' },
+  { page: 8, title: 'Tabletop quick reference', image: 'assets/booklet/gremlin_booklet_page_08.webp' },
 ];
 
 export const ZONE_META: Record<ZoneId, ZoneMeta> = {

@@ -7,8 +7,13 @@ import {
   SEAT_ORDER,
   SHARED_BACKS,
 } from '../data/cards';
-import { GremlinControlMode } from '../engine/gremlin';
-import { DifficultyId, HelperId } from '../engine/types';
+import {
+  GREMLIN_PRESET_ORDER,
+  GREMLIN_PRESETS,
+  GremlinControlMode,
+  GremlinPresetId,
+} from '../engine/gremlin';
+import { DifficultyId } from '../engine/types';
 import { InspectedCard } from './CardInspectModal';
 
 export type GameModeId = 'COOP' | 'GREMLIN';
@@ -21,7 +26,7 @@ interface StartScreenProps {
   aiStrength: AiStrengthPreset;
   gremlinControlMode: GremlinControlMode;
   gremlinMissions: number;
-  gremlinHelperChoice: HelperId | 'RANDOM';
+  gremlinPreset: GremlinPresetId;
   onSelectMode: (m: GameModeId) => void;
   onSelectDifficulty: (d: DifficultyId) => void;
   onChangeCustomMissions: (n: number | null) => void;
@@ -29,7 +34,7 @@ interface StartScreenProps {
   onSelectAiStrength: (s: AiStrengthPreset) => void;
   onSelectGremlinControlMode: (m: GremlinControlMode) => void;
   onSelectGremlinMissions: (n: number) => void;
-  onSelectGremlinHelper: (h: HelperId | 'RANDOM') => void;
+  onSelectGremlinPreset: (p: GremlinPresetId) => void;
   onStartGame: () => void;
   onStartGremlinGame: () => void;
   onOpenBooklet: (page?: number, section?: 'coop' | 'gremlin') => void;
@@ -38,8 +43,9 @@ interface StartScreenProps {
 }
 
 const DIFF_ORDER: DifficultyId[] = ['BEGINNER', 'STANDARD', 'HARD'];
-const GREMLIN_MISSION_DIALS = [8, 9, 10, 11];
+const GREMLIN_MISSION_DIALS = [12, 13, 14, 15, 16];
 const AI_STRENGTHS: { id: AiStrengthPreset; label: string }[] = [
+  { id: 'CASUAL', label: 'Casual' },
   { id: 'FAST', label: 'Fast' },
   { id: 'BALANCED', label: 'Balanced' },
   { id: 'STRONG', label: 'Strong' },
@@ -53,7 +59,7 @@ export function StartScreen({
   aiStrength,
   gremlinControlMode,
   gremlinMissions,
-  gremlinHelperChoice,
+  gremlinPreset,
   onSelectMode,
   onSelectDifficulty,
   onChangeCustomMissions,
@@ -61,7 +67,7 @@ export function StartScreen({
   onSelectAiStrength,
   onSelectGremlinControlMode,
   onSelectGremlinMissions,
-  onSelectGremlinHelper,
+  onSelectGremlinPreset,
   onStartGame,
   onStartGremlinGame,
   onOpenBooklet,
@@ -70,6 +76,7 @@ export function StartScreen({
 }: StartScreenProps) {
   const activeCfg = DIFFICULTY_CONFIGS[difficulty];
   const effectiveMissions = customMissions ?? activeCfg.totalChores;
+  const activePreset = GREMLIN_PRESETS[gremlinPreset];
 
   return (
     <main className="start-screen">
@@ -82,7 +89,9 @@ export function StartScreen({
               className="start-cover-img"
             />
           </div>
-          <div className="start-cover-caption">1 to 4 Players · Ages 6+ · 15 to 20 Min</div>
+          <div className="start-cover-caption">
+            {mode === 'GREMLIN' ? '2 to 5 Players' : '1 to 4 Players'} · Ages 6+ · 15 to 20 Min
+          </div>
         </div>
 
         <div className="start-config">
@@ -91,7 +100,7 @@ export function StartScreen({
           <p className="start-lead">
             <strong>Work together as Abba, Nael, Mommy, and Mekimi</strong> to finish every{' '}
             <strong>Mission</strong> with <strong>0 Red Blocked rooms</strong> before{' '}
-            <strong>Shabbat Begins!</strong> flips on the Clock, or play the 1-versus-3{' '}
+            <strong>Shabbat Begins!</strong> flips on the Clock, or play the 1-versus-4{' '}
             <strong>Friday Balagan Gremlin</strong> bonus mode.
           </p>
 
@@ -114,7 +123,7 @@ export function StartScreen({
               className={`mode-tab-btn ${mode === 'GREMLIN' ? 'selected' : ''}`}
               onClick={() => onSelectMode('GREMLIN')}
             >
-              The Friday Balagan Gremlin! (1v3)
+              The Friday Balagan Gremlin! (1v4)
             </button>
           </div>
 
@@ -245,10 +254,15 @@ export function StartScreen({
           ) : (
             <div className="gremlin-setup-panel" data-testid="gremlin-setup-panel">
               <p className="panel-hint">
-                <strong>1-versus-3 Bonus Mode:</strong> 1 randomly drawn Helper causes balagan by
-                playing 3 Slow-Downs in a row after all 3 Team Helpers act (drawing 1 replacement
-                after each play to keep 3 cards). Team wins on the last Mission; Gremlin wins
-                immediately on <em>Shabbat Begins!</em> or 5 Red Blocked rooms.
+                <strong>All 4 Helpers vs. The Gremlin (1v4):</strong> All 9 rooms start Cluttered,
+                <strong> Nael starts with Mommy</strong>, and you use{' '}
+                <strong>{activePreset.clockLen} Clocks</strong>.{' '}
+                {activePreset.r1GremSkip
+                  ? 'The Gremlin skips Round 1 and wakes up at the end of Round 1 with 3 Slow-Down cards. '
+                  : 'The Gremlin plays 1 Slow-Down card after each Helper turn starting in Round 1. '}
+                Team wins on the <strong>{gremlinMissions}th Mission</strong>; Gremlin wins
+                immediately on <strong>{activePreset.balaganLimit} Red Blocked rooms</strong> or{' '}
+                <em>Shabbat Begins!</em>
               </p>
 
               <div className="gremlin-setup-group">
@@ -275,7 +289,33 @@ export function StartScreen({
               </div>
 
               <div className="gremlin-setup-group">
-                <span className="stepper-label">Mission Skill Dial:</span>
+                <span className="stepper-label">Table Matchup Dial:</span>
+                <div className="pill-row">
+                  {GREMLIN_PRESET_ORDER.map((id) => {
+                    const p = GREMLIN_PRESETS[id];
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        data-testid={`gremlin-preset-${id}`}
+                        className={`btn btn-xs ${gremlinPreset === id ? 'btn-gold' : 'btn-secondary'}`}
+                        onClick={() => {
+                          onSelectGremlinPreset(id);
+                          onSelectGremlinMissions(p.totalMissions);
+                        }}
+                      >
+                        {p.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="panel-hint" data-testid="gremlin-preset-desc" style={{ marginTop: 4 }}>
+                  <strong>{activePreset.label}:</strong> {activePreset.description}
+                </p>
+              </div>
+
+              <div className="gremlin-setup-group">
+                <span className="stepper-label">Mission Count:</span>
                 <div className="pill-row">
                   {GREMLIN_MISSION_DIALS.map((n) => (
                     <button
@@ -285,32 +325,7 @@ export function StartScreen({
                       className={`btn btn-xs ${gremlinMissions === n ? 'btn-gold' : 'btn-secondary'}`}
                       onClick={() => onSelectGremlinMissions(n)}
                     >
-                      {n} Missions{n === 10 ? ' (Default)' : ''}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="gremlin-setup-group">
-                <span className="stepper-label">Gremlin Helper:</span>
-                <div className="pill-row">
-                  <button
-                    type="button"
-                    data-testid="gremlin-helper-RANDOM"
-                    className={`btn btn-xs ${gremlinHelperChoice === 'RANDOM' ? 'btn-gold' : 'btn-secondary'}`}
-                    onClick={() => onSelectGremlinHelper('RANDOM')}
-                  >
-                    Random (Official)
-                  </button>
-                  {SEAT_ORDER.map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      data-testid={`gremlin-helper-${id}`}
-                      className={`btn btn-xs ${gremlinHelperChoice === id ? 'btn-gold' : 'btn-secondary'}`}
-                      onClick={() => onSelectGremlinHelper(id)}
-                    >
-                      {HELPER_DEFS[id].name}
+                      {n} Missions{n === 14 ? ' (Standard)' : ''}
                     </button>
                   ))}
                 </div>
@@ -328,7 +343,15 @@ export function StartScreen({
                         className={`btn btn-xs ${aiStrength === s.id ? 'btn-gold' : 'btn-secondary'}`}
                         onClick={() => onSelectAiStrength(s.id)}
                       >
-                        {s.label} ({s.id === 'FAST' ? '30' : s.id === 'BALANCED' ? '100' : '250'} sims)
+                        {s.label} (
+                        {s.id === 'CASUAL'
+                          ? 'Playful'
+                          : s.id === 'FAST'
+                            ? '40 sims'
+                            : s.id === 'BALANCED'
+                              ? '120 sims'
+                              : '250 sims'}
+                        )
                       </button>
                     ))}
                   </div>
@@ -342,14 +365,14 @@ export function StartScreen({
                   data-testid="start-gremlin-btn"
                   onClick={onStartGremlinGame}
                 >
-                  Start Balagan Gremlin ({gremlinMissions} Missions)
+                  Start Balagan Gremlin ({activePreset.shortLabel} · {gremlinMissions} Missions)
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => onOpenBooklet(1, 'gremlin')}
                 >
-                  Read Gremlin Rules (2p)
+                  Read Gremlin Rules
                 </button>
               </div>
             </div>

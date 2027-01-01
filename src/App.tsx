@@ -26,6 +26,7 @@ import { assetUrl, DIFFICULTY_CONFIGS, HELPER_DEFS, SEAT_ORDER, TABLE_WOOD_IMAGE
 import {
   GremlinControlMode,
   GremlinGameState,
+  GremlinPresetId,
   acknowledgeGremlinPrivacyCurtain,
   applyGremlinPlay,
   applyGremlinTeamAction,
@@ -50,7 +51,7 @@ import {
   applySubstepChoice,
 } from './engine/reducer';
 import { createInitialGameState } from './engine/setup';
-import { DifficultyId, GameState, HelperId } from './engine/types';
+import { DifficultyId, GameState } from './engine/types';
 
 declare global {
   interface Window {
@@ -80,8 +81,8 @@ export default function App() {
   const [coachEnabled, setCoachEnabled] = useState(true);
   const [aiStrength, setAiStrength] = useState<AiStrengthPreset>('BALANCED');
   const [gremlinControlMode, setGremlinControlMode] = useState<GremlinControlMode>('PASS_AND_PLAY');
-  const [gremlinMissions, setGremlinMissions] = useState<number>(10);
-  const [gremlinHelperChoice, setGremlinHelperChoice] = useState<HelperId | 'RANDOM'>('RANDOM');
+  const [gremlinMissions, setGremlinMissions] = useState<number>(14);
+  const [gremlinPreset, setGremlinPreset] = useState<GremlinPresetId>('STANDARD');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [gameState, setGameState] = useState<GameState | null>(null);
@@ -249,9 +250,9 @@ export default function App() {
           const playedCard = gremlinState.gremlinHand[res.cardIndex];
           const targetRoom = gremlinState.rooms[res.targetSlot];
           setGremlinAiStatus(
-            `AI Gremlin (${HELPER_DEFS[gremlinState.gremlinHelperId].name}): ${
-              playedCard?.title ?? 'Slow-Down'
-            } → ${targetRoom?.card.name ?? 'room'}`,
+            `AI Gremlin: ${playedCard?.title ?? 'Slow-Down'} → ${
+              targetRoom?.card.name ?? 'room'
+            }`,
           );
           setGremlinState((prev) =>
             prev && prev.phase === 'GREMLIN_TURN'
@@ -330,8 +331,8 @@ export default function App() {
     resetAiState();
     const fresh = createGremlinGameState({
       seed: getSeedFromUrl(),
+      presetId: gremlinPreset,
       totalMissions: gremlinMissions,
-      gremlinHelperId: gremlinHelperChoice === 'RANDOM' ? undefined : gremlinHelperChoice,
       controlMode: gremlinControlMode,
     });
     setGameState(null);
@@ -689,13 +690,22 @@ export default function App() {
             type="button"
             className="nav-btn"
             data-testid="nav-howto-btn"
-            title="Opens Kid's Guide (Page 11 of 12)"
-            onClick={() => openBooklet(11, 'coop')}
+            title={
+              gremlinState
+                ? 'Opens Gremlin Quick Reference (Page 8 of 8)'
+                : "Opens Kid's Guide (Page 11 of 12)"
+            }
+            onClick={() => (gremlinState ? openBooklet(8, 'gremlin') : openBooklet(11, 'coop'))}
           >
             How to Play
           </button>
-          <button type="button" className="nav-btn" data-testid="nav-rulebook-btn" onClick={() => openBooklet(1, 'coop')}>
-            Rulebook (12p)
+          <button
+            type="button"
+            className="nav-btn"
+            data-testid="nav-rulebook-btn"
+            onClick={() => (gremlinState ? openBooklet(1, 'gremlin') : openBooklet(1, 'coop'))}
+          >
+            {gremlinState ? 'Rulebook (8p)' : 'Rulebook (12p)'}
           </button>
           <button
             type="button"
@@ -762,7 +772,7 @@ export default function App() {
           aiStrength={aiStrength}
           gremlinControlMode={gremlinControlMode}
           gremlinMissions={gremlinMissions}
-          gremlinHelperChoice={gremlinHelperChoice}
+          gremlinPreset={gremlinPreset}
           onSelectMode={setStartMode}
           onSelectDifficulty={setSelectedDifficulty}
           onChangeCustomMissions={setCustomMissions}
@@ -770,7 +780,7 @@ export default function App() {
           onSelectAiStrength={setAiStrength}
           onSelectGremlinControlMode={setGremlinControlMode}
           onSelectGremlinMissions={setGremlinMissions}
-          onSelectGremlinHelper={setGremlinHelperChoice}
+          onSelectGremlinPreset={setGremlinPreset}
           onStartGame={() => startNewGame(selectedDifficulty)}
           onStartGremlinGame={startNewGremlinGame}
           onOpenBooklet={openBooklet}

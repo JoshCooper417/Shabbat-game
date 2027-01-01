@@ -12,7 +12,8 @@ make -C sim_cpp all
 echo "=== [2/4] Running baseline C++ test suites ==="
 make -C sim_cpp test
 ./sim_cpp/build/shabbat_gremlin_az --test
-./sim_cpp/build/shabbat_gremlin_az --verify-ts-parity sim/tests/gremlin_ts_parity_golden.json
+./sim_cpp/build/shabbat_gremlin4_az --test
+./sim_cpp/build/shabbat_gremlin4_az --verify-ts-parity sim/tests/gremlin_ts_parity_golden.json
 
 echo "=== [2b] Running cross-stack C++ <-> TypeScript parity runner (Node 22 native) ==="
 node tests/ts_parity_runner.mjs

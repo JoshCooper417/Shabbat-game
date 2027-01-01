@@ -9,6 +9,10 @@ import {
   getGremlinLegalPlays,
   getGremlinTeamActions,
   getGremlinTeamLegalMoves,
+  gremlinRhythmIndex,
+  remGremPlaysFrom,
+  remTeamHelpersAfter,
+  stepsPerRoundFor,
 } from '../engine/gremlin';
 import { mulberry32, shuffleWithRng } from '../engine/helpers';
 import { HelperId, SlowDownCardDef, ZoneId } from '../engine/types';
@@ -29,8 +33,9 @@ export interface GremlinWeights {
   grem: Float32Array;
 }
 
-export const GAZ_SLOT_DIM = 32;
-export const GAZ_GLOB_DIM = 96;
+// GAZ2_ALL4_MODE dimensions: 36 slot features, 112 global features, 63 global Team policy slots (55 active)
+export const GAZ_SLOT_DIM = 36;
+export const GAZ_GLOB_DIM = 112;
 export const GAZ_CFEAT_DIM = 16;
 export const GAZ2_D = 80;
 export const GAZ2_BLOCKS = 3;
@@ -38,7 +43,8 @@ export const GAZ2_TRUNK_IN = GAZ2_D * 4; // 320
 export const GAZ2_TRUNK_HID = 128;
 export const GAZ2_VAL_OUT = 4;
 export const GAZ_TEAM_ACTS = 73;
-export const GAZ_T_GLOB_ACTS = 55;
+export const GAZ_T_ACTIVE_GLOB_ACTS = 55;
+export const GAZ_T_GLOB_ACTS = 63; // 55 active + 8 spare
 export const GAZ2_T_SLOT_IN = GAZ2_D + GAZ2_TRUNK_HID; // 208
 export const GAZ_T_POL_SHID = 48;
 export const GAZ2_G_POL_IN = GAZ2_D + GAZ2_TRUNK_HID + GAZ_CFEAT_DIM; // 224
@@ -78,7 +84,7 @@ const OFF_W_VAL = OFF_B_TRUNK + GAZ2_TRUNK_HID;
 const OFF_B_VAL = OFF_W_VAL + GAZ2_VAL_OUT * GAZ2_TRUNK_HID;
 const OFF_POL_HEAD = OFF_B_VAL + GAZ2_VAL_OUT;
 
-// Team policy head offsets (224,029 total params)
+// Team policy head offsets (226,661 total params)
 const OFF_T_PS1 = OFF_POL_HEAD;
 const OFF_T_BS1 = OFF_T_PS1 + GAZ_T_POL_SHID * GAZ2_T_SLOT_IN;
 const OFF_T_PS2 = OFF_T_BS1 + GAZ_T_POL_SHID;
@@ -87,7 +93,7 @@ const OFF_T_PG = OFF_T_BS2 + 2;
 const OFF_T_BG = OFF_T_PG + GAZ_T_GLOB_ACTS * GAZ2_TRUNK_HID;
 export const GAZ2_TEAM_PARAM_COUNT = OFF_T_BG + GAZ_T_GLOB_ACTS;
 
-// Gremlin policy head offsets (217,653 total params)
+// Gremlin policy head offsets (219,253 total params)
 const OFF_G_P1 = OFF_POL_HEAD;
 const OFF_G_BP1 = OFF_G_P1 + GAZ_G_POL_HID * GAZ2_G_POL_IN;
 const OFF_G_P2 = OFF_G_BP1 + GAZ_G_POL_HID;
@@ -192,6 +198,16 @@ export function parseGremlinWeights(json: GremlinWeightsJson): GremlinWeights {
   if (json.format !== 'GAZ2_INT8') {
     throw new Error(`Expected GAZ2_INT8 weights, got ${json.format}`);
   }
+  if (
+    json.dims &&
+    (json.dims.slot !== GAZ_SLOT_DIM ||
+      json.dims.glob !== GAZ_GLOB_DIM ||
+      json.dims.t_glob_acts !== GAZ_T_GLOB_ACTS)
+  ) {
+    throw new Error(
+      `Unexpected GAZ2 dims: got slot=${json.dims.slot} glob=${json.dims.glob} t_glob_acts=${json.dims.t_glob_acts}`,
+    );
+  }
   const teamMats: Array<{ off: number; rows: number; cols: number }> = [];
   appendTrunkMats(teamMats);
   teamMats.push({ off: OFF_T_PS1, rows: GAZ_T_POL_SHID, cols: GAZ2_T_SLOT_IN });
@@ -232,8 +248,8 @@ function helperDist(hIdx: number, a: number, b: number): number {
 }
 
 export interface GazObsFeat {
-  slot: Float32Array; // 9 * 32 = 288
-  glob: Float32Array; // 96
+  slot: Float32Array; // 9 * 36 = 324
+  glob: Float32Array; // 112
   roomZones: Uint8Array; // 9
   activeSlot: number; // 0..8
 }
@@ -254,14 +270,14 @@ function slowZones(card: SlowDownCardDef): { z1: number; z2: number; isDouble: b
 }
 
 /**
- * Strictly zero-cheating Team observation features (never reads gremlinHand, gremlinDeck, toolDeck, or choreDeck).
+ * Strictly zero-cheating Team observation features matching sim_cpp/src/gremlin_az.cpp (GAZ2_ALL4_MODE 36x112).
+ * Never reads gremlinHand, gremlinDeck, toolDeck, or choreDeck.
  */
 export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat {
   const slot = new Float32Array(9 * GAZ_SLOT_DIM);
   const glob = new Float32Array(GAZ_GLOB_DIM);
   const roomZones = new Uint8Array(9);
 
-  const gHelper = HELPER_TO_IDX[state.gremlinHelperId];
   const actHelper = HELPER_TO_IDX[state.activeHelperId];
   const actSl = state.helpers[state.activeHelperId].slotIndex;
 
@@ -316,7 +332,6 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
 
   let carriedTot = 0;
   for (let h = 0; h < 4; h++) {
-    if (h === gHelper) continue;
     const carried = state.helpers[SEAT_ORDER[h]].carriedErrands;
     carriedTot += carried.length;
     for (const c of carried) {
@@ -344,10 +359,10 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
     for (let h = 0; h < 4; h++) {
       if (state.helpers[SEAT_ORDER[h]].slotIndex === sl) {
         slot[b + 7 + h] = 1.0;
-        if (h !== gHelper) teamHere++;
+        teamHere++;
       }
     }
-    slot[b + 11] = state.helpers[state.gremlinHelperId].slotIndex === sl ? 1.0 : 0.0;
+    slot[b + 11] = state.gremlinPos === sl ? 1.0 : 0.0;
     slot[b + 12] = actSl === sl ? 1.0 : 0.0;
     slot[b + 13] = teamHere > 0 ? 1.0 : 0.0;
     slot[b + 14] = helperDist(actHelper, actSl, sl) * 0.25;
@@ -356,14 +371,13 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
     slot[b + 17] = zDelAct[z] * 0.5;
     slot[b + 18] = zDelAll[z] * 0.5;
     slot[b + 19] = zcnt[z] === 1 ? 1.0 : 0.0;
-    // Spatial/tactical slot features (20..31)
     slot[b + 20] = sl === 4 ? 1.0 : 0.0;
     slot[b + 21] = sl === 0 || sl === 2 || sl === 6 || sl === 8 ? 1.0 : 0.0;
     slot[b + 22] = ORTHO_NEIGHBORS[sl].length * 0.25;
-    const abbaG = gHelper !== 0 && state.helpers.ABBA.slotIndex === sl && st === 1;
+    const abbaG = state.helpers.ABBA.slotIndex === sl && st === 1;
     const willB = st === 1 && !abbaG;
     if (willB) clutUnguarded++;
-    const naelB = gHelper !== 1 && state.helpers.NAEL.slotIndex === sl && st === 1 && teamHere >= 2;
+    const naelB = state.helpers.NAEL.slotIndex === sl && st === 1 && teamHere >= 2;
     slot[b + 23] = abbaG ? 1.0 : 0.0;
     slot[b + 24] = willB ? 1.0 : 0.0;
     slot[b + 25] = naelB ? 1.0 : 0.0;
@@ -371,7 +385,6 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
     slot[b + 27] = fclrZ[z] === sl ? 1.0 : 0.0;
     let minTd = 4;
     for (let h = 0; h < 4; h++) {
-      if (h === gHelper) continue;
       const d = helperDist(h, state.helpers[SEAT_ORDER[h]].slotIndex, sl);
       if (d < minTd) minTd = d;
     }
@@ -379,11 +392,13 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
     slot[b + 29] = zBlk[z] * 0.333333;
     slot[b + 30] = zClut[z] * 0.333333;
     slot[b + 31] = zClr[z] * 0.333333;
+    // slots 32..35 remain 0.0 matching C++
   }
 
   const tot = Math.max(1, state.totalMissionsTarget);
   const clen = Math.max(1, state.clockRow.length);
-  const blim = 5;
+  const blim = Math.max(1, state.balaganLimit);
+  const spr = Math.max(1, stepsPerRoundFor(state.rhythm, state.gremPlays, state.r1GremSkip, state.round));
   const clockRem = state.clockRow.filter((c) => !c.flipped).length;
 
   glob[0] = state.doneChores.length / tot;
@@ -395,12 +410,12 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
   glob[6] = blkCnt / blim;
   glob[7] = clutCnt / 6.0;
   glob[8] = blim / 5.0;
-  glob[9] = state.stepInRound / 6.0;
+  glob[9] = state.stepInRound / spr;
   glob[10] = state.actionsRemaining * 0.5;
   glob[11] = actHelper === 2 && !state.mommyFreeErrandUsed ? 1.0 : 0.0;
   glob[12] =
     state.phase === 'TEAM_SUBSTEP' && state.pendingSubstep?.kind === 'ICE_COFFEE_PICK' ? 1.0 : 0.0;
-  glob[13 + gHelper] = 1.0;
+  // g[13..16] = 0 for BALAGAN_GREMLIN (gremlin_helper == 4)
   glob[17 + actHelper] = 1.0;
   for (const t of state.readyTools) glob[21 + TOOL_KIND_TO_IDX[t.kind]] += 1.0 / 3.0;
   glob[24] = state.toolDeck.length * 0.1;
@@ -421,10 +436,10 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
     discMask |= 1 << TIME_FLIES_SLOW_IDX;
   }
   glob[33] = carriedTot / 6.0;
-  glob[34] = 3.0 / 3.0;
-  glob[35] = 3.0 / 3.0;
-  glob[36] = 1.0;
-  glob[37] = 2.0 / 3.0;
+  glob[34] = 0.0; // rhythm >= 4 && rhythm < 8
+  glob[35] = state.gremPlays / 3.0;
+  glob[36] = 1.0; // tool_on_team_chore = true
+  glob[37] = 2.0 / 3.0; // start_tools = 2
 
   // 38..49: Exact Zero-Cheating Gremlin Unseen Slow-Down Card Counting
   const unseenSz = [0, 0, 0, 0];
@@ -458,7 +473,7 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
   for (let z = 0; z < 4; z++) glob[45 + z] = Math.min(1.0, unseenHits[z] * hScale);
   glob[49] = unseenTot / 18.0;
 
-  // 50..57: Exact Unseen Mission Deck Zone Demand
+  // 50..57: Exact Unseen Mission Deck Zone Demand (all_team_chores = false)
   const uTc = [0, 0, 0, 0];
   const uErr = [0, 0, 0, 0];
   let uM = 0;
@@ -490,9 +505,7 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
       const da = helperDist(actHelper, actSl, sl) + (st === 1 && actHelper !== 2 ? 1 : 0);
       if (da < m1) m1 = da;
       for (let h1 = 0; h1 < 4; h1++) {
-        if (h1 === gHelper) continue;
         for (let h2 = h1 + 1; h2 < 4; h2++) {
-          if (h2 === gHelper) continue;
           const pen = st === 1 && h1 !== 1 && h2 !== 1 ? 1 : 0;
           const d =
             helperDist(h1, state.helpers[SEAT_ORDER[h1]].slotIndex, sl) +
@@ -508,27 +521,56 @@ export function extractGremlinTeamFeatures(state: GremlinGameState): GazObsFeat 
   }
 
   // 86..95: Tempo & Tactical Flags
-  const remTeamAp = state.actionsRemaining + Math.max(0, 2 - state.stepInRound) * 2;
-  glob[86] = remTeamAp / 6.0;
+  const remTeam = remTeamHelpersAfter(
+    state.rhythm,
+    state.gremPlays,
+    state.r1GremSkip,
+    state.stepInRound,
+    state.round,
+  );
+  const remGrem = remGremPlaysFrom(
+    state.rhythm,
+    state.gremPlays,
+    state.r1GremSkip,
+    state.stepInRound,
+    state.round,
+  );
+  const remTeamAp = state.actionsRemaining + remTeam * 2;
+  glob[86] = remTeamAp / 8.0;
   glob[87] = Math.max(0, blim - blkCnt) / 5.0;
   glob[88] = clutUnguarded / 6.0;
-  for (let h = 0; h < 4; h++) glob[89 + h] = h !== gHelper ? 1.0 : 0.0;
+  for (let h = 0; h < 4; h++) glob[89 + h] = 1.0; // all 4 Helpers on Team
   glob[93] = clockRem <= 1 ? 1.0 : 0.0;
   glob[94] = clockRem <= 2 ? 1.0 : 0.0;
   glob[95] = state.choreDeck.length === 0 ? 1.0 : 0.0;
+
+  // 96..111: GAZ2_ALL4_MODE spare global features
+  glob[96] = 1.0; // gremlin_helper == 4
+  glob[97] = state.stepInRound / spr;
+  glob[98] = state.gremPlays / 5.0;
+  glob[99] = remTeam / 4.0;
+  glob[100] = remGrem / 5.0;
+  const rIdx = gremlinRhythmIndex(state.rhythm);
+  if (rIdx >= 4 && rIdx <= 7) glob[101 + (rIdx - 4)] = 1.0;
+  glob[106] = 0.0; // (chore_row_size - 4) * 0.5
+  glob[107] = (state.startClutter - 2) * 0.25;
+  glob[108] = state.naelWithMommy ? -0.5 : 0.0;
+  glob[109] = 0.0; // all_team_chores = false
+  glob[110] = 0.0; // grem_hand_size - 3
+  glob[111] = 0.0; // dt_choose_both = false
 
   return { slot, glob, roomZones, activeSlot: actSl };
 }
 
 /**
- * Strictly zero-cheating Gremlin observation features (never reads toolDeck or choreDeck order; g[24] = 0).
+ * Strictly zero-cheating Gremlin observation features matching sim_cpp/src/gremlin_az.cpp (GAZ2_ALL4_MODE 36x112).
+ * Never reads toolDeck or choreDeck order; g[24] = 0.
  */
 export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
   const slot = new Float32Array(9 * GAZ_SLOT_DIM);
   const glob = new Float32Array(GAZ_GLOB_DIM);
   const roomZones = new Uint8Array(9);
 
-  const gHelper = HELPER_TO_IDX[state.gremlinHelperId];
   const zcnt = [0, 0, 0, 0];
   const zClr = [0, 0, 0, 0];
   const zClut = [0, 0, 0, 0];
@@ -571,7 +613,6 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
   }
   let carriedTot = 0;
   for (let h = 0; h < 4; h++) {
-    if (h === gHelper) continue;
     const carried = state.helpers[SEAT_ORDER[h]].carriedErrands;
     carriedTot += carried.length;
     for (const c of carried) {
@@ -596,10 +637,10 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
     for (let h = 0; h < 4; h++) {
       if (state.helpers[SEAT_ORDER[h]].slotIndex === sl) {
         slot[b + 7 + h] = 1.0;
-        if (h !== gHelper) teamHere++;
+        teamHere++;
       }
     }
-    slot[b + 11] = state.helpers[state.gremlinHelperId].slotIndex === sl ? 1.0 : 0.0;
+    slot[b + 11] = state.gremlinPos === sl ? 1.0 : 0.0;
     slot[b + 12] = 0.0;
     slot[b + 13] = teamHere > 0 ? 1.0 : 0.0;
     slot[b + 14] = 0.0;
@@ -611,10 +652,10 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
     slot[b + 20] = sl === 4 ? 1.0 : 0.0;
     slot[b + 21] = sl === 0 || sl === 2 || sl === 6 || sl === 8 ? 1.0 : 0.0;
     slot[b + 22] = ORTHO_NEIGHBORS[sl].length * 0.25;
-    const abbaG = gHelper !== 0 && state.helpers.ABBA.slotIndex === sl && st === 1;
+    const abbaG = state.helpers.ABBA.slotIndex === sl && st === 1;
     const willB = st === 1 && !abbaG;
     if (willB) clutUnguarded++;
-    const naelB = gHelper !== 1 && state.helpers.NAEL.slotIndex === sl && st === 1 && teamHere >= 2;
+    const naelB = state.helpers.NAEL.slotIndex === sl && st === 1 && teamHere >= 2;
     slot[b + 23] = abbaG ? 1.0 : 0.0;
     slot[b + 24] = willB ? 1.0 : 0.0;
     slot[b + 25] = naelB ? 1.0 : 0.0;
@@ -622,7 +663,6 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
     slot[b + 27] = fclrZ[z] === sl ? 1.0 : 0.0;
     let minTd = 4;
     for (let h = 0; h < 4; h++) {
-      if (h === gHelper) continue;
       const d = helperDist(h, state.helpers[SEAT_ORDER[h]].slotIndex, sl);
       if (d < minTd) minTd = d;
     }
@@ -630,11 +670,13 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
     slot[b + 29] = zBlk[z] * 0.333333;
     slot[b + 30] = zClut[z] * 0.333333;
     slot[b + 31] = zClr[z] * 0.333333;
+    // slots 32..35 remain 0.0 matching C++
   }
 
   const tot = Math.max(1, state.totalMissionsTarget);
   const clen = Math.max(1, state.clockRow.length);
-  const blim = 5;
+  const blim = Math.max(1, state.balaganLimit);
+  const spr = Math.max(1, stepsPerRoundFor(state.rhythm, state.gremPlays, state.r1GremSkip, state.round));
   const clockRem = state.clockRow.filter((c) => !c.flipped).length;
 
   glob[0] = state.doneChores.length / tot;
@@ -646,12 +688,12 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
   glob[6] = blkCnt / blim;
   glob[7] = clutCnt / 6.0;
   glob[8] = blim / 5.0;
-  glob[9] = state.stepInRound / 6.0;
-  glob[13 + gHelper] = 1.0;
+  glob[9] = state.stepInRound / spr;
+  // g[13..16] = 0 for BALAGAN_GREMLIN
   const rtCounts = [0, 0, 0];
   for (const t of state.readyTools) rtCounts[TOOL_KIND_TO_IDX[t.kind]]++;
   for (let k = 0; k < 3; k++) glob[21 + k] = rtCounts[k] / 3.0;
-  glob[24] = 0.0; // hidden from Gremlin
+  glob[24] = 0.0; // tool deck hidden from Gremlin
   glob[25] = state.boxedTools.length / 3.0;
   glob[26] = state.gremlinHand.length / 3.0;
   glob[27] = state.gremlinDeck.length / 18.0;
@@ -669,8 +711,8 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
     knownOut |= 1 << TIME_FLIES_SLOW_IDX;
   }
   glob[33] = carriedTot / 6.0;
-  glob[34] = 3.0 / 3.0;
-  glob[35] = 3.0 / 3.0;
+  glob[34] = 0.0;
+  glob[35] = state.gremPlays / 3.0;
   glob[36] = 1.0;
   glob[37] = 2.0 / 3.0;
 
@@ -717,9 +759,7 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
       if (roomZones[sl] !== z || roomStates[sl] === 2) continue;
       const st = roomStates[sl];
       for (let h1 = 0; h1 < 4; h1++) {
-        if (h1 === gHelper) continue;
         for (let h2 = h1 + 1; h2 < 4; h2++) {
-          if (h2 === gHelper) continue;
           const pen = st === 1 && h1 !== 1 && h2 !== 1 ? 1 : 0;
           const d =
             helperDist(h1, state.helpers[SEAT_ORDER[h1]].slotIndex, sl) +
@@ -735,20 +775,49 @@ export function extractGremlinOwnFeatures(state: GremlinGameState): GazObsFeat {
   }
 
   // 86..95: Gremlin Tempo & Tactical Flags
-  const playsRem = Math.max(1, 6 - state.stepInRound);
-  glob[86] = playsRem / 3.0;
+  const remTeam = remTeamHelpersAfter(
+    state.rhythm,
+    state.gremPlays,
+    state.r1GremSkip,
+    state.stepInRound,
+    state.round,
+  );
+  const remGrem = remGremPlaysFrom(
+    state.rhythm,
+    state.gremPlays,
+    state.r1GremSkip,
+    state.stepInRound,
+    state.round,
+  );
+  const playsRem = Math.max(1, remGrem);
+  glob[86] = playsRem / 4.0;
   glob[87] = Math.max(0, blim - blkCnt) / 5.0;
   glob[88] = clutUnguarded / 6.0;
-  for (let h = 0; h < 4; h++) glob[89 + h] = h !== gHelper ? 1.0 : 0.0;
+  for (let h = 0; h < 4; h++) glob[89 + h] = 1.0;
   glob[93] = clockRem <= 1 ? 1.0 : 0.0;
   glob[94] = clockRem <= 2 ? 1.0 : 0.0;
   glob[95] = state.doneChores.length + state.choreRow.length + carriedTot >= tot ? 1.0 : 0.0;
+
+  // 96..111: GAZ2_ALL4_MODE spare global features
+  glob[96] = 1.0;
+  glob[97] = state.stepInRound / spr;
+  glob[98] = state.gremPlays / 5.0;
+  glob[99] = remTeam / 4.0;
+  glob[100] = remGrem / 5.0;
+  const rIdx = gremlinRhythmIndex(state.rhythm);
+  if (rIdx >= 4 && rIdx <= 7) glob[101 + (rIdx - 4)] = 1.0;
+  glob[106] = 0.0;
+  glob[107] = (state.startClutter - 2) * 0.25;
+  glob[108] = state.naelWithMommy ? -0.5 : 0.0;
+  glob[109] = 0.0;
+  glob[110] = 0.0;
+  glob[111] = 0.0;
 
   return {
     slot,
     glob,
     roomZones,
-    activeSlot: state.helpers[state.gremlinHelperId].slotIndex,
+    activeSlot: state.gremlinPos,
   };
 }
 
@@ -793,6 +862,24 @@ function rmsNormInto(
   for (let i = 0; i < D; i++) out[outOff + i] = x[xOff + i] * invRms * p[gOff + i];
 }
 
+// Module-level scratch buffers (single-threaded per JS/Worker call; eliminates GC churn in IS-MCTS)
+const _zoneCountsBuf = new Int32Array(4);
+const _hBufA = new Float32Array(9 * GAZ2_D);
+const _hBufB = new Float32Array(9 * GAZ2_D);
+const _gBufA = new Float32Array(GAZ2_D);
+const _gBufB = new Float32Array(GAZ2_D);
+const _zMeanBuf = new Float32Array(4 * GAZ2_D);
+const _gProjBuf = new Float32Array(GAZ2_D);
+const _catBuf = new Float32Array(3 * GAZ2_D);
+const _z1Buf = new Float32Array(GAZ2_D);
+const _resSBuf = new Float32Array(GAZ2_D);
+const _gPoolBuf = new Float32Array(3 * GAZ2_D);
+const _resGBuf = new Float32Array(GAZ2_D);
+const _trunkInBuf = new Float32Array(GAZ2_TRUNK_IN);
+const _trunkHBuf = new Float32Array(GAZ2_TRUNK_HID);
+const _hPartTBuf = new Float32Array(GAZ_T_POL_SHID);
+const _hPartGBuf = new Float32Array(GAZ_G_POL_HID);
+
 function gazTrunkForward(
   p: Float32Array,
   f: GazObsFeat,
@@ -800,10 +887,13 @@ function gazTrunkForward(
   const D = GAZ2_D;
   const inv9 = 1 / 9;
 
-  const zoneCounts = [0, 0, 0, 0];
-  for (let sl = 0; sl < 9; sl++) zoneCounts[f.roomZones[sl] & 3]++;
+  _zoneCountsBuf[0] = 0;
+  _zoneCountsBuf[1] = 0;
+  _zoneCountsBuf[2] = 0;
+  _zoneCountsBuf[3] = 0;
+  for (let sl = 0; sl < 9; sl++) _zoneCountsBuf[f.roomZones[sl] & 3]++;
 
-  let H = new Float32Array(9 * D);
+  let H = _hBufA;
   for (let sl = 0; sl < 9; sl++) {
     const xOff = sl * GAZ_SLOT_DIM;
     const hOff = sl * D;
@@ -815,7 +905,7 @@ function gazTrunkForward(
     }
   }
 
-  let g = new Float32Array(D);
+  let g = _gBufA;
   for (let o = 0; o < D; o++) {
     let s = p[OFF_B_GLOB + o];
     const row = OFF_W_GLOB + o * GAZ_GLOB_DIM;
@@ -823,15 +913,15 @@ function gazTrunkForward(
     g[o] = s > 0 ? s : 0;
   }
 
-  let HNext = new Float32Array(9 * D);
-  let gNext = new Float32Array(D);
-  const zMean = new Float32Array(4 * D);
-  const gProj = new Float32Array(D);
-  const cat = new Float32Array(3 * D);
-  const z1 = new Float32Array(D);
-  const resS = new Float32Array(D);
-  const gPool = new Float32Array(3 * D);
-  const resG = new Float32Array(D);
+  let HNext = _hBufB;
+  let gNext = _gBufB;
+  const zMean = _zMeanBuf;
+  const gProj = _gProjBuf;
+  const cat = _catBuf;
+  const z1 = _z1Buf;
+  const resS = _resSBuf;
+  const gPool = _gPoolBuf;
+  const resG = _resGBuf;
 
   for (let b = 0; b < GAZ2_BLOCKS; b++) {
     const bo = OFF_BLOCKS + b * BLOCK_SZ;
@@ -852,8 +942,8 @@ function gazTrunkForward(
       for (let i = 0; i < D; i++) zMean[zOff + i] += H[hOff + i];
     }
     for (let z = 0; z < 4; z++) {
-      if (zoneCounts[z] > 0) {
-        const invZc = 1 / zoneCounts[z];
+      if (_zoneCountsBuf[z] > 0) {
+        const invZc = 1 / _zoneCountsBuf[z];
         const zOff = z * D;
         for (let i = 0; i < D; i++) zMean[zOff + i] *= invZc;
       }
@@ -925,7 +1015,7 @@ function gazTrunkForward(
     gNext = tmpG;
   }
 
-  const trunkIn = new Float32Array(GAZ2_TRUNK_IN);
+  const trunkIn = _trunkInBuf;
   for (let i = 0; i < D; i++) {
     let sum = 0;
     let mx = -1e30;
@@ -942,7 +1032,7 @@ function gazTrunkForward(
   const aslOff = asl * D;
   for (let i = 0; i < D; i++) trunkIn[3 * D + i] = H[aslOff + i];
 
-  const trunkH = new Float32Array(GAZ2_TRUNK_HID);
+  const trunkH = _trunkHBuf;
   for (let o = 0; o < GAZ2_TRUNK_HID; o++) {
     let s = p[OFF_B_TRUNK + o];
     const row = OFF_W_TRUNK + o * GAZ2_TRUNK_IN;
@@ -969,7 +1059,7 @@ export function evalGazTeamBoth(
   const value = sigmoid(vz);
 
   const logits = new Float32Array(GAZ_TEAM_ACTS);
-  const hPart = new Float32Array(GAZ_T_POL_SHID);
+  const hPart = _hPartTBuf;
   for (let j = 0; j < GAZ_T_POL_SHID; j++) {
     let s = params[OFF_T_BS1 + j];
     const rowH = OFF_T_PS1 + j * GAZ2_T_SLOT_IN + GAZ2_D;
@@ -993,7 +1083,8 @@ export function evalGazTeamBoth(
     logits[9 + sl] = s1;
   }
 
-  for (let a = 0; a < GAZ_T_GLOB_ACTS; a++) {
+  // Only first 55 global policy rows are active (remaining 8 are spare capacity)
+  for (let a = 0; a < GAZ_T_ACTIVE_GLOB_ACTS; a++) {
     let l = params[OFF_T_BG + a];
     const row = OFF_T_PG + a * GAZ2_TRUNK_HID;
     for (let i = 0; i < GAZ2_TRUNK_HID; i++) l += trunkH[i] * params[row + i];
@@ -1021,7 +1112,7 @@ export function evalGazGremlinBoth(
   if (actionCodes.length === 0) return { value, logits };
 
   const cfeats = hand.map(fillCardFeat);
-  const hPart = new Float32Array(GAZ_G_POL_HID);
+  const hPart = _hPartGBuf;
   for (let j = 0; j < GAZ_G_POL_HID; j++) {
     let s = params[OFF_G_BP1 + j];
     const rowH = OFF_G_P1 + j * GAZ2_G_POL_IN + GAZ2_D;
@@ -1217,38 +1308,303 @@ function determinizeForGremlin(state: GremlinGameState, rng: () => number): Grem
   };
 }
 
-function stepRolloutGaz(cur: GremlinGameState, weights: GremlinWeights): GremlinGameState {
-  if (cur.phase === 'TEAM_TURN' || cur.phase === 'TEAM_SUBSTEP') {
-    const acts = getGremlinTeamActionMappings(cur);
-    if (acts.length === 0) return cur;
-    const logits = evalGazTeamPolicyLogits(weights.team, extractGremlinTeamFeatures(cur));
-    let best = acts[0];
-    let bestL = -1e30;
-    for (const a of acts) {
-      if (logits[a.code] > bestL) {
-        bestL = logits[a.code];
-        best = a;
+const GAZ_C_PUCT = 0.85;
+const GAZ_FPU_RED = 0.15;
+const GAZ_MAX_DEPTH = 12;
+
+interface GremTreeEdge {
+  code: number;
+  label: string;
+  prior: number;
+  visits: number;
+  valueSum: number;
+  avail: number;
+}
+
+interface GremTreeNode {
+  isTeam: boolean;
+  vPrior: number;
+  expanded: boolean;
+  visits: number;
+  valueSum: number;
+  edges: GremTreeEdge[];
+  children: Map<number, Map<string, GremTreeNode>>;
+}
+
+function makeGremTreeNode(isTeam: boolean): GremTreeNode {
+  return {
+    isTeam,
+    vPrior: 0.5,
+    expanded: false,
+    visits: 0,
+    valueSum: 0,
+    edges: [],
+    children: new Map(),
+  };
+}
+
+function obsKeyTeam(s: GremlinGameState): string {
+  const rooms = s.rooms.map((r) => r.state[0]).join('');
+  let helpers = '';
+  for (let h = 0; h < 4; h++) {
+    const hs = s.helpers[SEAT_ORDER[h]];
+    helpers += `${hs.slotIndex}:${hs.carriedErrands.map((e) => e.id).sort().join(',')}|`;
+  }
+  const row = s.choreRow.map((c) => c.id).sort().join(',');
+  const tools = s.readyTools.map((t) => t.kind[0]).sort().join('');
+  const clkF = s.clockRow.reduce((acc, c) => acc + (c.flipped ? 1 : 0), 0);
+  const sub =
+    s.phase === 'TEAM_SUBSTEP' && s.pendingSubstep
+      ? s.pendingSubstep.kind === 'ICE_COFFEE_PICK'
+        ? `IC:${s.pendingSubstep.selectedSlots.join(',')}`
+        : 'SN'
+      : '';
+  return `T|${s.round}|${s.stepInRound}|${s.activeHelperId}|${s.actionsRemaining}|${s.mommyFreeErrandUsed ? 1 : 0}|${rooms}|${helpers}|${s.doneChores.length}|${row}|${tools}|${s.clockShields.length}|${clkF}|${s.gremlinDiscard.length}|${s.boxedSlowDowns.length}|${sub}`;
+}
+
+function obsKeyGrem(s: GremlinGameState): string {
+  const rooms = s.rooms.map((r) => r.state[0]).join('');
+  let helpers = '';
+  for (let h = 0; h < 4; h++) {
+    const hs = s.helpers[SEAT_ORDER[h]];
+    helpers += `${hs.slotIndex}:${hs.carriedErrands.map((e) => e.id).sort().join(',')}|`;
+  }
+  const row = s.choreRow.map((c) => c.id).sort().join(',');
+  const tools = s.readyTools.map((t) => t.kind[0]).sort().join('');
+  const clkF = s.clockRow.reduce((acc, c) => acc + (c.flipped ? 1 : 0), 0);
+  const hand = s.gremlinHand.map((c) => c.id).sort().join(',');
+  return `G|${s.round}|${s.stepInRound}|${s.gremlinPlaysRemaining}|${rooms}|${helpers}|${s.doneChores.length}|${row}|${tools}|${s.clockShields.length}|${clkF}|${s.gremlinDiscard.length}|${s.boxedSlowDowns.length}|${hand}`;
+}
+
+function expandTeamNode(
+  node: GremTreeNode,
+  s: GremlinGameState,
+  weights: GremlinWeights,
+): number {
+  const acts = getGremlinTeamActionMappings(s);
+  if (acts.length === 0) {
+    node.expanded = true;
+    node.vPrior = 0.0;
+    return 0.0;
+  }
+  const { value, logits } = evalGazTeamBoth(weights.team, extractGremlinTeamFeatures(s));
+  let maxL = -1e30;
+  for (const a of acts) if (logits[a.code] > maxL) maxL = logits[a.code];
+  let sumE = 0;
+  const edges: GremTreeEdge[] = acts.map((a) => {
+    const e = Math.exp(Math.max(-30, logits[a.code] - maxL));
+    sumE += e;
+    return { code: a.code, label: a.label, prior: e, visits: 0, valueSum: 0, avail: 0 };
+  });
+  const inv = sumE > 0 ? 1 / sumE : 1 / edges.length;
+  for (const e of edges) e.prior *= inv;
+  node.edges = edges;
+  node.vPrior = value;
+  node.expanded = true;
+  return value;
+}
+
+function expandGremNode(
+  node: GremTreeNode,
+  s: GremlinGameState,
+  weights: GremlinWeights,
+): number {
+  const plays = getGremlinLegalPlays(s);
+  if (plays.length === 0) {
+    node.expanded = true;
+    node.vPrior = 0.0;
+    return 1.0;
+  }
+  const codes = plays.map((p) => p.actionCode);
+  const { value, logits } = evalGazGremlinBoth(
+    weights.grem,
+    extractGremlinOwnFeatures(s),
+    s.gremlinHand,
+    codes,
+  );
+  let maxL = -1e30;
+  for (let i = 0; i < logits.length; i++) if (logits[i] > maxL) maxL = logits[i];
+  let sumE = 0;
+  const edges: GremTreeEdge[] = plays.map((p, i) => {
+    const e = Math.exp(Math.max(-30, logits[i] - maxL));
+    sumE += e;
+    return { code: p.actionCode, label: p.roomName, prior: e, visits: 0, valueSum: 0, avail: 0 };
+  });
+  const inv = sumE > 0 ? 1 / sumE : 1 / edges.length;
+  for (const e of edges) e.prior *= inv;
+  node.edges = edges;
+  node.vPrior = value;
+  node.expanded = true;
+  return 1.0 - value;
+}
+
+function findOrCreateChild(
+  parent: GremTreeNode,
+  edgeCode: number,
+  isTeam: boolean,
+  key: string,
+): GremTreeNode {
+  let bucket = parent.children.get(edgeCode);
+  if (!bucket) {
+    bucket = new Map();
+    parent.children.set(edgeCode, bucket);
+  }
+  let child = bucket.get(key);
+  if (!child) {
+    child = makeGremTreeNode(isTeam);
+    bucket.set(key, child);
+  }
+  return child;
+}
+
+function runMultiPlySim(
+  root: GremTreeNode,
+  startState: GremlinGameState,
+  weights: GremlinWeights,
+): void {
+  let curState = startState;
+  let curNode = root;
+  const path: Array<{ node: GremTreeNode; edge: GremTreeEdge }> = [];
+  let leafVTeam = 0.5;
+
+  for (let depth = 0; depth < GAZ_MAX_DEPTH; depth++) {
+    if (curState.phase === 'TEAM_WIN') {
+      leafVTeam = 1.0;
+      break;
+    }
+    if (curState.phase === 'GREMLIN_WIN') {
+      leafVTeam = 0.0;
+      break;
+    }
+    const isTeam = curState.phase !== 'GREMLIN_TURN';
+    if (!curNode.expanded) {
+      leafVTeam = isTeam
+        ? expandTeamNode(curNode, curState, weights)
+        : expandGremNode(curNode, curState, weights);
+      break;
+    }
+
+    let chosenEdge: GremTreeEdge | null = null;
+    const fpu = Math.max(0, curNode.vPrior - (curNode === root ? 0 : GAZ_FPU_RED));
+
+    if (isTeam) {
+      const legalActs = getGremlinTeamActionMappings(curState);
+      if (legalActs.length === 0) {
+        leafVTeam = 0.0;
+        break;
       }
+      const legalMap = new Map<number, GremlinTeamActionMapping>();
+      for (const a of legalActs) legalMap.set(a.code, a);
+      let availN = 0;
+      for (const e of curNode.edges) {
+        if (legalMap.has(e.code)) {
+          e.avail++;
+          availN += e.visits;
+        }
+      }
+      const sqn = Math.sqrt(availN + 1);
+      let bestScore = -1e30;
+      for (const e of curNode.edges) {
+        if (!legalMap.has(e.code)) continue;
+        const q = e.visits > 0 ? e.valueSum / e.visits : fpu;
+        const u = (GAZ_C_PUCT * e.prior * sqn) / (1 + e.visits);
+        if (q + u > bestScore) {
+          bestScore = q + u;
+          chosenEdge = e;
+        }
+      }
+      if (!chosenEdge) {
+        leafVTeam = curNode.vPrior;
+        break;
+      }
+      curState = legalMap.get(chosenEdge.code)!.apply(curState);
+    } else {
+      const legalPlays = getGremlinLegalPlays(curState);
+      if (legalPlays.length === 0) {
+        leafVTeam = 1.0;
+        break;
+      }
+      const playMap = new Map<number, { cardIndex: number; targetSlot: number }>();
+      for (const p of legalPlays) playMap.set(p.actionCode, p);
+      let availN = 0;
+      for (const e of curNode.edges) {
+        if (playMap.has(e.code)) {
+          e.avail++;
+          availN += e.visits;
+        }
+      }
+      const sqn = Math.sqrt(availN + 1);
+      let bestScore = -1e30;
+      for (const e of curNode.edges) {
+        if (!playMap.has(e.code)) continue;
+        const q = e.visits > 0 ? e.valueSum / e.visits : fpu;
+        const u = (GAZ_C_PUCT * e.prior * sqn) / (1 + e.visits);
+        if (q + u > bestScore) {
+          bestScore = q + u;
+          chosenEdge = e;
+        }
+      }
+      if (!chosenEdge) {
+        leafVTeam = 1.0 - curNode.vPrior;
+        break;
+      }
+      const chosenPlay = playMap.get(chosenEdge.code)!;
+      curState = applyGremlinPlay(curState, chosenPlay.cardIndex, chosenPlay.targetSlot);
     }
-    return best.apply(cur);
-  }
-  if (cur.phase === 'GREMLIN_TURN') {
-    const plays = getGremlinLegalPlays(cur);
-    if (plays.length === 0) return cur;
-    const codes = plays.map((p) => p.actionCode);
-    const logits = evalGazGremlinPolicyLogits(
-      weights.grem,
-      extractGremlinOwnFeatures(cur),
-      cur.gremlinHand,
-      codes,
-    );
-    let bestIdx = 0;
-    for (let i = 1; i < logits.length; i++) {
-      if (logits[i] > logits[bestIdx]) bestIdx = i;
+
+    path.push({ node: curNode, edge: chosenEdge });
+    if (curState.phase === 'TEAM_WIN') {
+      leafVTeam = 1.0;
+      break;
     }
-    return applyGremlinPlay(cur, plays[bestIdx].cardIndex, plays[bestIdx].targetSlot);
+    if (curState.phase === 'GREMLIN_WIN') {
+      leafVTeam = 0.0;
+      break;
+    }
+    if (depth + 1 >= GAZ_MAX_DEPTH) {
+      leafVTeam =
+        curState.phase === 'GREMLIN_TURN'
+          ? 1.0 - evalGazValue(weights.grem, extractGremlinOwnFeatures(curState))
+          : evalGazValue(weights.team, extractGremlinTeamFeatures(curState));
+      break;
+    }
+    const nxtTeam = curState.phase !== 'GREMLIN_TURN';
+    const key = nxtTeam ? obsKeyTeam(curState) : obsKeyGrem(curState);
+    curNode = findOrCreateChild(curNode, chosenEdge.code, nxtTeam, key);
   }
-  return cur;
+
+  for (let i = 0; i < path.length; i++) {
+    const step = path[i];
+    const v = step.node.isTeam ? leafVTeam : 1.0 - leafVTeam;
+    step.node.visits++;
+    step.node.valueSum += v;
+    step.edge.visits++;
+    step.edge.valueSum += v;
+  }
+  if (path.length === 0) {
+    const v = root.isTeam ? leafVTeam : 1.0 - leafVTeam;
+    root.visits++;
+    root.valueSum += v;
+  }
+}
+
+function sampleSoftmaxIndex(logits: number[], temp: number, rng: () => number): number {
+  let maxL = -1e30;
+  for (let i = 0; i < logits.length; i++) if (logits[i] > maxL) maxL = logits[i];
+  const invT = 1.0 / Math.max(0.05, temp);
+  let sum = 0;
+  const probs = new Array<number>(logits.length);
+  for (let i = 0; i < logits.length; i++) {
+    const w = Math.exp(Math.max(-30, (logits[i] - maxL) * invT));
+    probs[i] = w;
+    sum += w;
+  }
+  let r = rng() * (sum || 1);
+  for (let i = 0; i < probs.length; i++) {
+    r -= probs[i];
+    if (r <= 0) return i;
+  }
+  return probs.length - 1;
 }
 
 export interface GremlinTeamSearchResult {
@@ -1261,7 +1617,7 @@ export interface GremlinTeamSearchResult {
 export function searchGremlinTeamBestAction(
   state: GremlinGameState,
   weights: GremlinWeights,
-  simulations = 100,
+  simulations = 120,
   seed = 54321,
 ): GremlinTeamSearchResult {
   const rng = mulberry32(seed);
@@ -1269,58 +1625,39 @@ export function searchGremlinTeamBestAction(
   if (acts.length === 0) {
     return { actionCode: 31, label: 'End Turn', teamWinProb: 0.5, simulations: 0 };
   }
-  const rootFeat = extractGremlinTeamFeatures(state);
-  const { value: rootVal, logits: rootLogits } = evalGazTeamBoth(weights.team, rootFeat);
 
-  let maxL = -1e30;
-  for (const a of acts) if (rootLogits[a.code] > maxL) maxL = rootLogits[a.code];
-  let sumE = 0;
-  const edges = acts.map((a) => {
-    const e = Math.exp(Math.max(-30, rootLogits[a.code] - maxL));
-    sumE += e;
-    return { code: a.code, label: a.label, prior: e, visits: 0, valueSum: 0 };
-  });
-  for (const e of edges) e.prior /= sumE || 1;
-
-  for (let sim = 0; sim < simulations; sim++) {
-    const sqrtN = Math.sqrt(sim + 1);
-    let bestE = edges[0];
-    let bestS = -1e30;
-    for (const e of edges) {
-      const q = e.visits > 0 ? e.valueSum / e.visits : rootVal;
-      const u = 1.4 * e.prior * (sqrtN / (1 + e.visits));
-      if (q + u > bestS) {
-        bestS = q + u;
-        bestE = e;
-      }
+  // Immediate 1-step win check
+  for (const a of acts) {
+    if (a.apply(state).phase === 'TEAM_WIN') {
+      return { actionCode: a.code, label: a.label, teamWinProb: 1.0, simulations: 0 };
     }
-    let cur = determinizeForTeam(state, rng);
-    const m = getGremlinTeamActionMappings(cur).find((x) => x.code === bestE.code);
-    if (!m) {
-      bestE.visits++;
-      bestE.valueSum += rootVal;
-      continue;
-    }
-    cur = m.apply(cur);
-    for (let d = 0; d < 2; d++) {
-      if (cur.phase === 'TEAM_WIN' || cur.phase === 'GREMLIN_WIN') break;
-      cur = stepRolloutGaz(cur, weights);
-    }
-    let v: number;
-    if (cur.phase === 'TEAM_WIN') v = 1.0;
-    else if (cur.phase === 'GREMLIN_WIN') v = 0.0;
-    else if (cur.phase === 'GREMLIN_TURN') v = 1.0 - evalGazValue(weights.grem, extractGremlinOwnFeatures(cur));
-    else v = evalGazValue(weights.team, extractGremlinTeamFeatures(cur));
-
-    bestE.visits++;
-    bestE.valueSum += v;
+  }
+  if (acts.length === 1) {
+    const v = evalGazValue(weights.team, extractGremlinTeamFeatures(state));
+    return { actionCode: acts[0].code, label: acts[0].label, teamWinProb: v, simulations: 0 };
   }
 
-  edges.sort((a, b) => b.visits - a.visits || b.valueSum / (b.visits || 1) - a.valueSum / (a.visits || 1));
+  // Casual mode: root policy softmax sampling (T = 1.15)
+  if (simulations <= 0) {
+    const { value, logits } = evalGazTeamBoth(weights.team, extractGremlinTeamFeatures(state));
+    const idx = sampleSoftmaxIndex(acts.map((a) => logits[a.code]), 1.15, rng);
+    return { actionCode: acts[idx].code, label: acts[idx].label, teamWinProb: value, simulations: 0 };
+  }
+
+  const root = makeGremTreeNode(true);
+  expandTeamNode(root, state, weights);
+  for (let sim = 0; sim < simulations; sim++) {
+    runMultiPlySim(root, determinizeForTeam(state, rng), weights);
+  }
+
+  root.edges.sort(
+    (a, b) => b.visits - a.visits || b.valueSum / (b.visits || 1) - a.valueSum / (a.visits || 1),
+  );
+  const best = root.edges[0];
   return {
-    actionCode: edges[0].code,
-    label: edges[0].label,
-    teamWinProb: edges[0].visits > 0 ? edges[0].valueSum / edges[0].visits : rootVal,
+    actionCode: best.code,
+    label: best.label,
+    teamWinProb: best.visits > 0 ? best.valueSum / best.visits : root.vPrior,
     simulations,
   };
 }
@@ -1336,7 +1673,7 @@ export interface GremlinPlaySearchResult {
 export function searchGremlinBestPlay(
   state: GremlinGameState,
   weights: GremlinWeights,
-  simulations = 100,
+  simulations = 120,
   seed = 98765,
 ): GremlinPlaySearchResult {
   const rng = mulberry32(seed);
@@ -1344,59 +1681,66 @@ export function searchGremlinBestPlay(
   if (plays.length === 0) {
     return { cardIndex: 0, targetSlot: 0, actionCode: 0, gremlinWinProb: 0.5, simulations: 0 };
   }
-  const rootFeat = extractGremlinOwnFeatures(state);
-  const codes = plays.map((p) => p.actionCode);
-  const { value: rootVal, logits: rootLogits } = evalGazGremlinBoth(
-    weights.grem,
-    rootFeat,
-    state.gremlinHand,
-    codes,
-  );
 
-  let maxL = -1e30;
-  for (let i = 0; i < rootLogits.length; i++) if (rootLogits[i] > maxL) maxL = rootLogits[i];
-  let sumE = 0;
-  const edges = plays.map((p, i) => {
-    const e = Math.exp(Math.max(-30, rootLogits[i] - maxL));
-    sumE += e;
-    return { play: p, prior: e, visits: 0, valueSum: 0 };
-  });
-  for (const e of edges) e.prior /= sumE || 1;
-
-  for (let sim = 0; sim < simulations; sim++) {
-    const sqrtN = Math.sqrt(sim + 1);
-    let bestE = edges[0];
-    let bestS = -1e30;
-    for (const e of edges) {
-      const q = e.visits > 0 ? e.valueSum / e.visits : rootVal;
-      const u = 1.4 * e.prior * (sqrtN / (1 + e.visits));
-      if (q + u > bestS) {
-        bestS = q + u;
-        bestE = e;
-      }
+  // Immediate 1-step win check
+  for (const p of plays) {
+    if (applyGremlinPlay(state, p.cardIndex, p.targetSlot).phase === 'GREMLIN_WIN') {
+      return {
+        cardIndex: p.cardIndex,
+        targetSlot: p.targetSlot,
+        actionCode: p.actionCode,
+        gremlinWinProb: 1.0,
+        simulations: 0,
+      };
     }
-    let cur = determinizeForGremlin(state, rng);
-    cur = applyGremlinPlay(cur, bestE.play.cardIndex, bestE.play.targetSlot);
-    for (let d = 0; d < 2; d++) {
-      if (cur.phase === 'TEAM_WIN' || cur.phase === 'GREMLIN_WIN') break;
-      cur = stepRolloutGaz(cur, weights);
-    }
-    let v: number;
-    if (cur.phase === 'GREMLIN_WIN') v = 1.0;
-    else if (cur.phase === 'TEAM_WIN') v = 0.0;
-    else if (cur.phase === 'GREMLIN_TURN') v = evalGazValue(weights.grem, extractGremlinOwnFeatures(cur));
-    else v = 1.0 - evalGazValue(weights.team, extractGremlinTeamFeatures(cur));
-
-    bestE.visits++;
-    bestE.valueSum += v;
+  }
+  if (plays.length === 1) {
+    const v = evalGazValue(weights.grem, extractGremlinOwnFeatures(state));
+    return {
+      cardIndex: plays[0].cardIndex,
+      targetSlot: plays[0].targetSlot,
+      actionCode: plays[0].actionCode,
+      gremlinWinProb: v,
+      simulations: 0,
+    };
   }
 
-  edges.sort((a, b) => b.visits - a.visits || b.valueSum / (b.visits || 1) - a.valueSum / (a.visits || 1));
+  // Casual mode: root policy softmax sampling (T = 1.25)
+  if (simulations <= 0) {
+    const codes = plays.map((p) => p.actionCode);
+    const { value, logits } = evalGazGremlinBoth(
+      weights.grem,
+      extractGremlinOwnFeatures(state),
+      state.gremlinHand,
+      codes,
+    );
+    const idx = sampleSoftmaxIndex(Array.from(logits), 1.25, rng);
+    const p = plays[idx];
+    return {
+      cardIndex: p.cardIndex,
+      targetSlot: p.targetSlot,
+      actionCode: p.actionCode,
+      gremlinWinProb: value,
+      simulations: 0,
+    };
+  }
+
+  const root = makeGremTreeNode(false);
+  expandGremNode(root, state, weights);
+  for (let sim = 0; sim < simulations; sim++) {
+    runMultiPlySim(root, determinizeForGremlin(state, rng), weights);
+  }
+
+  root.edges.sort(
+    (a, b) => b.visits - a.visits || b.valueSum / (b.visits || 1) - a.valueSum / (a.visits || 1),
+  );
+  const best = root.edges[0];
+  const play = plays.find((p) => p.actionCode === best.code) ?? plays[0];
   return {
-    cardIndex: edges[0].play.cardIndex,
-    targetSlot: edges[0].play.targetSlot,
-    actionCode: edges[0].play.actionCode,
-    gremlinWinProb: edges[0].visits > 0 ? edges[0].valueSum / edges[0].visits : rootVal,
+    cardIndex: play.cardIndex,
+    targetSlot: play.targetSlot,
+    actionCode: play.actionCode,
+    gremlinWinProb: best.visits > 0 ? best.valueSum / best.visits : root.vPrior,
     simulations,
   };
 }

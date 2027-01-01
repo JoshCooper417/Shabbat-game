@@ -153,8 +153,31 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     expect(Array.from(featA.slotX)).toEqual(Array.from(featB.slotX));
     expect(Array.from(featA.globX)).toEqual(Array.from(featB.globX));
 
-    // 2. Gremlin GAZ1 Team invariance under gremlinHand / gremlinDeck / toolDeck / choreDeck permutation
-    const gremA = createGremlinGameState({ seed: 202, totalMissions: 10, controlMode: 'TEAM_VS_AI' });
+    // 2. Gremlin GAZ2 (1v4 l7_b6_c7_cl9_14m) Team & Gremlin invariance (STANDARD active R1 + FAMILY_EASY Head Start)
+    const gremStdA = createGremlinGameState({ seed: 202, presetId: 'STANDARD', controlMode: 'TEAM_VS_AI' });
+    expect(gremStdA.gremlinHand.length).toBe(3);
+    expect(gremStdA.clockRow.length).toBe(7);
+    expect(gremStdA.balaganLimit).toBe(6);
+    expect(gremStdA.helpers.NAEL.slotIndex).toBe(8);
+    expect(gremStdA.helpers.MOMMY.slotIndex).toBe(8);
+    const gremStdB = {
+      ...gremStdA,
+      gremlinHand: [...gremStdA.gremlinHand].reverse(),
+      gremlinDeck: [...gremStdA.gremlinDeck].reverse(),
+      toolDeck: [...gremStdA.toolDeck].reverse(),
+      choreDeck: [...gremStdA.choreDeck].reverse(),
+    };
+    expect(Array.from(extractGremlinTeamFeatures(gremStdA).slot)).toEqual(Array.from(extractGremlinTeamFeatures(gremStdB).slot));
+    expect(Array.from(extractGremlinTeamFeatures(gremStdA).glob)).toEqual(Array.from(extractGremlinTeamFeatures(gremStdB).glob));
+    expect(Array.from(extractGremlinOwnFeatures(gremStdA).slot)).toEqual(Array.from(extractGremlinOwnFeatures(gremStdB).slot));
+    expect(Array.from(extractGremlinOwnFeatures(gremStdA).glob)).toEqual(Array.from(extractGremlinOwnFeatures(gremStdB).glob));
+
+    // FAMILY_EASY (Round-1 Head Start: empty hand in R1 -> wakes up in R2 with 3 private cards)
+    let gremA = createGremlinGameState({ seed: 202, presetId: 'FAMILY_EASY', controlMode: 'TEAM_VS_AI' });
+    expect(gremA.gremlinHand.length).toBe(0);
+    for (let t = 0; t < 5; t++) gremA = applyGremlinTeamEndTurn(gremA);
+    expect(gremA.round).toBe(2);
+    expect(gremA.gremlinHand.length).toBe(3);
     const gremB = {
       ...gremA,
       gremlinHand: [...gremA.gremlinHand].reverse(),
@@ -166,8 +189,6 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     const tFeatB = extractGremlinTeamFeatures(gremB);
     expect(Array.from(tFeatA.slot)).toEqual(Array.from(tFeatB.slot));
     expect(Array.from(tFeatA.glob)).toEqual(Array.from(tFeatB.glob));
-
-    // 3. Gremlin GAZ1 Gremlin invariance under toolDeck / choreDeck / gremlinDeck permutation
     const gFeatA = extractGremlinOwnFeatures(gremA);
     const gFeatB = extractGremlinOwnFeatures(gremB);
     expect(Array.from(gFeatA.slot)).toEqual(Array.from(gFeatB.slot));
@@ -243,20 +264,31 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     expect(coopRes.winProb).toBeGreaterThanOrEqual(0);
     expect(coopRes.winProb).toBeLessThanOrEqual(1);
 
-    // Full Gremlin AI vs AI rollout with 72-card conservation check on every step
-    let g = createGremlinGameState({ seed: 303, totalMissions: 10, controlMode: 'TEAM_VS_AI' });
+    // Full Mode 2 (1v4 l7_b6_c7_cl9_14m) AI vs AI rollout with 72-card conservation check on every step
+    let g = createGremlinGameState({ seed: 303, presetId: 'STANDARD', controlMode: 'TEAM_VS_AI' });
     expect(countAllGremlinCards(g)).toBe(72);
-    expect(g.gremlinHand.length).toBe(3);
+    expect(g.teamOrder).toEqual(['ABBA', 'NAEL', 'MOMMY', 'MEKIMI']);
+    expect(g.rooms.every((r) => r.state === 'CLUTTERED')).toBe(true);
+    expect(g.gremlinHand.length).toBe(3); // Active from Round 1!
     expect(g.readyTools.length).toBe(2);
-    expect(g.clockRow.length).toBe(6);
+    expect(g.clockRow.length).toBe(7);
+    expect(g.balaganLimit).toBe(6);
+    expect(g.totalMissionsTarget).toBe(14);
+    expect(g.helpers.NAEL.slotIndex).toBe(8);
+    expect(g.helpers.MOMMY.slotIndex).toBe(8);
+
+    // Casual (0-sim) softmax sampling smoke check
+    const casualTeam = searchGremlinTeamBestAction(g, gremWeights, 0, 555);
+    expect(casualTeam.simulations).toBe(0);
+    expect(Number.isFinite(casualTeam.teamWinProb)).toBe(true);
 
     let steps = 0;
-    while (g.phase !== 'TEAM_WIN' && g.phase !== 'GREMLIN_WIN' && steps < 180) {
+    while (g.phase !== 'TEAM_WIN' && g.phase !== 'GREMLIN_WIN' && steps < 260) {
       if (g.phase === 'TEAM_TURN' || g.phase === 'TEAM_SUBSTEP') {
-        const res = searchGremlinTeamBestAction(g, gremWeights, 10, 100 + steps);
+        const res = searchGremlinTeamBestAction(g, gremWeights, 12, 100 + steps);
         g = applyGremlinTeamActionCode(g, res.actionCode);
       } else if (g.phase === 'GREMLIN_TURN') {
-        const res = searchGremlinBestPlay(g, gremWeights, 10, 200 + steps);
+        const res = searchGremlinBestPlay(g, gremWeights, 12, 200 + steps);
         g = applyGremlinPlay(g, res.cardIndex, res.targetSlot);
       } else {
         g = acknowledgeGremlinPrivacyCurtain(g);
@@ -271,53 +303,66 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     expect(countAllGremlinCards(g)).toBe(72);
   }, 30000);
 
-  it('verifies Gremlin Pass-and-Play privacy curtain, Team instant win over 5 Blocked, and random helper draw', () => {
-    const drawn = new Set<string>();
-    for (let s = 1; s <= 25; s++) {
-      drawn.add(createGremlinGameState({ seed: s }).gremlinHelperId);
+  it('verifies Round-1 Head Start (FAMILY_EASY), Round-2 wake-up, interleaved Pass-and-Play privacy curtains, and all 5 family matchup dials', () => {
+    let g = createGremlinGameState({ seed: 11, controlMode: 'PASS_AND_PLAY', presetId: 'FAMILY_EASY' });
+    expect(g.teamOrder).toEqual(['ABBA', 'NAEL', 'MOMMY', 'MEKIMI']);
+    expect(g.gremlinHand.length).toBe(0);
+    // Round 1 Head Start: all 4 Helpers act with ZERO privacy curtains!
+    for (let i = 0; i < 4; i++) {
+      expect(g.phase).toBe('TEAM_TURN');
+      g = applyGremlinTeamEndTurn(g);
     }
-    expect(drawn.size).toBe(4); // Never singles out one helper permanently!
+    // Clock #1 flipped, Round 2 begins, Gremlin wakes up with 3 cards, Abba goes first!
+    expect(g.round).toBe(2);
+    expect(g.clockRow.filter((c) => c.flipped).length).toBe(1);
+    expect(g.gremlinHand.length).toBe(3);
+    expect(g.phase).toBe('TEAM_TURN');
+    expect(g.activeHelperId).toBe('ABBA');
 
-    let g = createGremlinGameState({ seed: 11, controlMode: 'PASS_AND_PLAY', gremlinHelperId: 'MEKIMI' });
-    expect(g.teamOrder).toEqual(['ABBA', 'NAEL', 'MOMMY']);
-    // Skip all 3 Team turns -> enters GREMLIN_CURTAIN
-    g = applyGremlinTeamEndTurn(g);
-    g = applyGremlinTeamEndTurn(g);
+    // Abba ends turn -> interleaved GREMLIN_CURTAIN for Play 1/4!
     g = applyGremlinTeamEndTurn(g);
     expect(g.phase).toBe('GREMLIN_CURTAIN');
+    expect(g.gremlinPlayInRound).toBe(1);
     g = acknowledgeGremlinPrivacyCurtain(g);
     expect(g.phase).toBe('GREMLIN_TURN');
-    expect(g.gremlinPlaysRemaining).toBe(3);
-
-    // Play 3 Gremlin cards -> refills to 3 each time -> enters TEAM_CURTAIN (or GREMLIN_WIN)
-    for (let p = 0; p < 3; p++) {
-      const plays = getGremlinLegalPlays(g);
-      expect(plays.length).toBeGreaterThan(0);
-      g = applyGremlinPlay(g, plays[0].cardIndex, plays[0].targetSlot);
-      expect(countAllGremlinCards(g)).toBe(72);
-    }
-    expect(['TEAM_CURTAIN', 'GREMLIN_WIN']).toContain(g.phase);
+    const plays = getGremlinLegalPlays(g);
+    expect(plays.length).toBeGreaterThan(0);
+    g = applyGremlinPlay(g, plays[0].cardIndex, plays[0].targetSlot);
+    expect(g.lastGremlinCard?.id).toBe(plays[0].card.id);
+    expect(countAllGremlinCards(g)).toBe(72);
+    expect(g.gremlinHand.length).toBe(3);
     if (g.phase === 'TEAM_CURTAIN') {
+      expect(g.activeHelperId).toBe('NAEL');
       g = acknowledgeGremlinPrivacyCurtain(g);
       expect(g.phase).toBe('TEAM_TURN');
-      expect(g.round).toBe(2);
     }
-    // Verify Snack Summons never targets the Gremlin
+
+    // Verify Snack Summons / Team order includes all 4 Helpers
     const moves = getGremlinTeamLegalMoves(g);
     expect(moves.length).toBeGreaterThan(0);
-    const acts = getGremlinTeamActions(g);
-    expect(acts.legal.some((a) => a.targetHelperId === 'MEKIMI')).toBe(false);
-    // Keep unused imports referenced
     expect(typeof applyGremlinTeamMove).toBe('function');
     expect(typeof applyGremlinTeamAction).toBe('function');
+
+    // Verify all 5 family matchup presets initialize cleanly with 72 cards
+    for (const presetId of ['STANDARD', 'GENTLE_FAMILY', 'FAMILY_EASY', 'KIDS_MODE', 'KID_GREMLIN'] as const) {
+      const ps = createGremlinGameState({ seed: 19, presetId, controlMode: 'PASS_AND_PLAY' });
+      expect(countAllGremlinCards(ps)).toBe(72);
+      expect(ps.rooms.every((r) => r.state === 'CLUTTERED')).toBe(true);
+      expect(ps.clockRow.length).toBe(7);
+      expect(ps.balaganLimit).toBe(6);
+      expect(ps.helpers.NAEL.slotIndex).toBe(8);
+      expect(ps.helpers.MOMMY.slotIndex).toBe(8);
+      expect(ps.gremlinHand.length).toBe(presetId === 'FAMILY_EASY' ? 0 : 3);
+    }
+    const stdGrem = createGremlinGameState({ seed: 19, presetId: 'STANDARD', controlMode: 'PASS_AND_PLAY' });
+    expect(applyGremlinTeamEndTurn(stdGrem).phase).toBe('GREMLIN_CURTAIN');
   });
 
   it('prevents AI Team from looping Free Handoffs when 0 Actions remain', () => {
     const base = createGremlinGameState({
       seed: 41,
-      totalMissions: 10,
+      presetId: 'STANDARD',
       controlMode: 'GREMLIN_VS_AI',
-      gremlinHelperId: 'MOMMY',
     });
     const errandIdx = base.choreRow.findIndex((c) => c.type === 'ERRAND');
     const errand =
@@ -347,7 +392,7 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
       steps++;
     }
     expect(steps).toBeLessThanOrEqual(2);
-    expect(g.activeHelperId).not.toBe('ABBA');
+    expect(g.phase === 'GREMLIN_TURN' || g.activeHelperId !== 'ABBA').toBe(true);
     const handoffLogs = g.log.filter((e) => e.message.startsWith('Free Handoff:'));
     expect(handoffLogs.length).toBeLessThanOrEqual(1);
     expect(countAllGremlinCards(g)).toBe(72);
@@ -374,12 +419,11 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     }
   });
 
-  it('verifies Gremlin tool descriptions, disabled hints, full toolbox chore tag, Mommy wording, punctuation, and 3rd card round note', () => {
+  it('verifies Gremlin tool descriptions, disabled hints, full toolbox chore tag, Mommy wording, punctuation, and 4th card round note', () => {
     const base = createGremlinGameState({
       seed: 88,
-      totalMissions: 10,
+      presetId: 'STANDARD',
       controlMode: 'PASS_AND_PLAY',
-      gremlinHelperId: 'MEKIMI',
     });
 
     const iceCoffee = TOOL_DECK.find((t) => t.kind === 'ICE_COFFEE')!;
@@ -401,7 +445,7 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
         c.id !== deliverKitchenErrand.id,
     )!;
 
-    // 1. All 3 tools ready, 1+ Cluttered room, Abba + Nael in Kitchen (slot 0), full Toolbox (3/3)
+    // 1. All 3 tools ready, 1+ Cluttered room, Abba + Nael in Kitchen, full Toolbox (3/3)
     const kitchenSlot = base.rooms.findIndex((r) => r.card.zone === 'KITCHEN');
     const otherSlot = base.rooms.findIndex((r) => r.slotIndex !== kitchenSlot);
     const sFullTools: GremlinGameState = {
@@ -431,11 +475,11 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     const snAct = actsFull.legal.find((a) => a.type === 'USE_SNACK_SUMMONS')!;
     const avAct = actsFull.legal.find((a) => a.type === 'USE_EARLY_PREP')!;
     expect(icAct.detail).toContain('1 Action');
-    expect(icAct.detail).toContain('Clear 1 or 2 Cluttered rooms anywhere.');
+    expect(icAct.detail).toContain('Clear 1 or 2 Cluttered rooms anywhere (doesn’t work on Blocked rooms).');
     expect(snAct.detail).toContain('1 Action');
     expect(snAct.detail).toContain('Pull a teammate into your room.');
     expect(avAct.detail).toContain('1 Action');
-    expect(avAct.detail).toContain('Blocks the next Clock flip.');
+    expect(avAct.detail).toContain('Blocks the next Clock flip');
 
     const choreAct = actsFull.legal.find((a) => a.type === 'TEAM_CHORE')!;
     expect(choreAct.bonusTag).toBeUndefined();
@@ -458,7 +502,7 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     const sMommyTwo: GremlinGameState = {
       ...sNoClutter,
       activeHelperId: 'MOMMY',
-      stepInRound: 2,
+      stepInRound: 4,
       mommyFreeErrandUsed: false,
       helpers: {
         ...sNoClutter.helpers,
@@ -485,21 +529,24 @@ describe('Clean House Zero Crunch Neural-Network Parity, Anti-Cheat & Gremlin Ru
     expect(afterChore.lastActionNote).not.toContain('!.');
     expect(afterChore.log.some((e) => e.message.includes('!.'))).toBe(false);
 
-    // 5. Gremlin Play 3/3 keeps the 3rd card result in lastActionNote alongside Round 2 begins
+    // 5. Gremlin Play 4/4 (Round 2 stepInRound 7) keeps result in lastActionNote alongside Round 3 begins
     let gTurn: GremlinGameState = {
       ...base,
+      round: 2,
       phase: 'GREMLIN_TURN',
-      stepInRound: 3,
-      activeHelperId: 'MEKIMI',
+      stepInRound: 7,
       gremlinPlaysRemaining: 1,
+      gremlinPlayInRound: 4,
+      gremlinHand: base.gremlinDeck.slice(0, 3),
+      gremlinDeck: base.gremlinDeck.slice(3),
       rooms: base.rooms.map((r) => ({ ...r, state: 'CLEAR' })),
     };
     const plays = getGremlinLegalPlays(gTurn);
     expect(plays.length).toBeGreaterThan(0);
     gTurn = applyGremlinPlay(gTurn, plays[0].cardIndex, plays[0].targetSlot);
-    expect(gTurn.round).toBe(2);
-    expect(gTurn.lastActionNote).toContain('Gremlin Play 3/3');
-    expect(gTurn.lastActionNote).toContain('Round 2 begins');
+    expect(gTurn.round).toBe(3);
+    expect(gTurn.lastActionNote).toContain('Gremlin Play 4/4');
+    expect(gTurn.lastActionNote).toContain('Round 3 begins');
   });
 
   it('extractCoopFeatures handles Beginner (7C/10M), Hard (6C/16M), customMissionCount (incl. 18/18 all-seen), Cleanup Phase, reshuffled deck, and empty event piles without NaN/OOB', () => {

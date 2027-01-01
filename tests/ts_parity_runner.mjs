@@ -71,9 +71,10 @@ const {
 
 const SHABBAT_LAB = path.join(REPO_ROOT, 'sim_cpp/build/shabbat_lab');
 const SHABBAT_TEST = path.join(REPO_ROOT, 'sim_cpp/build/shabbat_test');
-const GREMLIN_AZ = path.join(REPO_ROOT, 'sim_cpp/build/shabbat_gremlin_az');
-const COOP_MODEL = path.join(REPO_ROOT, 'sim/runs/wave10/maz2_gen4_coop.bin');
-const GREM_MODEL = path.join(REPO_ROOT, 'sim/runs/wave10/gaz2_gen22_gremlin.bin');
+const GREMLIN_AZ = path.join(REPO_ROOT, 'sim_cpp/build/shabbat_gremlin4_az');
+const GREM_CFG = path.join(REPO_ROOT, 'sim/runs/grem_loop_w7l_nwm_bal/l7_b6_c7_cl9_14m.cfg.json');
+const COOP_MODEL = path.join(REPO_ROOT, 'sim/runs/coop_active/ft_c2.bin');
+const GREM_MODEL = path.join(REPO_ROOT, 'sim/runs/grem_loop_w7l_nwm_bal/champ_l7.bin');
 
 function snapshotState(state) {
   const c = countAllPhysicalCards(state);
@@ -138,7 +139,7 @@ try {
   const coopRefPath = path.join(tmpDir, 'coop_multi.json');
   const gremRefPath = path.join(tmpDir, 'grem_multi.json');
   execFileSync(SHABBAT_LAB, ['ref-vec', '--model', COOP_MODEL, '--quant', '1', '--multi', '1', '--out', coopRefPath], { stdio: 'pipe' });
-  execFileSync(GREMLIN_AZ, ['--ref-vec', '--model', GREM_MODEL, '--multi', '1', '--out', gremRefPath], { stdio: 'pipe' });
+  execFileSync(GREMLIN_AZ, ['--ref-vec', '--model', GREM_MODEL, '--config-json', GREM_CFG, '--multi', '1', '--out', gremRefPath], { stdio: 'pipe' });
 
   const coopW = parseCoopWeights(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'public/assets/ai/final_coop_weights.json'), 'utf8')));
   const gremW = parseGremlinWeights(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'public/assets/ai/final_gremlin_weights.json'), 'utf8')));
@@ -261,7 +262,7 @@ try {
   const initial_state = snapshotState(cur);
   const steps = [];
   let stepIdx = 0;
-  let sawCrunch = false;
+  let sawLateClockZeroCrunch = false;
   let usedShield = false;
 
   const pushStep = (tag, command, fn) => {
@@ -287,91 +288,54 @@ try {
         pushStep(`end_r${cur.round}_t${cur.turnInRound}`, { kind: 'END_TURN_ACTIONS' }, (s) => applyEndTurnActions(s));
       }
     } else if (cur.phase === 'EVENT_READY') {
-      if (remClocks <= 3 && cur.eventDrawsPlanned === 2) {
-        sawCrunch = true;
-        pushStep(`flip_crunch_r${cur.round}_t${cur.turnInRound}`, { kind: 'EVENT_FLIP' }, (s) => {
-          let st = applyEventFlip(s);
-          const mergedNotes = [...(st.lastEvent?.notes ?? [])];
-          const mergedSlots = [...(st.lastEvent?.highlightedSlots ?? [])];
-          let anyReshuffled = Boolean(st.lastEvent?.reshuffledDiscard);
-          while (st.phase === 'EVENT_RESOLVED' && (st.eventDrawsRemaining ?? 0) > 0) {
-            st = applyAdvanceTurn(st);
-            if (st.phase === 'EVENT_READY') {
-              st = applyEventFlip(st);
-              mergedNotes.push(...(st.lastEvent?.notes ?? []));
-              for (const sl of st.lastEvent?.highlightedSlots ?? []) {
-                if (!mergedSlots.includes(sl)) mergedSlots.push(sl);
-              }
-              anyReshuffled = anyReshuffled || Boolean(st.lastEvent?.reshuffledDiscard);
-            }
-          }
-          if (st.lastEvent) {
-            st = {
-              ...st,
-              lastEvent: {
-                ...st.lastEvent,
-                reshuffledDiscard: anyReshuffled,
-                notes: mergedNotes,
-                highlightedSlots: mergedSlots,
-              },
-            };
-          }
-          return st;
-        });
-      } else {
-        pushStep(`flip_r${cur.round}_t${cur.turnInRound}`, { kind: 'EVENT_FLIP' }, (s) => applyEventFlip(s));
-      }
+      assert.equal(cur.eventDrawsPlanned, 1, `Expected Zero Crunch (1 Event/turn) at remClocks=${remClocks}`);
+      if (remClocks <= 3) sawLateClockZeroCrunch = true;
+      pushStep(`flip_r${cur.round}_t${cur.turnInRound}`, { kind: 'EVENT_FLIP' }, (s) => applyEventFlip(s));
     } else if (cur.phase === 'EVENT_RESOLVED') {
       pushStep(`adv_r${cur.round}_t${cur.turnInRound}`, { kind: 'ADVANCE_TURN' }, (s) => applyAdvanceTurn(s));
-      if (sawCrunch && cur.phase === 'TURN' && cur.clockRow.filter((c) => !c.flipped).length <= 3) break;
+      if (sawLateClockZeroCrunch && cur.phase === 'TURN' && cur.clockRow.filter((c) => !c.flipped).length <= 3) break;
     } else {
       break;
     }
   }
-  assert.ok(sawCrunch, 'TS crunch trace never entered clock_remaining<=3 2-event Friday Crunch');
-  assert.ok(usedShield, 'TS crunch trace never exercised USE_EARLY_PREP (clockShieldsCount > 0)');
+  assert.ok(sawLateClockZeroCrunch, 'TS Zero-Crunch trace never reached clock_remaining<=3');
+  assert.ok(usedShield, 'TS Zero-Crunch trace never exercised USE_EARLY_PREP (clockShieldsCount > 0)');
+  assert.equal(setups.length, 4, 'Expected 4 Co-op setups');
+  console.log(`[PASS] Co-op Zero-Crunch trace (steps=${steps.length}, sawLateClockZeroCrunch=true, usedShield=true)`);
 
-  const crunchJsonPath = path.join(tmpDir, 'crunch_parity.json');
-  fs.writeFileSync(
-    crunchJsonPath,
-    JSON.stringify({
-      setups,
-      golden_trace: {
-        name: `crunch3_live_s${traceSeed}`,
-        difficulty: 'STANDARD',
-        seed: traceSeed,
-        initial_state,
-        steps,
-        final_phase: cur.phase,
-      },
-    }),
-    'utf8',
-  );
-  const out = execFileSync(SHABBAT_TEST, ['--verify-crunch-parity', crunchJsonPath], { encoding: 'utf8' });
-  process.stdout.write(out);
-
-  // 2b. Live TS <-> C++ Gremlin feature extraction parity (4 Team + 4 Gremlin Own states across gh=0..3)
+  // 2b. Live TS <-> C++ Mode 2 (1v4 l7_b6_c7_cl9_14m + FAMILY_EASY r1s=true) feature extraction parity
+  const stdCfg = JSON.parse(fs.readFileSync(GREM_CFG, 'utf8'));
+  const easyCfg = { ...stdCfg, r1_grem_skip: true };
   const teamFeatStates = [];
   const gremFeatStates = [];
-  for (let gh = 0; gh < 4; gh++) {
-    const seed = 202 + gh * 7;
-    let gs = createGremlinGameState({ seed, totalMissions: 10, gremlinHelperId: SEAT_ORDER[gh], controlMode: 'TEAM_VS_AI' });
+  for (let i = 0; i < 4; i++) {
+    const seed = 202 + i * 7;
+    const isEasy = i >= 2;
+    const presetId = isEasy ? 'FAMILY_EASY' : 'STANDARD';
+    const cfgObj = isEasy ? easyCfg : stdCfg;
+    const tTurns = isEasy ? i : 0;
+    let gs = createGremlinGameState({ seed, presetId, controlMode: 'TEAM_VS_AI' });
+    for (let t = 0; t < tTurns; t++) gs = applyGremlinTeamEndTurn(gs);
     const tf = extractGremlinTeamFeatures(gs);
     teamFeatStates.push({
       seed,
-      gh,
+      config: cfgObj,
+      end_turns: tTurns,
       slot: Array.from(tf.slot),
       glob: Array.from(tf.glob),
       zones: Array.from(tf.roomZones),
       active_slot: tf.activeSlot,
     });
-    for (let t = 0; t < 3; t++) gs = applyGremlinTeamEndTurn(gs);
-    assert.equal(gs.phase, 'GREMLIN_TURN', `Expected GREMLIN_TURN after 3 team end turns for gh=${gh}`);
-    const gf = extractGremlinOwnFeatures(gs);
+    const gTurns = isEasy ? 5 : 1;
+    let g2 = createGremlinGameState({ seed, presetId, controlMode: 'TEAM_VS_AI' });
+    for (let t = 0; t < gTurns; t++) g2 = applyGremlinTeamEndTurn(g2);
+    assert.equal(g2.phase, 'GREMLIN_TURN', `Expected GREMLIN_TURN for ${presetId} seed=${seed} after ${gTurns} end turns`);
+    assert.equal(g2.gremlinHand.length, 3, `Expected 3 Gremlin cards for ${presetId} seed=${seed}`);
+    const gf = extractGremlinOwnFeatures(g2);
     gremFeatStates.push({
       seed,
-      gh,
-      end_turns: 3,
+      config: cfgObj,
+      end_turns: gTurns,
       slot: Array.from(gf.slot),
       glob: Array.from(gf.glob),
       zones: Array.from(gf.roomZones),
@@ -397,7 +361,8 @@ try {
   assert.deepEqual(Array.from(fA.slotX), Array.from(fB.slotX));
   assert.deepEqual(Array.from(fA.globX), Array.from(fB.globX));
 
-  const gremA = createGremlinGameState({ seed: 202, totalMissions: 10, controlMode: 'TEAM_VS_AI' });
+  let gremA = createGremlinGameState({ seed: 202, presetId: 'STANDARD', controlMode: 'TEAM_VS_AI' });
+  gremA = applyGremlinTeamEndTurn(gremA);
   const gremB = {
     ...gremA,
     gremlinHand: [...gremA.gremlinHand].reverse(),

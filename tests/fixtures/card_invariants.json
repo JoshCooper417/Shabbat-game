@@ -1,0 +1,594 @@
+{
+  "schema_version": 1,
+  "source_file": "src/data/cards.ts",
+  "deck_frozen": true,
+  "counts": {
+    "total_cards": 72,
+    "helpers": 4,
+    "rooms": 12,
+    "rooms_dealt_per_game": 9,
+    "rooms_per_zone": {
+      "KITCHEN": 3,
+      "DOWNSTAIRS": 3,
+      "TABLE": 3,
+      "UPSTAIRS": 3
+    },
+    "chores": 18,
+    "chores_team": 10,
+    "chores_errand": 8,
+    "tools": 10,
+    "tools_by_kind": {
+      "ICE_COFFEE": 4,
+      "SNACK_SUMMONS": 3,
+      "EARLY_PREP": 3
+    },
+    "slow_downs": 18,
+    "slow_downs_by_kind": {
+      "SINGLE_ZONE": 15,
+      "DOUBLE_TROUBLE": 2,
+      "TIME_FLIES": 1
+    },
+    "single_zone_slow_downs_by_zone": {
+      "KITCHEN": 3,
+      "DOWNSTAIRS": 4,
+      "TABLE": 4,
+      "UPSTAIRS": 4
+    },
+    "clocks": 10,
+    "clocks_friday_afternoon": 9,
+    "clocks_shabbat_begins": 1
+  },
+  "hard_invariants": [
+    {
+      "id": "ice_coffee_no_blocked",
+      "card_title": "Ice Coffee Boost",
+      "verbatim_clause": "(doesn't work on Blocked rooms)",
+      "rule": "Ice Coffee Boost must only clear Cluttered rooms and never unblock Red Blocked rooms."
+    },
+    {
+      "id": "cousin_aviel_boxed",
+      "card_title": "Cousin Aviel Drops By!",
+      "verbatim_clause": "return this card to the box",
+      "rule": "Cousin Aviel is a one-time shield placed on the next unshielded face-down Clock card and returned to the box once consumed."
+    },
+    {
+      "id": "snack_summons_teammate_only",
+      "card_title": "Strategic Snack Summons",
+      "verbatim_clause": "Move any teammate from anywhere straight into your room",
+      "rule": "Strategic Snack Summons moves a Team Helper (never the Gremlin) into the active Helper room; carried Errands travel with them."
+    },
+    {
+      "id": "time_flies_sequence",
+      "card_title": "“Wait—Shabbat Is at WHAT Time?!”",
+      "verbatim_clause": "1. Flip the next Clock card (unless Cousin Aviel blocks it). 2. Resolve a Kitchen Slow-Down: flip the 1st Cluttered Kitchen to Blocked, else turn the 1st Clear Kitchen sideways. 3. Return this card to the box.",
+      "rule": "Time Flies triggers a Clock flip (blockable by Cousin Aviel), hits Kitchen, and returns to the box."
+    }
+  ],
+  "helpers": [
+    {
+      "id": "ABBA",
+      "name": "Abba",
+      "start_slot": 0,
+      "powers": [
+        {
+          "name": "Solo Cleanup",
+          "timing": "Your Turn",
+          "rulesText": "Flip a Red Blocked room you're in back to Clear all by yourself (1 Action — no teammate needed)."
+        },
+        {
+          "name": "Clutter Guard",
+          "timing": "Always On",
+          "rulesText": "While Abba stands in a Cluttered room, Slow-Downs can't flip it Blocked (the Slow-Down is canceled!)."
+        }
+      ]
+    },
+    {
+      "id": "NAEL",
+      "name": "Nael",
+      "start_slot": 2,
+      "powers": [
+        {
+          "name": "Learning Tower Power!",
+          "timing": "Always On",
+          "rulesText": "While Nael and a teammate share a Cluttered room, either one can finish a Team Chore there on either player's turn (not Blocked)."
+        }
+      ]
+    },
+    {
+      "id": "MOMMY",
+      "name": "Mommy",
+      "start_slot": 8,
+      "powers": [
+        {
+          "name": "Errand Express",
+          "timing": "Your Turn",
+          "rulesText": "Once per turn, Pick Up or Deliver an Errand for FREE (in addition to your 2 Actions!). You may Pick Up or Deliver Errands even in a Cluttered room (not Blocked)."
+        }
+      ]
+    },
+    {
+      "id": "MEKIMI",
+      "name": "Mekimi",
+      "start_slot": 6,
+      "powers": [
+        {
+          "name": "Turbo Crawl",
+          "timing": "Your Turn",
+          "rulesText": "Whenever you spend 1 Action to Move, crawl straight into ANY room on the board!"
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "kind": "ICE_COFFEE",
+      "qty": 4,
+      "title": "Ice Coffee Boost",
+      "badge": "Reusable Tool",
+      "rulesText": "1 Action (any room): Turn 1 or 2 Cluttered rooms anywhere back to Clear (doesn't work on Blocked rooms), then put this card in Event Discard."
+    },
+    {
+      "kind": "SNACK_SUMMONS",
+      "qty": 3,
+      "title": "Strategic Snack Summons",
+      "badge": "Reusable Tool",
+      "rulesText": "1 Action (any room): Move any teammate from anywhere straight into your room (carried Errands travel with them!), then put this card in Event Discard."
+    },
+    {
+      "kind": "EARLY_PREP",
+      "qty": 3,
+      "title": "Cousin Aviel Drops By!",
+      "badge": "One-Time Shield",
+      "rulesText": "1 Action (any room): Place on the next unshielded face-down Clock card. When it blocks a Clock flip, return this card to the box."
+    }
+  ],
+  "rooms": [
+    {
+      "id": "ROOM_05",
+      "number": 5,
+      "name": "The Giant Island",
+      "zone": "KITCHEN"
+    },
+    {
+      "id": "ROOM_06",
+      "number": 6,
+      "name": "Mixer Counter",
+      "zone": "KITCHEN"
+    },
+    {
+      "id": "ROOM_07",
+      "number": 7,
+      "name": "The Fridge",
+      "zone": "KITCHEN"
+    },
+    {
+      "id": "ROOM_08",
+      "number": 8,
+      "name": "The Mamad",
+      "zone": "DOWNSTAIRS"
+    },
+    {
+      "id": "ROOM_09",
+      "number": 9,
+      "name": "The Salon",
+      "zone": "DOWNSTAIRS"
+    },
+    {
+      "id": "ROOM_10",
+      "number": 10,
+      "name": "Sink & Dishwasher",
+      "zone": "DOWNSTAIRS"
+    },
+    {
+      "id": "ROOM_11",
+      "number": 11,
+      "name": "The Dining Table",
+      "zone": "TABLE"
+    },
+    {
+      "id": "ROOM_12",
+      "number": 12,
+      "name": "Shabbat Candles Cabinet",
+      "zone": "TABLE"
+    },
+    {
+      "id": "ROOM_13",
+      "number": 13,
+      "name": "Chairs",
+      "zone": "TABLE"
+    },
+    {
+      "id": "ROOM_14",
+      "number": 14,
+      "name": "The Bathtub",
+      "zone": "UPSTAIRS"
+    },
+    {
+      "id": "ROOM_15",
+      "number": 15,
+      "name": "The Shower",
+      "zone": "UPSTAIRS"
+    },
+    {
+      "id": "ROOM_16",
+      "number": 16,
+      "name": "The Bedrooms",
+      "zone": "UPSTAIRS"
+    }
+  ],
+  "missions": [
+    {
+      "id": "CHORE_18",
+      "number": 18,
+      "type": "TEAM_CHORE",
+      "title": "Fill Kumkum & Set Plata Timer",
+      "zone": "KITCHEN",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Kitchen (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_27",
+      "number": 27,
+      "type": "TEAM_CHORE",
+      "title": "Learning Tower Bake-Off",
+      "zone": "KITCHEN",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Kitchen (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_31",
+      "number": 31,
+      "type": "TEAM_CHORE",
+      "title": "Clear the Giant Island",
+      "zone": "KITCHEN",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Kitchen (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_28",
+      "number": 28,
+      "type": "TEAM_CHORE",
+      "title": "Mamad Toy Avalanche",
+      "zone": "DOWNSTAIRS",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Downstairs room (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_32",
+      "number": 32,
+      "type": "TEAM_CHORE",
+      "title": "The Great Salon Reset",
+      "zone": "DOWNSTAIRS",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Downstairs room (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_20",
+      "number": 20,
+      "type": "TEAM_CHORE",
+      "title": "High Chair & Chair Stack",
+      "zone": "TABLE",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Table room (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_29",
+      "number": 29,
+      "type": "TEAM_CHORE",
+      "title": "Set the Shabbat Table",
+      "zone": "TABLE",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Table room (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_33",
+      "number": 33,
+      "type": "TEAM_CHORE",
+      "title": "Shabbat Candles Ready",
+      "zone": "TABLE",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Table room (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_21",
+      "number": 21,
+      "type": "TEAM_CHORE",
+      "title": "Lay Out the Shabbat Outfits",
+      "zone": "UPSTAIRS",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Upstairs room (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_30",
+      "number": 30,
+      "type": "TEAM_CHORE",
+      "title": "Bath Time Splash Squad",
+      "zone": "UPSTAIRS",
+      "endZone": null,
+      "rulesText": "With 2 or more Helpers in a Clear Upstairs room (or Cluttered if Nael is here), spend 1 Action to finish this together!"
+    },
+    {
+      "id": "CHORE_17",
+      "number": 17,
+      "type": "ERRAND",
+      "title": "Challah: Mixer to Oven",
+      "zone": "KITCHEN",
+      "endZone": "TABLE",
+      "rulesText": "1 Action: Pick Up in a Clear Kitchen, then 1 Action: Deliver in a Clear Table room. (Mommy can do either in Cluttered rooms, plus 1 Free Pick Up or Deliver/turn!)"
+    },
+    {
+      "id": "CHORE_22",
+      "number": 22,
+      "type": "ERRAND",
+      "title": "Half Baked Harvest Showstopper",
+      "zone": "KITCHEN",
+      "endZone": "TABLE",
+      "rulesText": "1 Action: Pick Up in a Clear Kitchen, then 1 Action: Deliver in a Clear Table room. (Mommy can do either in Cluttered rooms, plus 1 Free Pick Up or Deliver/turn!)"
+    },
+    {
+      "id": "CHORE_23",
+      "number": 23,
+      "type": "ERRAND",
+      "title": "Shabbat Flowers to the Center",
+      "zone": "DOWNSTAIRS",
+      "endZone": "TABLE",
+      "rulesText": "1 Action: Pick Up in a Clear Downstairs room, then 1 Action: Deliver in a Clear Table room. (Mommy can do either in Cluttered rooms, plus 1 Free Pick Up or Deliver/turn!)"
+    },
+    {
+      "id": "CHORE_25",
+      "number": 25,
+      "type": "ERRAND",
+      "title": "Herd the Kids Upstairs for Baths",
+      "zone": "DOWNSTAIRS",
+      "endZone": "UPSTAIRS",
+      "rulesText": "1 Action: Pick Up in a Clear Downstairs room, then 1 Action: Deliver in a Clear Upstairs room. (Mommy can do either in Cluttered rooms, plus 1 Free Pick Up or Deliver/turn!)"
+    },
+    {
+      "id": "CHORE_19",
+      "number": 19,
+      "type": "ERRAND",
+      "title": "Dishwasher Round #3",
+      "zone": "TABLE",
+      "endZone": "DOWNSTAIRS",
+      "rulesText": "1 Action: Pick Up in a Clear Table room, then 1 Action: Deliver in a Clear Downstairs room. (Mommy can do either in Cluttered rooms, plus 1 Free Pick Up or Deliver/turn!)"
+    },
+    {
+      "id": "CHORE_24",
+      "number": 24,
+      "type": "ERRAND",
+      "title": "Mystery Table Pile",
+      "zone": "TABLE",
+      "endZone": "KITCHEN",
+      "rulesText": "1 Action: Pick Up in a Clear Table room, then 1 Action: Deliver in a Clear Kitchen. (Mommy can do either in Cluttered rooms, plus 1 Free Pick Up or Deliver/turn!)"
+    },
+    {
+      "id": "CHORE_26",
+      "number": 26,
+      "type": "ERRAND",
+      "title": "Dressed Kids Downstairs—Keep 'Em Clean!",
+      "zone": "UPSTAIRS",
+      "endZone": "DOWNSTAIRS",
+      "rulesText": "1 Action: Pick Up in a Clear Upstairs room, then 1 Action: Deliver in a Clear Downstairs room. (Mommy can do either in Cluttered rooms, plus 1 Free Pick Up or Deliver/turn!)"
+    },
+    {
+      "id": "CHORE_34",
+      "number": 34,
+      "type": "ERRAND",
+      "title": "Everyone in Shabbat Clothes!",
+      "zone": "UPSTAIRS",
+      "endZone": "TABLE",
+      "rulesText": "1 Action: Pick Up in a Clear Upstairs room, then 1 Action: Deliver in a Clear Table room. (Mommy can do either in Cluttered rooms, plus 1 Free Pick Up or Deliver/turn!)"
+    }
+  ],
+  "slow_downs": [
+    {
+      "id": "SLOW_45",
+      "number": 45,
+      "kind": "SINGLE_ZONE",
+      "title": "Wait—Where's That Ingredient?!",
+      "zone": "KITCHEN",
+      "zones": null,
+      "rulesText": "Scan Kitchen rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_46",
+      "number": 46,
+      "kind": "SINGLE_ZONE",
+      "title": "Sticky Counter Situation",
+      "zone": "KITCHEN",
+      "zones": null,
+      "rulesText": "Scan Kitchen rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_47",
+      "number": 47,
+      "kind": "SINGLE_ZONE",
+      "title": "Fridge Tetris Crisis",
+      "zone": "KITCHEN",
+      "zones": null,
+      "rulesText": "Scan Kitchen rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_48",
+      "number": 48,
+      "kind": "SINGLE_ZONE",
+      "title": "Fresh Toy Dump!",
+      "zone": "DOWNSTAIRS",
+      "zones": null,
+      "rulesText": "Scan Downstairs rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_49",
+      "number": 49,
+      "kind": "SINGLE_ZONE",
+      "title": "Mekimi Found Something!",
+      "zone": "DOWNSTAIRS",
+      "zones": null,
+      "rulesText": "Scan Downstairs rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_50",
+      "number": 50,
+      "kind": "SINGLE_ZONE",
+      "title": "Surprise Sink Stack",
+      "zone": "DOWNSTAIRS",
+      "zones": null,
+      "rulesText": "Scan Downstairs rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_51",
+      "number": 51,
+      "kind": "SINGLE_ZONE",
+      "title": "Dishwasher Still Running!",
+      "zone": "DOWNSTAIRS",
+      "zones": null,
+      "rulesText": "Scan Downstairs rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_52",
+      "number": 52,
+      "kind": "SINGLE_ZONE",
+      "title": "The Table Magnet Effect",
+      "zone": "TABLE",
+      "zones": null,
+      "rulesText": "Scan Table rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_53",
+      "number": 53,
+      "kind": "SINGLE_ZONE",
+      "title": "Kiddush Cup Takeover!",
+      "zone": "TABLE",
+      "zones": null,
+      "rulesText": "Scan Table rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_54",
+      "number": 54,
+      "kind": "SINGLE_ZONE",
+      "title": "Out of Shabbat Candles!",
+      "zone": "TABLE",
+      "zones": null,
+      "rulesText": "Scan Table rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_55",
+      "number": 55,
+      "kind": "SINGLE_ZONE",
+      "title": "Wrong Tablecloth Size!",
+      "zone": "TABLE",
+      "zones": null,
+      "rulesText": "Scan Table rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_56",
+      "number": 56,
+      "kind": "SINGLE_ZONE",
+      "title": "Diaper Detour!",
+      "zone": "UPSTAIRS",
+      "zones": null,
+      "rulesText": "Scan Upstairs rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_57",
+      "number": 57,
+      "kind": "SINGLE_ZONE",
+      "title": "Bath-Time Escape Artist!",
+      "zone": "UPSTAIRS",
+      "zones": null,
+      "rulesText": "Scan Upstairs rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_58",
+      "number": 58,
+      "kind": "SINGLE_ZONE",
+      "title": "“Not THAT Shirt!”",
+      "zone": "UPSTAIRS",
+      "zones": null,
+      "rulesText": "Scan Upstairs rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_59",
+      "number": 59,
+      "kind": "SINGLE_ZONE",
+      "title": "Surprise Book Pile",
+      "zone": "UPSTAIRS",
+      "zones": null,
+      "rulesText": "Scan Upstairs rooms left to right, top to bottom (skip Blocked): Flip the 1st Cluttered room to Blocked! If none are Cluttered, turn the 1st Clear room sideways (Cluttered)."
+    },
+    {
+      "id": "SLOW_60",
+      "number": 60,
+      "kind": "DOUBLE_TROUBLE",
+      "title": "Challah Flour Trail!",
+      "zone": null,
+      "zones": [
+        "KITCHEN",
+        "DOWNSTAIRS"
+      ],
+      "rulesText": "Double Slow-Down! Resolve a Kitchen Slow-Down first, then a Downstairs Slow-Down (for each zone, scan left to right, top to bottom: flip the 1st Cluttered room to Blocked, else turn the 1st Clear room Cluttered!)."
+    },
+    {
+      "id": "SLOW_61",
+      "number": 61,
+      "kind": "DOUBLE_TROUBLE",
+      "title": "Table-to-Upstairs Whirlwind!",
+      "zone": null,
+      "zones": [
+        "TABLE",
+        "UPSTAIRS"
+      ],
+      "rulesText": "Double Slow-Down! Resolve a Table Slow-Down first, then an Upstairs Slow-Down (for each zone, scan left to right, top to bottom: flip the 1st Cluttered room to Blocked, else turn the 1st Clear room Cluttered!)."
+    },
+    {
+      "id": "SLOW_62",
+      "number": 62,
+      "kind": "TIME_FLIES",
+      "title": "“Wait—Shabbat Is at WHAT Time?!”",
+      "zone": null,
+      "zones": null,
+      "rulesText": "1. Flip the next Clock card (unless Cousin Aviel blocks it). 2. Resolve a Kitchen Slow-Down: flip the 1st Cluttered Kitchen to Blocked, else turn the 1st Clear Kitchen sideways. 3. Return this card to the box."
+    }
+  ],
+  "clocks": {
+    "friday_afternoon_qty": 9,
+    "shabbat_begins_qty": 1
+  },
+  "mode2_override_contract": {
+    "approved_policy": "strict_printed_fidelity_and_reduce_overrides",
+    "immutable_printed_effects": [
+      "Ice Coffee Boost never clears Red Blocked rooms.",
+      "Cousin Aviel Drops By! is a one-time Clock shield returned to the box after blocking 1 Clock flip.",
+      "Strategic Snack Summons moves Team Helpers only (never the Gremlin).",
+      "Active Team Helpers keep their printed Helper Card powers verbatim.",
+      "All 72 physical card counts and room/mission/tool/slow-down/clock compositions remain frozen."
+    ],
+    "current_structural_overrides": [
+      {
+        "id": "gremlin_targets_slowdown",
+        "description": "Gremlin chooses any non-Blocked room matching a printed Zone instead of printed auto-scan (Double Trouble 2nd Zone currently still auto-scans — candidate for simplification).",
+        "reducible": true
+      },
+      {
+        "id": "tool_discard_pile",
+        "description": "Spent reusable Tools go to the Tool Discard Pile instead of Event Discard (required by split Tool/Gremlin decks).",
+        "reducible": false
+      },
+      {
+        "id": "gremlin_skips_helper_power",
+        "description": "The drawn Gremlin Helper skips its printed Helper power for that game.",
+        "reducible": false
+      },
+      {
+        "id": "clock_flip_after_gremlin",
+        "description": "Clock flips at end of round after the Gremlin finishes its last play (ignoring printed Mekimi/Abba turn-order text).",
+        "reducible": false
+      },
+      {
+        "id": "tool_on_team_chore",
+        "description": "Completing a Team Chore flips 1 Tool into the Family Toolbox (max 3). Tested for subtractive deletion in Wave 1.",
+        "reducible": true
+      }
+    ]
+  }
+}
